@@ -2489,6 +2489,21 @@ by the orchestrator: rc24.1 (fixes only, plan block above) and rc25
 operator's yes to the exact ADR-0016 exception; until then it stays on its
 branch and is not tagged. The minors from v0.2.0 on wait for the open
 decisions; the night only prepares them.
+Second instruction the same night: plan everything as far as possible, so
+that one large question-and-answer session the next morning settles what is
+open and the work then runs on its own. Planning packages (docs only, one
+plan per minor with package cut, dependencies, risks and the operator
+questions, each with a recommendation), collected in
+`docs/handover/qa-session-2026-12-26.md`:
+- **PLAN-020** v0.2.0: D18 rename, LAUNCHER-PREP-1
+- **PLAN-030** v0.3.0: D22 privacy mode, LIBRARY-META-1d
+- **PLAN-040** v0.4.0: D6 installer, D28, D5, D29, CLEANUP-SUGGEST-1,
+  CACHE-MAX-1
+- **PLAN-050** v0.5.0: D2 QR login, D3 several accounts
+- **PLAN-060** v0.6.0: D8 schedules, the announcement, FAULT-SIM-1, what
+  v0.1.0 final and v1.0.0 still need
+- **PLAN-RULES** the standing permissions an unattended run needs (tags,
+  freeze exceptions, stop rules, what stays with the operator)
 
 Orchestrator defaults, shown to the operator without objection so far:
 DL-STATS-CACHE-1 dropped (lag of at most 30 s); design-check findings of
