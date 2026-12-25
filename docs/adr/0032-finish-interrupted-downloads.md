@@ -229,11 +229,13 @@ skips other errors, so a separate strict check is added. `app_states` also
 joins `report.OptionalFields`. `MinServerVersion` stays rc17. The resend can
 go when the minimum server is rc25 or newer.
 
-### 2. Schema v35
+### 2. Schema v35 and v36
 
-- `agent_reports.app_states` (nullable TEXT, JSON), through the existing
-  per-column step. Retention and `DELETE /v1/clients/{id}` cover it already.
-- New table `finish_list`, one row per app:
+- **v35**: new table `finish_list`, one row per app (below), with all its
+  columns, also those only the PC part uses.
+- **v36**, with the PC part: `agent_reports.app_states` (nullable TEXT, JSON),
+  through the existing per-column step. Retention and
+  `DELETE /v1/clients/{id}` cover it already.
 
 | Column | Meaning |
 |---|---|
@@ -241,9 +243,9 @@ go when the minimum server is rc25 or newer.
 | `source` TEXT | `agent` (listed by a PC) or `miss` (miss trigger) |
 | `state` TEXT | `open`, `done`, `not_owned`, `cancelled`, `gave_up`, `not_cached`, `unlisted` |
 | `added_at` TEXT | |
-| `closed_at` TEXT, nullable | when it left `open` |
+| `closed_at` TEXT, nullable | when it left `open`; NULL while open |
 | `attempts` INTEGER | jobs that counted for this row |
-| `next_try_at` TEXT, nullable | earliest next attempt |
+| `next_try_at` TEXT, nullable | set = the last job is settled as failed, earliest next attempt; NULL = no settled failure |
 | `job_id` INTEGER, nullable | the newest job that counts for this row |
 | `first_started_at` TEXT, nullable | when the list first started a job for an `agent` row, for the daily cap |
 
@@ -265,16 +267,19 @@ and the `is_cached_and_current` check.
 - *PC.* An app listed as unfinished gets an `open` row with source `agent` if
   it has none. An existing `miss` row stays `miss`. Steam tool apps are
   skipped.
-- *Reopen.* A `gave_up` row goes back to `open`, source `agent`, `attempts` 0,
-  when a listing PC has sent a report after `closed_at`: somebody used the PC
-  again and the game is still unfinished. `done`, `cancelled`, `not_owned` and
-  `not_cached` stay closed while the app is listed.
+- *Reopen.* A `gave_up` row goes back to `open`, source `agent`, when a
+  listing PC has reported after `closed_at` and no listing PC is offline:
+  somebody uses the PC again and the game is still unfinished. It keeps 4
+  attempts, so each further PC session gives one more try, not five. `done`,
+  `cancelled`, `not_owned` and `not_cached` stay closed while the app is
+  listed.
 
 **Settle**
 
 An open row without a `job_id` adopts the app's active prefill job (for
-example one started by hand); this counts as an attempt. The newest prefill
-job of the app from `job_id` on then decides, so a manual Retry counts too:
+example one started by hand). A prefill job newer than `job_id` is adopted the
+same way, so a manual Retry counts too. Adopting counts as an attempt. The job
+then decides:
 
 | Job | Row |
 |---|---|
@@ -283,6 +288,18 @@ job of the app from `job_id` on then decides, so a manual Retry counts too:
 | `not_owned` | `not_owned` |
 | `cancelled` | `cancelled` (the operator said no) |
 | `error`, or the job was deleted from the history | next attempt after 15 min, 1 h, 4 h, 12 h; after the fifth failure `gave_up`, with one warning in the log |
+
+A failed job is settled exactly once: settling sets `next_try_at` (or closes
+the row), and a row with `next_try_at` set is not settled again, only started
+or given a newer job.
+
+| Transition | Sets |
+|---|---|
+| Miss feed, new row or any existing one | `source` miss, `state` open, `added_at` now, `attempts` 1, `job_id` the new job; clears `next_try_at` and `closed_at`; keeps `first_started_at` |
+| Start, or adopting a job | `job_id`, `attempts` + 1; clears `next_try_at`. A first start for an `agent` row also sets `first_started_at` |
+| Failure, attempts 1 to 4 | `next_try_at` |
+| Close (any reason) | `state`, `closed_at` |
+| Reopen after `gave_up` | `state` open, `source` agent, `attempts` 4; clears `job_id`, `next_try_at`, `closed_at`; keeps `first_started_at` |
 
 A row without a job is `done` at once when the cache was confirmed current
 after `added_at` (`event_sweep.is_cached_and_current`), and `not_owned` when
@@ -309,7 +326,8 @@ not touch that cooldown.
    Then it may start at once. If not, the row becomes `not_cached` and nothing
    is loaded: "finishing" it would load the whole game. The nightly sweep
    loads installed games anyway when a window is set. See FINISH-UNCACHED-1.
-   The needed disk walk runs once per listing.
+   This needs a disk walk, so it is the last check, made right before
+   queueing.
 3. **New game (bit 4 clear):** no window is set, or the window is open.
 4. **Cap:** the list has started fewer than **3** games for PCs in the last 24
    hours. Retries of a started game do not count.
@@ -350,7 +368,8 @@ Newly stored: per PC report, the app id, state number and download size of
 games that are not plainly installed. New in kind is that a game somebody has
 only started to install becomes known to the server. It is kept as long as the
 report (newest 20 per PC by default) and goes with the client. `finish_list`
-holds app ids only. No path, file name or Steam account is sent. No API answer
+holds app ids, times and counters only. No path, file name or Steam account is
+sent. No API answer
 lists the field; a started job shows the game on Downloads like any other. The
 threat model gets one sentence. Nothing new leaves the LAN except the prefill
 itself.
@@ -379,7 +398,8 @@ on the game card.
 - One finish per listing: if a new build appears while the PC stays off, the
   sweep and the miss trigger handle it, not this list.
 - A crash between queueing the job and writing `job_id` is harmless: the next
-  tick adopts the active job.
+  tick adopts the active job. Such a start does not take one of the 3 daily
+  slots.
 
 ## Alternatives considered
 
@@ -412,19 +432,23 @@ on the game card.
 >
 > - **Files (api/vault_api/):**
 >   - `finish_list.py` (new): the list, its rules and its limits as constants.
->   - `db.py`: schema v35.
->   - `agent_reports.py`: store and read `app_states`.
->   - `scheduler.py`: `app_states`, report time and interval in the client
->     snapshots; the scheduler's start time; one call per tick.
+>   - `db.py`: schema v35 and v36.
+>   - `agent_reports.py`: store and read `app_states` (v36).
+>   - `scheduler.py`: one call per tick; with v36 also `app_states`, report
+>     time and interval in the client snapshots and the scheduler's start
+>     time.
 >   - `event_sweep.py`: the miss trigger notes the job it queued in the list.
 >     Its guards, cooldown and cap do not change.
->   - `routers/agent.py`: the field below.
+>   - `routers/agent.py`: the field below (v36).
 > - **Routes:** no new route and no changed answer. `POST /v1/agent/installed`
 >   accepts the optional `app_states`: at most 500 entries of `appid`,
 >   `state_flags` and optional `bytes_total`.
-> - **Schema v35:** nullable column `agent_reports.app_states` and new table
->   `finish_list`. No existing data is changed. Older versions refuse a v35
->   database.
+> - **Schema, two steps:** v35 is the new table `finish_list` (behaviour 1).
+>   v36 is the nullable column `agent_reports.app_states` (behaviour 2). No
+>   existing data is changed. Older versions refuse a newer database.
+> - **Dropped on a measurement no-go:** if the measurement on a real PC shows
+>   that Steam does not write its state while a download runs, v36,
+>   `app_states` and behaviour 2 are not released. Behaviour 1 is.
 > - **Settings:** none new. Everything below is on when the miss trigger is
 >   on; a cooldown of 0 turns both off.
 > - **Behaviour 1, failed miss-triggered prefills:** they are retried without
@@ -440,12 +464,13 @@ on the game card.
 >     game that is installed but not cached is not loaded.
 >   - A PC counts as offline after 2 x its report interval + 5 minutes without
 >     a report, and never before vault-api itself has been up for that long.
->   - Limits: at most 3 games started in 24 hours, and at least 10 GiB must
->     stay free after the full download size. If the size or the free space is
->     unknown, a new game waits.
+>   - Limits: at most 3 games started in 24 hours; retries of a started game
+>     do not count. At least 10 GiB must stay free after the full download
+>     size. If the size or the free space is unknown, a new game waits, but an
+>     update of a cached game starts.
 >   - Failures are retried at the same times, at most five attempts per
->     listing. After giving up, it tries again only when the PC has reported
->     the game as unfinished again.
+>     listing. After giving up there is one more try each time the PC was used
+>     again, reported the game as still unfinished and went offline.
 > - **Not in the exception:** changes to jobs, the worker, client priority,
 >   the sweep's targets, SteamPrefill, a storage limit, and any UI.
 >
@@ -460,19 +485,19 @@ the accepted exception.
 | Package | Files | Depends on | Tests |
 |---|---|---|---|
 | **FINISH-MEASURE-1** (operator) | none; result goes into this ADR | - | M1 and M5, the rest if possible |
-| **FINISH-API-1a** (schema and field) | `db.py`, `agent_reports.py`, `routers/agent.py`, api/README.md, threat model | - | v34 file upgraded and opened twice; fresh and upgraded schema equal; report with and without the field; each range edge, bool, string and float refused; `appids` diff unchanged |
-| **FINISH-API-1b** (list core, retry of failed updates) | `finish_list.py`, `event_sweep.py`, `scheduler.py` (call), api/README.md | 1a | failed miss job retried without a new miss, with the window closed and inside the cooldown; every settle row; retry times and the fifth failure; one at a time; manual pause does not block; adoption; new miss on an open and a closed row; trigger guards unchanged; trigger off |
-| **FINISH-API-1c** (PC feed) | `finish_list.py`, `scheduler.py` (snapshots, start time) | 1b | the flag rule as one constant function, one case per row of the table above; offline edge; **no PC offline right after a vault-api start**; two PCs; PC returns, uninstalls, is deleted; `miss` over `agent`; reopen after `gave_up`, not after `done` or `cancelled` |
+| **FINISH-API-1b** (schema v35, list core, retry of failed updates) | `db.py`, `finish_list.py`, `event_sweep.py`, `scheduler.py` (call), api/README.md | - | v34 file upgraded and opened twice; failed miss job retried without a new miss, with the window closed and inside the cooldown; every settle row; exactly-once settling; retry times and the fifth failure; one at a time; manual pause does not block; manual Retry adopted; restart during a job in both runner modes; new miss on an open row; trigger guards unchanged; trigger off |
+| **FINISH-API-1c** (schema v36, field, PC feed) | `db.py`, `agent_reports.py`, `routers/agent.py`, `finish_list.py`, `scheduler.py` (snapshots, start time), api/README.md, threat model | 1b | v35 file upgraded; report with and without the field; each range edge, bool, string and float refused; `appids` diff unchanged; the flag rule as one constant function, one case per row of the table above; offline edge; **no PC offline right after a vault-api start**; two PCs; PC returns, uninstalls, is deleted; a row without a job adopts an active one; `miss` over `agent`, also on a closed row; reopen after `gave_up` once per PC session, not with one PC off and one on, not after `done` or `cancelled` |
 | **FINISH-API-1d** (PC start rules) | `finish_list.py`, api/README.md | 1c | window off, open, closed; update of a cached, an uncached and a mapped-only game; cap including unlisted rows, 24-hour edge; space, unknown size, unknown free space; waiting uses no attempt and logs once |
 | **FINISH-AGENT-1** | agent: `acf/acf.go` (bit table), `acf/appmanifest.go`, `acf/discover.go`, `report/report.go`, `client/client.go`, `cmd/vault-agent/main.go`, fixtures, `agent/README.md` | - | flags 4, 6, 1026, 1030; no name; same app complete in another library; every limit; left out when empty; resend only for exactly this field and only once, not when another error is in the list |
 | **FINISH-VERIFY-1** | release notes (webhooks, limits) | all | on a real PC: start a new game, shut down, see the job after about 25 min; one with the window closed |
 
-Order: FINISH-MEASURE-1, FINISH-API-1a and FINISH-AGENT-1 in parallel, then
-1b, 1c, 1d one after the other (same module), then FINISH-VERIFY-1.
+Order: FINISH-MEASURE-1, FINISH-API-1b and FINISH-AGENT-1 in parallel, then 1c
+and 1d one after the other (same module), then FINISH-VERIFY-1. If 1c turns
+out larger than 2 hours, schema and field are split off first.
 
 **Gate:** 1c, 1d and FINISH-AGENT-1 may be coded before the measurement but are
-merged only after M1 (go) and M5. If M1 says no-go, rc25 ships 1a without
-`app_states` plus 1b, which is useful alone and needs no new agent.
+merged only after M1 (go) and M5. If M1 says no-go, v36 and the field are
+dropped and rc25 ships 1b, which is useful alone and needs no new agent.
 
 Follow-ups, not in rc25: **FINISH-ORIGIN-1** (reason on the job, web and app
 line, needs its own exception), **FINISH-GAP-1** (the 10-minute gap).
@@ -484,9 +509,9 @@ line, needs its own exception), **FINISH-GAP-1** (the 10-minute gap).
   agent; the retry of failed updates works with old agents too.
 - The agent changes, so rc25 releases a new agent version (ADR-0031). Its
   `minimum_version` stays `0.1.0-rc17`.
-- First start: v35 adds one empty column and one empty table. Old failures are
-  not retried.
-- Rollback of the server: an older build refuses a v35 file (api:
+- First start: v35 adds one empty table, v36 one empty column. Old failures
+  are not retried.
+- Rollback of the server: an older build refuses a v35 or v36 file (api:
   `db.py:1244-1249`), so it needs the database backup taken before the
   upgrade. The new agent keeps working with the older server through the
   resend.
@@ -512,7 +537,9 @@ line, needs its own exception), **FINISH-GAP-1** (the 10-minute gap).
      Steam tells the two cases apart.
 4. **FINISH-SWITCH-1: how to turn it off.**
    - Weg A (recommended): together with the cache-miss trigger, no new
-     setting.
+     setting. Plainly: switching it off also stops the automatic updates by
+     day that follow a PC's download; only the nightly sweep is left, if a
+     window is set.
    - Weg B: an own switch "Finish interrupted downloads" (default on). Adds
      one setting to the exception (`config.py`, `settings_store.py`, web and
      app settings, about one more package).
