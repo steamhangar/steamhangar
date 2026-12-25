@@ -521,7 +521,7 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       - [ ] ANDROID-TWIN-DETAIL-1b
       - [ ] EXPERT-SWITCH-NITS-1
       - [ ] goldens round, RC24-RELEASE-NOTES-1, tag
-    - after rc24, version open (operator request 2026-12-25, details in the
+    - first rc after rc24 (operator decision 2026-12-25, details in the
       roadmap):
       - [ ] FINISH-INTERRUPTED-1 (finish a Steam download that a PC started
         and did not complete, at night or as automatic downloads are set)
