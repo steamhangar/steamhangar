@@ -20,6 +20,13 @@ ADR-0032 is on the branch `wp/finish-interrupted-1-adr`, not on `main`.
 | FINISH-PAUSED-1 | A download was paused by hand, then the PC was shut down. Finish it? | A yes, too. B no; only if the measurement shows that Steam tells the cases apart | A | A |
 | FINISH-SWITCH-1 | How is the feature switched off? | A together with the cache-miss trigger, which also ends automatic updates by day. B an own switch, one more package | A | A |
 
+One more, found while building FINISH-API-1d; it is asked on its own after
+round 1:
+
+| ID | Question | Options | Rec. | Open |
+|---|---|---|---|---|
+| FINISH-MIXED-1 | Two PCs left the same game unfinished: one as a new game, the other as an update. Which rules apply? | A the update rules as soon as one PC has it installed, so it only starts when it is already cached. B the rules of the PC that is offline, so a full download is possible | A | the game waits, nothing is loaded |
+
 ## Round 2: start and rules of the run (v0.2.0.md, unattended-run.md)
 
 | ID | Question | Options | Rec. | Open |

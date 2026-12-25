@@ -2592,6 +2592,11 @@ Open decisions (asked in the question session 2026-12-26):
   finish it too (recommended), Weg B leave it (needs M2 and M3).
 - **FINISH-SWITCH-1**: Weg A coupled to the cache-miss trigger, no new
   setting (recommended), Weg B an own switch.
+- **FINISH-MIXED-1** (open decision, 2026-12-26): PCs report the same game
+  differently, one as new, one as an update. Weg A (recommended): update
+  rules as soon as one PC has it installed, so it starts only when cached.
+  Weg B: rules of the offline PC's own entry, so a full download is possible.
+  Until decided the row waits and nothing is loaded (`_may_start`).
 Packages: FINISH-API-1b (schema v35, retry of failed miss-triggered
 prefills), then -1c (schema v36, agent field), then -1d (start rules);
 FINISH-AGENT-1 in parallel; FINISH-VERIFY-1 last.

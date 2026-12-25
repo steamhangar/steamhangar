@@ -536,7 +536,7 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
         section 7 kills the watcher before the status file is written;
         CACHE-PCT-FLAKE-1: `test_cache_complete_1a.py` reads the figure
         before the worker's hook wrote it, CI run 51858206604)
-      - [ ] goldens round, release notes, tag
+      - [x] goldens round, release notes, tag v0.1.0-rc24.1 (2026-12-26)
     - rc25 (first feature rc after rc24, operator decision 2026-12-25,
       details in the roadmap):
       - [ ] FINISH-INTERRUPTED-1 (finish a Steam download that a PC started
