@@ -301,29 +301,32 @@ class OnboardingControllerTest {
             setProfileKind(ProfileKind.SYSTEM_VPN)
             setApiKey("old-key")
         }
-        val seen = mutableListOf<Pair<String?, String?>>()
-        fun record() {
-            seen += base.getBaseUrl() to base.getApiKey()
-        }
+        val writes = mutableListOf<String>()
         val store = object : CredentialStore by base {
             override fun setBaseUrl(url: String?) {
+                writes += "address"
                 base.setBaseUrl(url)
-                record()
             }
             override fun setProfileKind(kind: String?) {
+                writes += "kind"
                 base.setProfileKind(kind)
-                record()
             }
             override fun setApiKey(key: String?) {
+                writes += "key"
                 base.setApiKey(key)
-                record()
+            }
+            override fun setConnection(baseUrl: String, profileKind: String, apiKey: String) {
+                writes += "connection"
+                base.setConnection(baseUrl, profileKind, apiKey)
             }
         }
         val controller = OnboardingController(store, FakeSteamIdentityRepository(), FakeOnboardingStrings())
         controller.applyVerifiedConnection(ConnectivityProfileChoice.PUBLIC_DOMAIN, "https://hangar.example.org", "new-key")
         controller.finish()
 
-        assertEquals("https://hangar.example.org" to "new-key", seen.last())
-        for ((url, key) in seen.dropLast(1)) assertNull("$url must have no key while the connection is written", key)
+        assertEquals("the connection must be replaced in one write", listOf("connection"), writes)
+        assertEquals("https://hangar.example.org", base.getBaseUrl())
+        assertEquals(ProfileKind.PUBLIC_DOMAIN, base.getProfileKind())
+        assertEquals("new-key", base.getApiKey())
     }
 }

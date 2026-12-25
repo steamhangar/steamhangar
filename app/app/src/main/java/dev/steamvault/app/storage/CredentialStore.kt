@@ -29,6 +29,10 @@ interface CredentialStore {
     fun getProfileKind(): String?
     fun setProfileKind(kind: String?)
 
+    /** Replaces address, connection kind and key in one write
+     * (WP SERVER-SWITCH-1), so no half-stored connection ever exists. */
+    fun setConnection(baseUrl: String, profileKind: String, apiKey: String)
+
     // ---- WP 4b.3: Steam identity -----------------------------------------
     // Distinct from the vault-api key above: this is the SteamID64 an
     // OpenID sign-in resolved to, plus an optional cached persona name.

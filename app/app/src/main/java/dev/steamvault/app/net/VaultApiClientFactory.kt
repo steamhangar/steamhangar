@@ -15,9 +15,10 @@ import dev.steamvault.app.storage.CredentialStore
  * the old address. Whoever writes a connection builds a new client.
  *
  * The key is read twice, around the address: the background poll runs on
- * its own thread and may read while `OnboardingController.finish` writes,
- * which clears the key first and sets it last. The same key before and
- * after therefore belongs to the address read between; otherwise `null`.
+ * its own thread, and `OnboardingController.finish` may replace the whole
+ * connection (`CredentialStore.setConnection`, one write) between two reads.
+ * The same key before and after belongs to the address read between;
+ * otherwise `null`.
  */
 fun buildVaultApiClient(store: CredentialStore): VaultApiClient? {
     val apiKey = store.getApiKey()?.takeIf { it.isNotBlank() } ?: return null

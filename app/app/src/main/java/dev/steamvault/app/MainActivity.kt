@@ -17,7 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -74,6 +74,7 @@ import dev.steamvault.app.ui.downloads.DownloadsScreen
 import dev.steamvault.app.ui.downloads.logic.countPending
 import dev.steamvault.app.ui.library.LibraryScreen
 import dev.steamvault.app.ui.library.OwnedLibraryController
+import dev.steamvault.app.ui.nav.ConnectionScope
 import dev.steamvault.app.ui.nav.Destination
 import dev.steamvault.app.ui.nav.MainShell
 import dev.steamvault.app.ui.onboarding.AndroidOnboardingStrings
@@ -206,6 +207,11 @@ class MainActivity : ComponentActivity() {
      * above, so Downloads reuses what the Library loaded. */
     private var ownedLibraryState by mutableStateOf<OwnedLibraryController?>(null)
 
+    /** WP SERVER-SWITCH-1: raised with every new client and every demo
+     * session, key of [ConnectionScope]. Saved and restored, so a
+     * recreation of this Activity is not taken for a switch. */
+    private var connectionGeneration by mutableIntStateOf(0)
+
     private var showOnboarding by mutableStateOf(false)
     private var onboardingMode by mutableStateOf(OnboardingMode.FIRST_RUN)
 
@@ -293,6 +299,9 @@ class MainActivity : ComponentActivity() {
             // shortcut, it is the correct behaviour either way.
             enterDemoMode()
         }
+        // Building the first client (or restoring the demo) above is no
+        // switch: undo its raise and continue at the saved generation.
+        connectionGeneration = savedInstanceState?.getInt(KEY_CONNECTION_GENERATION) ?: 0
         if (shouldShowOnboarding(hasVaultConnection = vaultApiClientState != null, demoMode = demoState != null)) {
             openOnboarding(OnboardingMode.FIRST_RUN)
         }
@@ -333,7 +342,7 @@ class MainActivity : ComponentActivity() {
                         // screen instance. Without the key a pairing
                         // confirmed while the Library is showing left its
                         // remembered controllers polling the old server.
-                        key(vaultApiClientState, demoState) {
+                        ConnectionScope(connectionGeneration) {
                             when (destination) {
                                 Destination.LIBRARY -> LibraryDestinationContent()
                                 Destination.CLIENTS -> ClientsDestinationContent()
@@ -460,6 +469,7 @@ class MainActivity : ComponentActivity() {
         // nav once Library/Downloads are unreachable -- there is no poll
         // left running to correct it on its own.
         pendingJobsSnapshot = emptyList()
+        connectionGeneration++
     }
 
     /**
@@ -497,6 +507,7 @@ class MainActivity : ComponentActivity() {
         ownedLibraryState = OwnedLibraryController(DemoSettingsRepository(demo), DemoSteamRelayRepository(demo))
         clientsControllerState = ClientsController(DemoClientsRepository(demo), AndroidClientsStrings(resources))
         pendingJobsSnapshot = emptyList()
+        connectionGeneration++
         showOnboarding = false
     }
 
@@ -654,13 +665,15 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    /** WP APP-DEMO review round 2 (S2): the ONE bit of state this Activity
+    /** WP APP-DEMO review round 2 (S2): the demo flag this Activity
      * saves across a configuration change -- see [onCreate]'s restore
      * logic for why a plain boolean (not the [DemoState] itself) is
-     * exactly the right amount of persistence here. */
+     * exactly the right amount of persistence here. The other saved value
+     * is [connectionGeneration] (WP SERVER-SWITCH-1). */
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(KEY_WAS_IN_DEMO_MODE, demoState != null)
+        outState.putInt(KEY_CONNECTION_GENERATION, connectionGeneration)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -825,6 +838,9 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** WP APP-DEMO review round 2 (S2) -- see [onSaveInstanceState]/[onCreate]. */
         private const val KEY_WAS_IN_DEMO_MODE = "dev.steamvault.app.WAS_IN_DEMO_MODE"
+
+        /** WP SERVER-SWITCH-1 -- see [connectionGeneration]. */
+        private const val KEY_CONNECTION_GENERATION = "dev.steamvault.app.CONNECTION_GENERATION"
 
         /**
          * WP APP-FIX-1 (P1): the pending Steam OpenID `state` holder lives
