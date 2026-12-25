@@ -500,7 +500,8 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
     - rc24 (operator cut 2026-12-25; waves and decisions in the roadmap,
       "rc24 cut"):
       - [ ] OUTPUT-TRIM-FAIL-1
-      - [ ] DESIGN-CHECK-1
+      - [x] DESIGN-CHECK-1
+      - [ ] DESIGN-FIX-1 (web findings of DESIGN-CHECK-1; proposed)
       - [ ] CAP503-NITS-1
       - [ ] PROXY-VERSION-CHECK-1 (with ABOUT-CORE-RETAG-1)
       - [ ] CORE-LIVE-PARITY-1

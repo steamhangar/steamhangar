@@ -2358,6 +2358,49 @@ DL-STATS-CACHE-1 dropped (lag of at most 30 s); design-check findings of
 size M or larger go to v0.2.0; CI-NIGHTLY-2 waits for the job logs (Antrag
 A-20261225-01); the rc23 rollout does not wait for rc24.
 
+**DESIGN-CHECK-1 (done 2026-12-25, audit only):** rc23 demo measured in
+Chromium at 1440/1000/390/320 px, in empty, loading, error and offline
+states. Recommendation: fix, not recreate. The 2026-11-20 fixes hold
+(D-9 not measured, D-5 only in part). Not covered: other browsers, real
+devices, screen readers, 200 % text zoom, Android rendering. Findings:
+- **DESIGN-FIX-1 (web; all S; proposed for rc24)**
+  - E-1 (high) the Library filter popover starts at about -200 px on
+    phones (113 of 340 px visible at 390) and cannot be scrolled into view:
+    `.pop` hangs on the button (`app.css` ~161, `kit.css` ~914); the update
+    menu does the same at 320 px (`kit.css` ~868). Anchor it to the toolbar
+    row and add a shot case.
+  - E-2 (high) "Clear search" does nothing on touch: the search field's
+    44 px extender covers it (`kit.css` ~1335, `.qx` in `app.css` ~262).
+  - E-5 placeholders 4.14:1 (onboarding, rename, filter year) -> `--dim-2`;
+    E-6 time of unread notifications 3.87-4.24:1 -> `--dim`; E-7 filter
+    count on hover 4.17:1 -> `--dim`.
+  - E-8 below 1024 px focus can sit under the bottom nav (WCAG 2.4.11):
+    always set `scroll-padding-bottom` (`app.css` ~638).
+  - E-9 search, sort and `.inp` show focus only as a 1 px colour change;
+    DESIGN.md asks for the 2 px ring (`app.css` ~254, ~569, `kit.css` ~896).
+  - E-10 44 px targets missing outside the kit: banner buttons (18 px high),
+    onboarding eye, bell (`app.css` ~189, ~570, ~773).
+  - Low: E-11 `color-scheme: dark` missing; E-12 lines of up to 252
+    characters (max 75ch); E-13 no hover on segments, tabs and the expert
+    switch (add it, or document it in DESIGN.md); E-14 developer wording in
+    notifications, a missing full stop, "From year" cut off; E-15 `/kit`
+    overflows at 320 px.
+- **STATE-TRUTH-1 (web; M; version open, see below)**
+  - E-3 (high) Downloads claims "No download running", "Nothing waiting."
+    and "Nothing finished yet." (on errors also "0 in history") while it has
+    no data: still loading, HTTP 500 or offline (`downloads.js` ~1679, ~1690,
+    ~1784). Separate loading, error and empty; check the Android twin.
+  - E-4 the Library says "Loading library..." for good on a lasting error,
+    and the banner says "showing the last data received" when there never was
+    any (`library.js` ~738, `connection-watch.js` ~83).
+  - **Open decision STATE-TRUTH-VERSION:** size M goes to v0.2.0 by the rc24
+    rule. Weg A (recommended): take it into rc24, the page states things that
+    are not true. Weg B: v0.2.0.
+- **Android, into ANDROID-TWIN-DETAIL-1:** A-1 section labels still upper
+  case and spaced (`ClientCardViews.kt` ~112, `DownloadsStats.kt` ~344,
+  ~514; into 1a); A-2 radii 10/11/16 dp instead of 12/8/18 (into 1b); A-3
+  cover capsules black 55 % instead of `--bg` 72 % (into 1b).
+
 **Status 2026-12-25 (nightly check):** no commits since rc23. CI-NIGHTLY-1
 is closed: the nightly on `main` (4aa6ae5) was green from 2026-11-22 on.
 Rollout Antrag A-20261122-01 is still `offen`, so its checks have not run.
