@@ -2421,6 +2421,26 @@ the Filters popover sits away from its button (`kit.css` ~1084, a lower
 container threshold would fix it). DESIGN-FIX-1a **done 2026-12-25** (review
 PASS, measured in Chromium); the goldens round must record the new shot
 `library-filters-400`.
+DESIGN-FIX-1b **done 2026-12-25** (review PASS, web suite 2374/0, measured
+in Chromium), including the popover and Shift+Tab findings. No mutation
+check of its new tests (denied by the permission check); the reviewer judged
+them by reading. Stale web goldens: `clients-1000`, `clients-1400`,
+`settings-1000`, `settings-1400`, `downloads-1000`, `kit-400`; re-record
+`library-400`, `-1000`, `-1400` and `downloads-delete-400` too (under the
+tolerance). Left over:
+- **META-PANEL-STALE-1 (web, S, older)**: metadata that arrives by a poll
+  does not repaint the Filters popover (`library.js` ~917, ~1652), so it can
+  say "no store metadata" until the view is reopened. Proposal: rc24 wave 3.
+- **DESIGN-NITS-3**: a half-typed year plus Escape drops the stored year;
+  the Settings side nav sticks under the top bar (`kit.css` ~697); a
+  "still open" assertion that cannot fail
+  (`library-owned-wiring.test.js` ~355); developer wording in
+  `library_owned_no_relay_key` (web and Android) and the missing full stop
+  in Android's `library_owned_failed`.
+
+**Status 2026-12-25 night (rc24 wave 2 merged in `wp/rc24-wave2`):** all
+seven packages after review PASS. The branch goes to `main` only after the
+goldens round. Next: wave 3.
 
 Orchestrator defaults, shown to the operator without objection so far:
 DL-STATS-CACHE-1 dropped (lag of at most 30 s); design-check findings of
