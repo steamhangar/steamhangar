@@ -2504,10 +2504,19 @@ questions, each with a recommendation), collected in
   v0.1.0 final and v1.0.0 still need
 - **PLAN-RULES** the standing permissions an unattended run needs (tags,
   freeze exceptions, stop rules, what stays with the operator)
-PLAN-020, PLAN-030, PLAN-040 and PLAN-RULES are written (2026-12-25), review
+PLAN-020, PLAN-030, PLAN-040, PLAN-050 and PLAN-RULES are written (2026-12-25), review
 open. PLAN-040 finds v0.4.0 too large (22 packages) and proposes devices in
 v0.4.0 and storage (CACHE-MAX-1, CLEANUP-SUGGEST-1, device history) as a minor
 of its own (open decision Q40-1).
+PLAN-050 likewise proposes the QR login (D2) and several accounts (D3) as two
+minors (open decision Q50-1, to be answered together with Q40-1).
+Findings of PLAN-050:
+- **STEAM-SSA-1 (open decision):** the Steam Subscriber Agreement (section 4)
+  forbids scripts and bots that interact with Steam. Read literally that
+  covers scheduled prefills. Proposal: say so openly in the README and the
+  announcement.
+- **DEPS-PREFILL-373 (S):** SteamPrefill 3.7.3 is out (pinned: 3.7.2). Read
+  its diff and bump the pin before v0.5.0.
 Findings of PLAN-030, both to be closed in v0.3.0:
 - **PRIVACY-HEADER-ART-1 (web):** every viewer's browser loads the header
   image of an opened card from Valve (`web/js/components/header-art.js` ~90),
@@ -2665,7 +2674,10 @@ devices, screen readers, 200 % text zoom, Android rendering. Findings:
   be "100.0 MB/s", one character wider than "1023 MB/s"; a History failure
   just before the first jobs poll ends shows its own cause for a moment
   (`emptyHistoryBoxText`); `FirstFailureTest.openAndFail` counts failures of
-  all routes, it should require a second one of the jobs or games route.
+  all routes, it should require a second one of the jobs or games route
+  (fixed in 8b78992). `NOW_WIDEST_SPEED` stays: reserving "100.0 MB/s" would
+  move the speed under the title at font 1.3 in the three-column card. In
+  that card at font 2.0 a number like "1023.9" still breaks inside.
   **WEB-SHOT-RETRY-1 (CI, S, open):** one web goldens recording failed on
   one of 22 shots with "chrome opened no page target" (`tools/web-shot.mjs`
   ~362, run 51839598419). Retry the browser start once per shot.
