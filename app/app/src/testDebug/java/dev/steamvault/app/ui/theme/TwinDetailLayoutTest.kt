@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -20,21 +21,27 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import dev.steamvault.app.R
 import dev.steamvault.app.ui.clients.ClientCard
 import dev.steamvault.app.ui.clients.SummaryTiles
 import dev.steamvault.app.ui.clients.logic.AgentHealth
+import dev.steamvault.app.ui.clients.logic.BYPASS_HINT_SUMMARY
 import dev.steamvault.app.ui.clients.logic.CardPill
 import dev.steamvault.app.ui.clients.logic.CardStat
 import dev.steamvault.app.ui.clients.logic.ClientCardView
 import dev.steamvault.app.ui.clients.logic.ClientKind
+import dev.steamvault.app.ui.clients.logic.NO_STATS_TEXT
 import dev.steamvault.app.ui.clients.logic.NowBox
+import dev.steamvault.app.ui.clients.logic.OUTDATED_BOX_TITLE
 import dev.steamvault.app.ui.clients.logic.PillLook
 import dev.steamvault.app.ui.clients.logic.RECENT_HEADING
 import dev.steamvault.app.ui.clients.logic.RecentChip
@@ -66,7 +73,7 @@ import org.robolectric.annotation.GraphicsMode
  * inside, because the alternative is to cut it.
  *
  * WP ANDROID-TWIN-DETAIL-1b adds the sheet grip and the Clients card on both
- * sides of its 700dp threshold.
+ * sides of its 806dp threshold.
  * Semantics only, no golden.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -247,14 +254,14 @@ class TwinDetailLayoutTest {
 
     @Test
     @Config(qualifiers = "w900dp-h800dp-420dpi")
-    fun `MUTATION TARGET -- the client card stacks its zones at 699dp and has three columns at 701dp and 900dp`() {
+    fun `MUTATION TARGET -- the client card stacks its zones at 805dp and has three columns at 806dp and 900dp`() {
         show { scale ->
-            for (width in listOf(699, 701, 900)) {
+            for (width in listOf(805, 806, 900)) {
                 Box(Modifier.width(width.dp).testTag("card-$width-$scale")) { ClientCard(CARD, onRename = {}, onRemove = {}) }
             }
         }
         for (scale in SCALES) {
-            for (width in listOf(699, 701, 900)) {
+            for (width in listOf(805, 806, 900)) {
                 val tag = "card-$width-$scale"
                 val card = node(tag)
                 assertEquals("$tag: precondition, the card's width", width * px, card.size.width.toFloat(), TOLERANCE)
@@ -266,7 +273,7 @@ class TwinDetailLayoutTest {
                 val contentLeft = card.left() + 20 * px
                 assertEquals("$tag: the footer starts at the content edge", contentLeft, footer.left(), TOLERANCE)
                 val columns = vaultClientCardColumns(width.dp)
-                if (width == 699) {
+                if (width == 805) {
                     assertEquals("$tag: one column", null, columns)
                     for ((zone, text) in listOf("activity" to installed, "recent games" to recent)) {
                         assertEquals("$tag: the $zone zone starts at the content edge", contentLeft, text.left(), TOLERANCE)
@@ -296,12 +303,12 @@ class TwinDetailLayoutTest {
     fun `MUTATION TARGET -- a client card figure sits 5dp under its label and is not cut`() {
         show { scale ->
             // The Clients page's width at 360dp, and the narrowest three columns.
-            for (width in listOf(336, 701)) {
+            for (width in listOf(336, 806)) {
                 Box(Modifier.width(width.dp).testTag("stats-$width-$scale")) { ClientCard(CARD, onRename = {}, onRemove = {}) }
             }
         }
         for (scale in SCALES) {
-            for (width in listOf(336, 701)) {
+            for (width in listOf(336, 806)) {
                 val tag = "stats-$width-$scale"
                 for (stat in CARD.stats) {
                     val label = textNode(tag, stat.label)
@@ -311,6 +318,71 @@ class TwinDetailLayoutTest {
                     assertNotCut("$tag ${stat.key} figure", layoutOf(figure))
                 }
             }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w900dp-h800dp-420dpi")
+    fun `every kind of client card keeps its zones in their three columns`() {
+        // What identity, activity and recent games show per card; the footer text ends the card.
+        val variants = listOf(
+            Triple("outdated", OUTDATED_CARD, listOf(listOf(OUTDATED_BOX_TITLE, OUTDATED_TEXT), listOf("Installed"), listOf(RECENT_HEADING))),
+            Triple("loading", CARD.copy(now = LOADING), listOf(listOf(CARD.meta), listOf(LOADING.title, LOADING.sub, LOADING.speed), listOf(RECENT_HEADING))),
+            Triple("no-agent", CARD.copy(kind = ClientKind.ADDRESS, health = null, rename = false, removeId = null), listOf(listOf(CARD.meta), listOf("Installed"), listOf(RECENT_HEADING))),
+            Triple("bypass", BYPASS_CARD, listOf(listOf(BYPASS_HEALTH, BYPASS_HINT_SUMMARY), listOf("Installed"), listOf(RECENT_HEADING))),
+            Triple("no-statistics", CARD.copy(stats = NO_FIGURES, recent = null), listOf(listOf(CARD.meta), listOf("Installed", "Hit rate"), listOf(RECENT_HEADING, NO_STATS_TEXT))),
+        )
+        show { scale ->
+            for ((name, card, _) in variants) {
+                Box(Modifier.width(806.dp).testTag("$name-$scale")) { ClientCard(card, onRename = {}, onRemove = {}) }
+            }
+        }
+        val columns = vaultClientCardColumns(806.dp) ?: error("806dp: no columns")
+        for (scale in SCALES) {
+            for ((name, card, zones) in variants) {
+                val tag = "$name-$scale"
+                val root = node(tag)
+                val footer = textNode(tag, card.lastActive)
+                var left = root.left() + 20 * px
+                for ((index, texts) in zones.withIndex()) {
+                    val right = left + columns[index].value * px
+                    for (text in texts) {
+                        val at = textNode(tag, text)
+                        val where = "$tag column ${index + 1} ($left..$right): \"$text\" at ${at.left()}..${at.right()}"
+                        assertTrue(where, at.left() >= left - 2 * TOLERANCE && at.right() <= right + 2 * TOLERANCE)
+                        assertTrue("$where is not above the footer", at.bottom() < footer.top())
+                        // At font 2.0 the speed (it never wraps away) leaves the loading title next to no room; the web box does the same.
+                        if (scale <= 1.3f || name != "loading") assertNotCut(where, layoutOf(at))
+                    }
+                    left = right + 32 * px
+                }
+                assertTrue("$tag: the footer leaves the card", footer.bottom() <= root.bottom() - 18 * px + TOLERANCE)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w900dp-h800dp-420dpi")
+    fun `MUTATION TARGET -- the open bypass explanation stays open across the column threshold`() {
+        val width = mutableStateOf(806)
+        composeRule.setContent {
+            SteamVaultTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Box(Modifier.width(width.value.dp).testTag("card")) { ClientCard(BYPASS_CARD, onRename = {}, onRemove = {}) }
+                }
+            }
+        }
+        val explanation = composeRule.onNode(hasText(composeRule.activity.getString(R.string.clients_bypass_explanation)), useUnmergedTree = true)
+        explanation.assertDoesNotExist()
+        composeRule.onNode(hasText(BYPASS_HINT_SUMMARY) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+        explanation.assertExists()
+        val wideLeft = textNode("card", RECENT_HEADING).left()
+        for (next in listOf(805, 806)) {
+            composeRule.runOnUiThread { width.value = next }
+            composeRule.waitForIdle()
+            explanation.assertExists()
+            val left = textNode("card", RECENT_HEADING).left()
+            if (next == 805) assertTrue("precondition: the zones stack at 805dp", left < wideLeft) else assertEquals("precondition: three columns again", wideLeft, left, TOLERANCE)
         }
     }
 
@@ -348,6 +420,14 @@ class TwinDetailLayoutTest {
             removeBlocked = false,
             removeError = null,
         )
+        const val OUTDATED_TEXT = "The agent runs 0.1.0, the server ships 0.2.0."
+        val OUTDATED_CARD = CARD.copy(outdatedText = OUTDATED_TEXT)
+        val LOADING = NowBox.Loading(title = "Quiet Harbor", sub = "Loading into the cache", speed = "48.2 MB/s")
+        val BYPASS_CARD = CARD.copy(health = AgentHealth(bypass = true, head = "Bypassing the cache", text = "12 games reported"))
+
+        /** The health row is one text: head, two spaces, observation. */
+        const val BYPASS_HEALTH = "Bypassing the cache  12 games reported"
+        val NO_FIGURES = listOf("installed" to "Installed", "loaded" to "Loaded", "hitrate" to "Hit rate").map { (key, label) -> CardStat(key, label, "–", "") }
     }
 }
 

@@ -132,6 +132,7 @@ import dev.steamvault.app.ui.status.pillGroundColor
 import dev.steamvault.app.ui.status.pillTextColor
 import dev.steamvault.app.ui.status.toneFor
 import dev.steamvault.app.ui.theme.VaultColors
+import dev.steamvault.app.ui.theme.VaultDetailGripColor
 import dev.steamvault.app.ui.theme.VaultDialogShape
 import dev.steamvault.app.ui.theme.VaultMiniCoverShape
 import dev.steamvault.app.ui.theme.VaultScrim
@@ -196,10 +197,10 @@ fun GameDetailSheet(
     ModalBottomSheet(
         onDismissRequest = { controller.close() },
         sheetState = sheetState,
-        // WP ANDROID-SHEET-BG-1: web `.sheet-backdrop` (Bg 62 %), `.sheet` corners and `.sheet .grab` (38 x 4, Line).
+        // WP ANDROID-SHEET-BG-1: web `.sheet-backdrop` (Bg 62 %), `.sheet` corners and `.kit.game-detail .grab` (38 x 4, Text 45 %).
         shape = VaultSheetShape,
         scrimColor = VaultScrim,
-        dragHandle = { VaultSheetDragHandle() },
+        dragHandle = { VaultSheetDragHandle(VaultDetailGripColor) },
     ) {
         // WP APP-DEMO review round 3 (F2): the banner is called directly
         // here, in THIS top-level public composable, rather than delegated

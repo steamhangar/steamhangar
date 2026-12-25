@@ -81,7 +81,9 @@ import dev.steamvault.app.ui.status.pillTextColor
 import dev.steamvault.app.ui.status.toneFor
 import dev.steamvault.app.ui.theme.VaultClientCardColumnGap
 import dev.steamvault.app.ui.theme.VaultClientCardColumnRowGap
+import dev.steamvault.app.ui.theme.VaultClientCardStatGap
 import dev.steamvault.app.ui.theme.VaultColors
+import dev.steamvault.app.ui.theme.VaultMeterTopGap
 import dev.steamvault.app.ui.theme.VaultRadiusL
 import dev.steamvault.app.ui.theme.VaultRadiusM
 import dev.steamvault.app.ui.theme.VaultRadiusS
@@ -108,16 +110,19 @@ import dev.steamvault.app.ui.theme.vaultTileBorderColor
  * "Clients card, three zones"). Draws `logic/ClientCard.kt`'s
  * [ClientCardView] / [SummaryTile] and computes nothing.
  *
- * The three zones stack in one column up to a 700dp list (always the case on
- * a phone) and sit side by side above it, like the web card: identity (icon tile, name, mono meta line,
- * pills, outdated box, agent health row), activity (the "now" box and the
- * three figures), recent games as chips; footer with last-active text and
- * the actions. Colors are the kit tokens ([VaultColors]).
+ * The three zones stack in one column on a list under 806dp (always the
+ * case on a phone) and sit side by side from there on, like the web card:
+ * identity (icon tile, name, mono meta line, pills, outdated box, agent
+ * health row), activity (the "now" box and the three figures), recent games
+ * as chips; footer with last-active text and the actions. Colors are the
+ * kit tokens ([VaultColors]).
  */
 
 private val CardShape = RoundedCornerShape(VaultRadiusL) // web `.kit .ccard{ border-radius:var(--r-l) }`
 private val BoxShape = RoundedCornerShape(VaultRadiusM) // web `.kit .ccard .upd` and `.now`
 private val IconTileShape = RoundedCornerShape(VaultRadiusS) // web `.kit .ccard .ico`
+private val ChipRadius = 999.dp // web `.kit .gchip`, the dashed `.more` too
+private val ChipShape = RoundedCornerShape(percent = 50)
 private val SmallButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
 
 /** Section label (web `.kit .sec`), sentence case as written. */
@@ -139,6 +144,9 @@ internal fun ClientCard(
     onRename: (() -> Unit)?,
     onRemove: (() -> Unit)?,
 ) {
+    // Above the stacked / three-column branch: crossing the threshold (a
+    // rotation) must not close the explanation.
+    var bypassOpen by rememberSaveable { mutableStateOf(false) }
     // Zone 1: identity and health.
     val identity: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -153,7 +161,7 @@ internal fun ClientCard(
             if (model.outdatedText != null) StatusPill(CardPill(AGENT_OUTDATED_PILL, PillLook.RUNNING), stale = true)
         }
         model.outdatedText?.let { OutdatedBox(it) }
-        model.health?.let { AgentHealthRow(it.bypass, it.head, it.text) }
+        model.health?.let { AgentHealthRow(it.bypass, it.head, it.text, bypassOpen, onToggle = { bypassOpen = !bypassOpen }) }
     }
     // Zone 2: activity and numbers.
     val activity: @Composable () -> Unit = {
@@ -166,7 +174,7 @@ internal fun ClientCard(
     // WP ANDROID-SHEET-BG-1: the padding follows the web card's container query (vaultClientCardPadding).
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val cardPadding = vaultClientCardPadding(maxWidth)
-        // WP ANDROID-TWIN-DETAIL-1b: three columns above a 700 wide list, else the zones stack.
+        // WP ANDROID-TWIN-DETAIL-1b: three columns on a list from 806 on, else the zones stack.
         val columns = vaultClientCardColumns(maxWidth)
         Surface(
             color = VaultColors.Surface,
@@ -207,7 +215,6 @@ private fun KindIconTile(kind: ClientKind) {
             .size(38.dp)
             .clip(IconTileShape)
             .background(VaultColors.Raised)
-            .border(1.dp, VaultColors.Line, IconTileShape)
             .clearAndSetSemantics {},
     ) {
         KindIcon(kind, VaultColors.Accent, 20.dp)
@@ -310,11 +317,11 @@ private fun OutdatedBox(text: String) {
  * The agent health row (web `.agent`): check + "Healthy" + presence line, or
  * "Bypassing the cache" + the careful observation, with the explanation
  * behind a toggle (web: a closed `<details>`). A plain line, not a box
- * inside the card (web `.kit .ccard .agent`, DESIGN.md "One separator per level").
+ * inside the card (web `.kit .ccard .agent`, DESIGN.md "One separator per
+ * level"). The caller holds [open].
  */
 @Composable
-private fun AgentHealthRow(bypass: Boolean, head: String, text: String) {
-    var open by rememberSaveable { mutableStateOf(false) }
+private fun AgentHealthRow(bypass: Boolean, head: String, text: String, open: Boolean, onToggle: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -345,7 +352,7 @@ private fun AgentHealthRow(bypass: Boolean, head: String, text: String) {
             )
         }
         if (bypass) {
-            TextButton(onClick = { open = !open }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
+            TextButton(onClick = onToggle, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
                 Text(BYPASS_HINT_SUMMARY, style = MaterialTheme.typography.bodySmall)
             }
             if (open) {
@@ -393,7 +400,7 @@ private fun Modifier.dashedBorder(radius: Dp = VaultRadiusM): Modifier = drawBeh
         color = VaultColors.Line,
         topLeft = Offset(w / 2, w / 2),
         size = Size(size.width - w, size.height - w),
-        cornerRadius = CornerRadius(radius.toPx()),
+        cornerRadius = CornerRadius(minOf(radius.toPx(), size.minDimension / 2)),
         style = Stroke(width = w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
     )
 }
@@ -401,7 +408,7 @@ private fun Modifier.dashedBorder(radius: Dp = VaultRadiusM): Modifier = drawBeh
 /** Zone 2's three figures in one row (web `.stats`); the hit rate has a meter. */
 @Composable
 private fun StatGrid(stats: List<CardStat>) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(VaultClientCardStatGap)) {
         for (stat in stats) StatCell(stat, Modifier.weight(1f))
     }
 }
@@ -411,7 +418,7 @@ private fun StatCell(stat: CardStat, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {
         Text(stat.label, style = VaultTileKeyStyle)
         FigureText(stat.value, stat.unit, VaultStatValueStyle, Modifier.padding(top = VaultStatValueTopGap))
-        stat.meter?.let { Meter(it, Modifier.padding(top = 7.dp)) }
+        stat.meter?.let { Meter(it, Modifier.padding(top = VaultMeterTopGap)) }
     }
 }
 
@@ -460,7 +467,7 @@ private fun RecentZone(model: ClientCardView) {
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = VaultColors.Text,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(VaultColors.Raised).padding(horizontal = 9.dp, vertical = 3.dp),
+                        modifier = Modifier.clip(ChipShape).background(VaultColors.Raised).padding(horizontal = 9.dp, vertical = 3.dp),
                     )
                 }
                 if (recent.more > 0) {
@@ -468,7 +475,7 @@ private fun RecentZone(model: ClientCardView) {
                         moreChipText(recent.more),
                         style = MaterialTheme.typography.bodySmall,
                         color = VaultColors.Dim,
-                        modifier = Modifier.dashedBorder(8.dp).padding(horizontal = 9.dp, vertical = 3.dp),
+                        modifier = Modifier.dashedBorder(ChipRadius).padding(horizontal = 9.dp, vertical = 3.dp),
                     )
                 }
             }
@@ -589,7 +596,7 @@ private fun TileView(tile: SummaryTile, modifier: Modifier = Modifier) {
     ) {
         Text(tile.label, style = VaultTileKeyStyle)
         FigureText(tile.value, tile.unit, VaultTileValueStyle)
-        tile.meter?.let { Meter(it, Modifier.padding(top = 6.dp)) }
+        tile.meter?.let { Meter(it, Modifier.padding(top = VaultMeterTopGap)) }
         val outdated = tile.outdated
         if (outdated != null && outdated > 0) {
             StatusPill(CardPill(outdatedAgentsPillText(outdated), PillLook.RUNNING), stale = true)

@@ -312,6 +312,9 @@ val VaultScrim: Color = VaultColors.Bg.copy(alpha = 0.62f)
 /** Sheet corners, web `.sheet` (--r-xl top left and right, 26px): the `shape` of every ModalBottomSheet. */
 val VaultSheetShape: Shape = RoundedCornerShape(topStart = VaultRadiusXl, topEnd = VaultRadiusXl)
 
+/** The detail sheet's grip, web `.kit.game-detail .grab`: `color-mix(in srgb, var(--text) 45%, transparent)`. */
+val VaultDetailGripColor: Color = VaultColors.Text.copy(alpha = 0.45f)
+
 /** Test tag of the visible grip inside [VaultSheetDragHandle]. */
 internal const val SHEET_GRIP_TAG = "sheet-grip"
 
@@ -322,9 +325,14 @@ internal const val SHEET_GRIP_TAG = "sheet-grip"
  * the sheet itself adds the Dismiss action to it. The node is 60 wider on
  * each side than the grip, like the web's hit area (`.grab::before{
  * inset:-20px -60px -6px }`); the whole sheet can be dragged anyway.
+ *
+ * The detail sheet passes [VaultDetailGripColor] as [color]. One deviation
+ * there: the web lays that grip over the hero art with no margin below
+ * (`.kit.game-detail .grab{ position:absolute; margin:9px auto 0 }`). The
+ * app's detail sheet has no hero art, so the grip keeps the 2dp of the base rule.
  */
 @Composable
-fun VaultSheetDragHandle() {
+fun VaultSheetDragHandle(color: Color = VaultColors.Line) {
     val description = stringResource(R.string.sheet_drag_handle)
     Box(
         contentAlignment = Alignment.Center,
@@ -337,7 +345,7 @@ fun VaultSheetDragHandle() {
             Modifier
                 .testTag(SHEET_GRIP_TAG)
                 .size(width = 38.dp, height = 4.dp)
-                .background(VaultColors.Line, RoundedCornerShape(percent = 50)),
+                .background(color, RoundedCornerShape(percent = 50)),
         )
     }
 }
@@ -446,12 +454,20 @@ fun vaultClientCardPadding(cardWidth: Dp): PaddingValues =
     if (cardWidth <= 460.dp) PaddingValues(14.dp) else PaddingValues(horizontal = 20.dp, vertical = 18.dp)
 
 /**
- * Gap between the Clients card's zones: web `@container (max-width: 700px){
- * .kit .ccard{ gap:var(--sp-4) } }` (16) and above that the row gap of
+ * From this list width on the Clients card has three columns: web
+ * `@container (width < 806px)` stacks them below it. It is what they need,
+ * `260 + 220 + 220` of minimums, two 32 gaps, 20 padding and the 1px border
+ * on both sides (CCARD-FIT-1).
+ */
+val VaultClientCardThreeColumnsFrom: Dp = 806.dp
+
+/**
+ * Gap between the Clients card's zones: web `@container (width < 806px){
+ * .kit .ccard{ gap:var(--sp-4) } }` (16) and from there on the row gap of
  * `.kit .ccard{ gap:var(--sp-5) var(--sp-7) }` (20, between the three
  * columns and the footer; the column gap is [VaultClientCardColumnGap]).
  */
-fun vaultClientCardZoneGap(cardWidth: Dp): Dp = if (cardWidth <= 700.dp) 16.dp else 20.dp
+fun vaultClientCardZoneGap(cardWidth: Dp): Dp = if (cardWidth < VaultClientCardThreeColumnsFrom) 16.dp else 20.dp
 
 /** Gap between the Clients card's columns, web `.kit .ccard{ gap:var(--sp-5) var(--sp-7) }` (32px). */
 val VaultClientCardColumnGap: Dp = 32.dp
@@ -462,24 +478,25 @@ val VaultClientCardColumnRowGap: Dp = 12.dp
 /** Space above a Clients card figure, web `.kit .ccard .stats .v{ margin-top:5px }`. */
 val VaultStatValueTopGap: Dp = 5.dp
 
+/** Gap between a Clients card's three figures, web `.kit .ccard .stats{ gap:var(--sp-3) }` (12px). */
+val VaultClientCardStatGap: Dp = 12.dp
+
+/** Space above the hit-rate meter, web `.kit .meter{ margin-top:6px }`. */
+val VaultMeterTopGap: Dp = 6.dp
+
 /**
  * Widths of the Clients card's three columns (identity, activity, recent
- * games), or `null` while the zones stack: web `@container (max-width:
- * 700px)`. Above it `grid-template-columns:minmax(260px, 1.1fr)
- * minmax(220px, 1fr) minmax(220px, 1fr)`, resolved like the browser does:
- * the first column stays at 260 until 1.1fr is wider.
- *
- * The web minimums need a card of 804 (806 with its border). On a list
- * between 701 and there the web card grows past the list; the app has
- * nowhere to grow to, so the columns share the width in the proportion of
- * their minimums.
+ * games), or `null` while the zones stack ([VaultClientCardThreeColumnsFrom]).
+ * Web `grid-template-columns:minmax(260px, 1.1fr) minmax(220px, 1fr)
+ * minmax(220px, 1fr)`, resolved like the browser does: the first column
+ * stays at 260 until 1.1fr is wider. The other two never fall under 220,
+ * the threshold sees to that.
  */
 fun vaultClientCardColumns(cardWidth: Dp): List<Dp>? {
-    if (cardWidth <= 700.dp) return null
+    if (cardWidth < VaultClientCardThreeColumnsFrom) return null
     val sidePadding = vaultClientCardPadding(cardWidth).calculateLeftPadding(LayoutDirection.Ltr)
     val free = cardWidth - sidePadding * 2 - VaultClientCardColumnGap * 2
-    val minimums = 260.dp + 220.dp + 220.dp
-    val first = if (free < minimums) free * (260.dp / minimums) else maxOf(260.dp, free * (1.1f / 3.1f))
+    val first = maxOf(260.dp, free * (1.1f / 3.1f))
     val other = (free - first) / 2
     return listOf(first, other, other)
 }

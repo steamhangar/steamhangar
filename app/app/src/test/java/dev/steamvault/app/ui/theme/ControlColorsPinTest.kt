@@ -291,9 +291,10 @@ class ControlColorsPinTest {
         val sheets = calls("ModalBottomSheet")
         assertEquals("expected the two ModalBottomSheets (detail, Clients)", 2, sheets.size)
         for (call in sheets) {
+            val handle = if (call.file == "GameDetailSheet.kt") "VaultSheetDragHandle(VaultDetailGripColor)" else "VaultSheetDragHandle()"
             assertTrue(
-                "${call.file}:${call.line} ModalBottomSheet needs `shape = VaultSheetShape`, `scrimColor = VaultScrim` and `dragHandle = { VaultSheetDragHandle() }`",
-                call.args.contains("shape = VaultSheetShape") && call.args.contains("scrimColor = VaultScrim") && call.args.contains("dragHandle = { VaultSheetDragHandle() }"),
+                "${call.file}:${call.line} ModalBottomSheet needs `shape = VaultSheetShape`, `scrimColor = VaultScrim` and `dragHandle = { $handle }` (web `.sheet .grab`, detail `.kit.game-detail .grab`)",
+                call.args.contains("shape = VaultSheetShape") && call.args.contains("scrimColor = VaultScrim") && call.args.contains("dragHandle = { $handle }"),
             )
         }
         val menus = calls("DropdownMenu")
@@ -354,7 +355,7 @@ class ControlColorsPinTest {
         assertTrue("VaultSnackbar: key accent, stale on warn", toast.contains("if (warn) VaultColors.StatusStale else VaultColors.Accent"))
         val code = stripComments(File("src/main/java/dev/steamvault/app/ui/theme/ControlColors.kt").readText(Charsets.UTF_8))
         for (literal in listOf(
-            ".background(VaultColors.Line, RoundedCornerShape(percent = 50)),",
+            "fun VaultSheetDragHandle(color: Color = VaultColors.Line)", ".background(color, RoundedCornerShape(percent = 50)),",
             "this.padding(horizontal = 6.dp).clip(RoundedCornerShape(VaultRadiusS))",
             "val VaultDialogShape: Shape = RoundedCornerShape(VaultRadiusL)",
             "fun Modifier.vaultDialogBorder(): Modifier = this.border(1.dp, VaultColors.Line, VaultDialogShape)",
@@ -451,7 +452,7 @@ class ControlColorsPinTest {
         )
         val pads = stripComments(File("src/main/java/dev/steamvault/app/ui/theme/ControlColors.kt").readText(Charsets.UTF_8))
         assertTrue(pads.contains("val VaultTilePadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 14.dp)"))
-        assertTrue(pads.contains("fun vaultClientCardZoneGap(cardWidth: Dp): Dp = if (cardWidth <= 700.dp) 16.dp else 20.dp"))
+        assertTrue(pads.contains("fun vaultClientCardZoneGap(cardWidth: Dp): Dp = if (cardWidth < VaultClientCardThreeColumnsFrom) 16.dp else 20.dp"))
         assertTrue(pads.contains("if (cardWidth <= 460.dp) PaddingValues(14.dp) else PaddingValues(horizontal = 20.dp, vertical = 18.dp)"))
     }
 
@@ -478,10 +479,15 @@ class ControlColorsPinTest {
         val views = code("clients/ClientCardViews.kt")
         for (literal in listOf(
             "private val BoxShape = RoundedCornerShape(VaultRadiusM)", "private val IconTileShape = RoundedCornerShape(VaultRadiusS)",
-            ".clip(IconTileShape)", "VaultColors.Line, IconTileShape)", "dashedBorder(radius: Dp = VaultRadiusM)",
+            ".clip(IconTileShape)", "dashedBorder(radius: Dp = VaultRadiusM)",
             "val columns = vaultClientCardColumns(maxWidth)",
+            "private val ChipRadius = 999.dp", "private val ChipShape = RoundedCornerShape(percent = 50)",
+            "Modifier.clip(ChipShape).background(VaultColors.Raised)", "Modifier.dashedBorder(ChipRadius)",
+            "Arrangement.spacedBy(VaultClientCardStatGap)", "stat.meter?.let { Meter(it, Modifier.padding(top = VaultMeterTopGap)) }",
         )) assertTrue("ClientCardViews.kt lacks `$literal` (web `.kit .ccard`)", views.contains(literal))
         val agent = views.substring(views.indexOf("private fun AgentHealthRow(")).substringBefore("\nprivate fun ")
+        val tile = views.substring(views.indexOf("private fun KindIconTile(")).substringBefore("\nprivate fun ")
+        assertTrue("the kind icon tile has no edge (web `.kit .ccard .ico`)", !tile.contains(".border("))
         assertTrue("AgentHealthRow is a plain line, not a box (web `.kit .ccard .agent`)", !agent.contains(".background("))
         // The radii the web does not have (its scale is 8 / 12 / 18 / 26).
         val odd = Regex("""RoundedCornerShape\((?:10|11|16)\.dp\)""")
