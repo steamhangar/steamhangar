@@ -2331,6 +2331,33 @@ APP-DL-CARD-1, APP-EXPERT-SWITCH-1, CAP-503-FIX-1b (pause reason in the
 Downloads UI, web + app); one goldens round, RC23-RELEASE-NOTES-2, tag. The rc23 release notes get a section for them before the tag.
 ANDROID-TWIN-DETAIL-1 and CORE-LIVE-PARITY-1 stay rc24 candidates.
 
+**rc24 cut (operator, 2026-12-25).** At most five packages in parallel;
+the rc24 tag still needs the operator's yes.
+- Wave 0: OUTPUT-TRIM-FAIL-1, DESIGN-CHECK-1 (`/design:check` with browser
+  measurement; Playwright is installed, DESIGN-MEASURE-1 is met).
+- Wave 1 (parallel to wave 0): CAP503-NITS-1, PROXY-VERSION-CHECK-1 (with
+  ABOUT-CORE-RETAG-1), CORE-LIVE-PARITY-1.
+- Wave 2: DL-STATS-NITS-1, CAP503-NAME-1, DL-CARD-NITS-1 (with
+  APP-DL-CARD-SHOT-1).
+- Wave 3: ANDROID-TWIN-DETAIL-1a (type roles, toast, nav pip), then -1b
+  (menu and sheet corners, handle margins, three-column ClientCard);
+  EXPERT-SWITCH-NITS-1.
+- Wave 4: one goldens round, RC24-RELEASE-NOTES-1, `verify full`, tag.
+
+Decisions (operator, 2026-12-25):
+- **RC24-FREEZE: Weg A.** ADR-0016 exception for exactly the api parts of
+  DL-STATS-NITS-1 (covered seconds in the series payload) and CAP503-NAME-1
+  (one name resolution); each package brings its addendum.
+- **GC-PILL: Weg B.** One line, short label on narrow widths, full text as
+  the accessible name (web and Android; DL-CARD-NITS-1).
+- **ANDROID-TWIN-DETAIL-1: Weg A**, exact web twins, minus what material3
+  1.3.1 cannot do.
+
+Orchestrator defaults, shown to the operator without objection so far:
+DL-STATS-CACHE-1 dropped (lag of at most 30 s); design-check findings of
+size M or larger go to v0.2.0; CI-NIGHTLY-2 waits for the job logs (Antrag
+A-20261225-01); the rc23 rollout does not wait for rc24.
+
 **Status 2026-12-25 (nightly check):** no commits since rc23. CI-NIGHTLY-1
 is closed: the nightly on `main` (4aa6ae5) was green from 2026-11-22 on.
 Rollout Antrag A-20261122-01 is still `offen`, so its checks have not run.
