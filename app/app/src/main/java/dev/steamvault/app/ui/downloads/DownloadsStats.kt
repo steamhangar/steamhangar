@@ -62,7 +62,9 @@ import dev.steamvault.app.net.model.ThroughputOut
 import dev.steamvault.app.repo.TrafficRepository
 import dev.steamvault.app.ui.downloads.logic.HISTORY_FIRST_PAGE
 import dev.steamvault.app.ui.downloads.logic.HISTORY_RETRY_MS
+import dev.steamvault.app.ui.downloads.logic.NOT_LOADED_TEXT
 import dev.steamvault.app.ui.downloads.logic.nextShown
+import dev.steamvault.app.ui.downloads.logic.sameCause
 import dev.steamvault.app.ui.status.StatusIcon
 import dev.steamvault.app.ui.status.StatusIconSize
 import dev.steamvault.app.ui.status.pillGroundColor
@@ -76,9 +78,9 @@ import dev.steamvault.app.ui.theme.VaultTileKeyStyle
 import dev.steamvault.app.ui.theme.VaultTileNoteStyle
 import dev.steamvault.app.ui.theme.VaultTileUnitStyle
 import dev.steamvault.app.ui.theme.VaultTileValueStyle
+import dev.steamvault.app.ui.theme.vaultFittingFigure
 import dev.steamvault.app.ui.traffic.RangeChips
 import dev.steamvault.app.ui.traffic.TrafficPoll
-import dev.steamvault.app.ui.theme.vaultFittingFigure
 import dev.steamvault.app.ui.traffic.logic.DEFAULT_STATS_RANGE
 import dev.steamvault.app.ui.traffic.logic.EtaSmoother
 import dev.steamvault.app.ui.traffic.logic.FeedState
@@ -128,8 +130,6 @@ import kotlinx.coroutines.launch
 
 /** The hero card's corners, web `.kit .hero{ border-radius:var(--r-l) }`. */
 private val HeroShape = RoundedCornerShape(VaultRadiusL)
-
-/** One answer of the statistics poll: header figures and graph, same range. */
 private val HeroSidePadding = 16.dp
 private val HeroTileGap = 8.dp
 private val HeroTileSidePadding = 14.dp
@@ -141,6 +141,8 @@ private val HeroTileSidePadding = 14.dp
  * TalkBack reads the note with the figure either way.
  */
 internal fun heroTileNotesShown(listWidth: Dp): Boolean = listWidth > 460.dp
+
+/** One answer of the statistics poll: header figures and graph, same range. */
 data class StatsAnswer(val throughput: ThroughputOut, val series: SeriesOut)
 
 /** The header's poll, default range live (web `traffic.range`, WP
@@ -337,6 +339,11 @@ class HistoryFilter(
  * now", the graph, the mini line (average, peak, the runner's share) and
  * the four totals 2x2 ([HERO_TILES]). Figures and words come from
  * [heroFigures]; nothing in here is focusable but the chips.
+ *
+ * @param pageError the error the page's banner shows and announces: without
+ *   figures for the same reason, the note only says so (STATE-TRUTH-NITS-2).
+ * @param pagePending the page has neither an answer nor an error yet: a first
+ *   failure here waits for it, so that the cause is not announced twice.
  */
 @Composable
 fun DownloadsStatsHeader(
@@ -345,17 +352,25 @@ fun DownloadsStatsHeader(
     rateCap: String? = null,
     onRangeChosen: (String) -> Unit = {},
     nowMs: () -> Long = System::currentTimeMillis,
+    pageError: String? = null,
+    pagePending: Boolean = false,
 ) {
     val answer = poll.data
     val throughput = answer?.throughput
-    val note = pollNote(
-        unsupported = poll.unsupported,
-        error = poll.error,
-        feed = throughput?.event_feed,
-        hasData = throughput != null,
-        couldNotLoad = COULD_NOT_LOAD_STATISTICS,
-        loadingText = LOADING_STATISTICS_TEXT,
-    )
+    val inBanner = throughput == null && !poll.unsupported && sameCause(poll.error, pageError)
+    val error = poll.error.takeUnless { pagePending && throughput == null }
+    val note = if (inBanner) {
+        NOT_LOADED_TEXT
+    } else {
+        pollNote(
+            unsupported = poll.unsupported,
+            error = error,
+            feed = throughput?.event_feed,
+            hasData = throughput != null,
+            couldNotLoad = COULD_NOT_LOAD_STATISTICS,
+            loadingText = LOADING_STATISTICS_TEXT,
+        )
+    }
     // Web `heroModel`: no figures before an answer, with the feed off or for an old server.
     val hero = heroFigures(throughput, rateCap, poll.unsupported)
     // WP ANDROID-DL-2 (web NOW-LOADING-1): what is loading, under the number.
@@ -386,7 +401,7 @@ fun DownloadsStatsHeader(
                 text = note,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+                modifier = Modifier.fillMaxWidth().semantics { if (!inBanner) { liveRegion = LiveRegionMode.Polite } },
             )
         }
         if (hero != null) HeroLive(hero)

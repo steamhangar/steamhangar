@@ -192,6 +192,7 @@ private fun ClientsSheetBody(controller: ClientsController) {
                 text = stringResource(R.string.clients_load_error, error),
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
             Spacer(Modifier.height(8.dp))
         }

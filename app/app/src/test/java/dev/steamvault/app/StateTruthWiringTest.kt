@@ -55,7 +55,7 @@ class StateTruthWiringTest {
             "emptyJobsText(\"the queue\", stringResource(R.string.downloads_queue_empty), controller.jobsKnown, controller.loadError)",
             "Queue",
         )
-        assertHas(screen, "partialHistoryText(historyFilter.loaded, historyFilter.error)?.let { note ->", "partial History line")
+        assertHas(screen, "partialHistoryText(historyFilter.loaded, historyFilter.error, controller.loadError)?.let { note ->", "partial History line")
         assertHas(screen, "controller.pollJobsForever(onAnswer = { historyFilter.retryIfDue(scope) })", "History retry")
         assertHas(screen, "historyFilter.clear() controller.refreshJobsOnce() historyFilter.load()", "deleted rows are forgotten first")
     }
@@ -64,7 +64,7 @@ class StateTruthWiringTest {
     fun `MUTATION PIN -- the Library shows no cards, no empty text and no counts before the first games answer`() {
         val screen = code("library/LibraryScreen.kt")
         assertHas(screen, "val unknownText = libraryUnknownText(controller.gamesKnown, controller.loadError)", "text")
-        assertHas(screen, "if (unknownText != null) { CenteredNote(unknownText) } else if (cardModels.isEmpty()) {", "before cards and empty text")
+        assertHas(screen, "if (unknownText != null) { CenteredNote(unknownText, isError = firstLoadFailed) } else if (cardModels.isEmpty()) {", "before cards and empty text")
         assertHas(screen, "known = controller.gamesKnown,", "chips get the flag")
         assertHas(screen, "append(chipCountText(chip.count, known))", "chip count")
         assertHas(screen, "stringResource(R.string.library_owned_failed, endSentence(detail))", "full stop")
@@ -77,6 +77,31 @@ class StateTruthWiringTest {
             "clientsSheetEmptyText(controller.loaded, controller.loadError, stringResource(R.string.clients_empty))",
             "empty text",
         )
+    }
+
+    /** WP STATE-TRUTH-NITS-2. The render side is `FirstFailureTest`. */
+    @Test
+    fun `MUTATION PIN -- a load error is stated once and is a polite live region`() {
+        val polite = "semantics { liveRegion = LiveRegionMode.Polite }"
+        fun errorText(path: String, string: String): String {
+            val source = squash(code(path))
+            val at = source.indexOf("stringResource(R.string.$string")
+            assertTrue("$path no longer shows R.string.$string", at >= 0)
+            return source.substring(at, minOf(source.length, at + 330))
+        }
+        for ((path, string) in listOf(
+            "downloads/DownloadsScreen.kt" to "downloads_load_error",
+            "library/LibraryScreen.kt" to "library_load_error",
+            "clients/ClientsSheet.kt" to "clients_load_error",
+            "detail/GameDetailSheet.kt" to "detail_load_error",
+            "settings/SettingsScreen.kt" to "settings_load_error",
+        )) assertTrue("$path: R.string.$string is not a polite live region", errorText(path, string).contains(polite))
+        val library = code("library/LibraryScreen.kt")
+        assertHas(library, "val firstLoadFailed = !controller.gamesKnown && controller.loadError != null", "first failure")
+        assertHas(library, "controller.loadError?.takeIf { controller.gamesKnown }?.let { error ->", "banner only above older cards")
+        assertHas(library, "if (controller.gamesKnown || ownedNoticeFor(ownedState) != OwnedNotice.FAILED) { OwnedNoticeRow(", "owned notice waits")
+        assertHas(library, "semantics { if (isError) { liveRegion = LiveRegionMode.Polite } }", "the note announces the error")
+        assertHas(code("downloads/DownloadsStats.kt"), "semantics { if (!inBanner) { liveRegion = LiveRegionMode.Polite } }", "statistics note")
     }
 
     @Test

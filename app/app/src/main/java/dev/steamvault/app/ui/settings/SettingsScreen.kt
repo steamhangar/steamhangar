@@ -218,6 +218,7 @@ fun SettingsScreen(
                                 Text(
                                     stringResource(R.string.settings_load_error, controller.loadError.orEmpty()),
                                     color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                                 )
                             else -> SettingsForm(controller, current)
                         }
