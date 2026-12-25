@@ -520,6 +520,10 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       - [ ] ANDROID-TWIN-DETAIL-1b
       - [ ] EXPERT-SWITCH-NITS-1
       - [ ] goldens round, RC24-RELEASE-NOTES-1, tag
+    - after rc24, version open (operator request 2026-12-25, details in the
+      roadmap):
+      - [ ] FINISH-INTERRUPTED-1 (finish a Steam download that a PC started
+        and did not complete, at night or as automatic downloads are set)
     - v0.2.0 rename: D18 incl. logo, LAUNCHER-PREP-1
     - v0.3.0 privacy: D22 then LIBRARY-META-1d
     - v0.4.0 agents and devices: Weg B for agents with the installer (D6

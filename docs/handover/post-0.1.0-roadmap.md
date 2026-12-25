@@ -2453,6 +2453,38 @@ DL-STATS-CACHE-1 dropped (lag of at most 30 s); design-check findings of
 size M or larger go to v0.2.0; CI-NIGHTLY-2 waits for the job logs (Antrag
 A-20261225-01); the rc23 rollout does not wait for rc24.
 
+**FINISH-INTERRUPTED-1 (operator request 2026-12-25; after rc24, version
+open).** A download started in Steam (new game or update) and not finished
+because the PC was shut down is completed by SteamHangar at night, or as
+automatic downloads are configured.
+State today (code read on rc24, production read-only 2026-12-25):
+- Updates of known games: the miss trigger (ADR-0008) already enqueues a
+  prefill within one event sweep (default 5 min), day or night, if the depot
+  is mapped to exactly one app. It ignores the schedule window.
+- New games: nothing happens. Their depots are unmapped, so a miss triggers
+  nothing (`event_sweep.py`, "no honest target"), and the agent reports only
+  fully installed games (StateFlags bit 4, `report.go` ~251), so an
+  unfinished one is never a sweep target. Production shows such depots in
+  `depot_miss_stats` with `mapped = 0`.
+- Production has the schedule window off (env wins over Settings); the last
+  nightly sweep was on 2026-10-13. So there is no night run at present.
+- To check: whether a failed miss-triggered prefill is ever retried without
+  a new miss. Job 354 (2026-12-25) was miss-triggered and failed.
+Sketch: the agent also reports unfinished games (the app manifest names the
+app and possibly its depots, to be measured), vault-api keeps a persistent
+"to finish" list fed by the agent and the miss trigger, works it off in the
+schedule window, retries failures with a limit, and removes a game when its
+cache is complete. Respect client priority, the storage limit and ownership.
+Needs an ADR, a schema step, an ADR-0016 exception (or a version after the
+freeze) and an agent release. Split into packages after the decisions.
+Open decisions:
+- **FINISH-WINDOW-1**: with no schedule window set, Weg A (recommended):
+  finish right away, as updates do today; Weg B: do not finish at all.
+- **FINISH-UPDATES-1**: with a window set, updates of known games: Weg A
+  (recommended): keep starting at once; Weg B: wait for the window too.
+- **FINISH-VERSION-1**: Weg A (recommended): the first rc after rc24;
+  Weg B: v0.2.0 or later.
+
 **DESIGN-CHECK-1 (done 2026-12-25, audit only):** rc23 demo measured in
 Chromium at 1440/1000/390/320 px, in empty, loading, error and offline
 states. Recommendation: fix, not recreate. The 2026-11-20 fixes hold
