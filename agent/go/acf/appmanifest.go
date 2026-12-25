@@ -17,6 +17,11 @@ type InstalledApp struct {
 	// BytesToDownload is the total size of the pending download (not what
 	// is left of it); nil when missing/ungrammatical (tolerated field).
 	BytesToDownload *int
+
+	// CompleteElsewhere is set by Discover when this app is not plainly
+	// installed here but a later library holds a copy with StateFlags
+	// exactly 4 (that copy itself is skipped as a duplicate).
+	CompleteElsewhere bool
 }
 
 // Installed reports whether the "fully installed" bit is set in

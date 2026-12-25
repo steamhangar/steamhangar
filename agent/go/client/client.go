@@ -45,12 +45,10 @@
 // v0.1.0-rc17). Until rc22 the agent answered such a 422 by resending the
 // report once without the named fields. That fallback was removed before
 // v0.1.0 final (audit U-9): this agent requires vault-api MinServerVersion
-// or newer and does not resend a rejected report without those fields. A 422 that names one of
-// report.OptionalFields as extra_forbidden is instead returned as an
-// APIError whose message says the server is too old and must be updated,
-// so the operator sees the cause in the log line instead of a bare
-// validation dump. Every other 422 (a bad client_id, a server that
-// refuses an address value) is returned unchanged.
+// or newer and does not resend a report without those three fields. A 422
+// that names one of them as extra_forbidden becomes an APIError saying that
+// the server is too old and must be updated. Every other 422 (a bad
+// client_id, a refused address value) is returned unchanged.
 //
 // The one exception is app_states (WP FINISH-AGENT-1, ADR-0032), which is
 // newer than MinServerVersion: when a 422 names nothing but app_states as
@@ -95,9 +93,9 @@ const (
 	// wildly larger than this is not a response this client needs to trust.
 	maxResponseBytes = 1 << 20 // 1 MiB
 
-	// MinServerVersion is the oldest vault-api this agent works with:
-	// local_addrs (WP AGENT-ADDR-1) first shipped in v0.1.0-rc17. The newer
-	// app_states does not raise it (package doc). Named in the "server too old" error (package doc).
+	// MinServerVersion is the oldest vault-api this agent works with, the
+	// first one that accepts local_addrs. app_states is newer but does not
+	// raise it: the agent can do without (package doc). Named in the "server too old" error (package doc).
 	MinServerVersion = "v0.1.0-rc17"
 )
 
@@ -473,12 +471,16 @@ func (c *Client) attempt(ctx context.Context, url string, body []byte) (Result, 
 	}, false, nil
 }
 
-// optionalFieldNames are report.Payload's optional JSON keys
-// (report.OptionalFields): the fields an older server names as unknown.
+// optionalFieldNames are the optional fields that every server from
+// MinServerVersion on accepts, so "update vault-api to MinServerVersion" is
+// the right advice when one is refused. That is report.OptionalFields
+// without app_states, which rc17 and later may refuse too.
 var optionalFieldNames = func() map[string]bool {
 	m := map[string]bool{}
 	for _, name := range report.OptionalFields {
-		m[name] = true
+		if name != "app_states" {
+			m[name] = true
+		}
 	}
 	return m
 }()

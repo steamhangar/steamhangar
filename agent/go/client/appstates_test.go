@@ -160,3 +160,21 @@ func TestReportInstalled_NoResendWhenTheFieldWasNotSent(t *testing.T) {
 		t.Errorf("server saw %d request(s), want 1", n)
 	}
 }
+
+// An rc17..rc24 server that has a second objection is new enough: the error
+// is the plain 422, not the advice to update to MinServerVersion.
+func TestReportInstalled_AppStatesRefusalNeverAdvisesTheMinimumVersion(t *testing.T) {
+	var rs recordingServer
+	srv := rs.start(t, func([]byte) (int, string) {
+		return http.StatusUnprocessableEntity,
+			`{"detail":[{"type":"value_error","loc":["body","client_id"],"msg":"bad client"},` + appStatesUnknown + `]}`
+	})
+	_, err := New(srv.URL, "k", testBackoff()).ReportInstalled(context.Background(), appStatesPayload())
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	if msg := err.Error(); strings.Contains(msg, "update vault-api") ||
+		!strings.HasPrefix(msg, "server returned HTTP 422: ") || !strings.Contains(msg, "bad client") {
+		t.Errorf("err = %q, want the plain 422 text", msg)
+	}
+}

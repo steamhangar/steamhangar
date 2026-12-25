@@ -168,3 +168,36 @@ func TestDiscoverSkipsDamagedManifestsForAppStatesToo(t *testing.T) {
 		t.Errorf("empty manifest: err = %v, want a ParseError", err)
 	}
 }
+
+// The first copy still decides Apps; a plainly installed later copy is only
+// noted on it.
+func TestDiscoverNotesACompleteCopyInAnotherLibrary(t *testing.T) {
+	cases := []struct {
+		name          string
+		first, second int
+		want          bool
+	}{
+		{"unfinished first", 1026, 4, true},
+		{"complete first", 4, 1026, false},
+		{"second has an update pending", 1026, 6, false},
+		{"both complete", 4, 4, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			tmp := t.TempDir()
+			first, second := filepath.Join(tmp, "first"), filepath.Join(tmp, "second")
+			writeLibraryFolders(t, filepath.Join(first, "steamapps"), first, []string{second})
+			writeManifest(t, filepath.Join(first, "steamapps"), "999001", "Other", 1026, 1)
+			writeManifest(t, filepath.Join(first, "steamapps"), "999025", "Twice", c.first, 1)
+			writeManifest(t, filepath.Join(second, "steamapps"), "999025", "Twice", c.second, 1)
+
+			d := Discover(first)
+			if len(d.Apps) != 2 || d.Apps[0].CompleteElsewhere {
+				t.Fatalf("Apps = %+v, want two, the first unmarked", d.Apps)
+			}
+			if a := d.Apps[1]; a.LibraryPath != first || a.StateFlags != c.first || a.CompleteElsewhere != c.want {
+				t.Errorf("app = %+v, want the first copy with CompleteElsewhere = %v", a, c.want)
+			}
+		})
+	}
+}

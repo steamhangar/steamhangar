@@ -123,10 +123,9 @@ type AppState struct {
 }
 
 // OptionalFields are the JSON keys of the optional fields, in the order
-// they were added. agent/go/client names them in its "server too old"
-// error when a vault-api that predates one of them refuses it as unknown
-// (WP AGENT-RC8-COMPAT-1: the agent no longer resends without them, except
-// for a report refused for app_states alone, WP FINISH-AGENT-1).
+// they were added. agent/go/client names them in its "server too old" error
+// when a vault-api refuses one as unknown, except app_states, which has its
+// own single resend there (WP FINISH-AGENT-1).
 var OptionalFields = []string{"agent_version", "report_interval_seconds", "local_addrs", "app_states"}
 
 // WithAppStates returns a copy of p carrying app_states (WP FINISH-AGENT-1,
@@ -137,7 +136,8 @@ var OptionalFields = []string{"agent_version", "report_interval_seconds", "local
 // most one entry, taken from the manifest that also decides appids: the
 // first one in apps. A manifest without a name counts only when no manifest
 // with a name exists for the app, so it never contradicts a complete copy
-// in another library.
+// in another library. An app with a complete copy in another library gets no
+// entry either way (acf.InstalledApp.CompleteElsewhere): its files are there.
 //
 // An entry the server would refuse is dropped, an unusable bytes_total is
 // left out of its entry, and above MaxAppStates the highest app ids go: one
@@ -158,7 +158,7 @@ func (p Payload) WithAppStates(apps, unnamed []acf.InstalledApp) (Payload, []str
 				continue
 			}
 			seen[id] = struct{}{}
-			if app.StateFlags == acf.StateFlagFullyInstalled {
+			if app.StateFlags == acf.StateFlagFullyInstalled || app.CompleteElsewhere {
 				continue
 			}
 			if id < 1 || id > MaxStateAppID || app.StateFlags < 0 || app.StateFlags > MaxStateFlags {

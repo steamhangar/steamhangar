@@ -130,7 +130,7 @@ func Discover(libraryRoot string) Discovery {
 	}
 
 	var apps, unnamed []InstalledApp
-	seenAppIDs := map[string]string{} // appid -> library path that won
+	seenAppIDs := map[string]int{} // appid -> index in apps of the copy that won
 	librariesRead := 0
 
 	for _, lib := range orderedLibraries {
@@ -210,14 +210,17 @@ func Discover(libraryRoot string) Discovery {
 				continue
 			}
 
-			if firstLib, dup := seenAppIDs[app.AppID]; dup {
+			if first, dup := seenAppIDs[app.AppID]; dup {
 				warnings = append(warnings, Warning{fmt.Sprintf(
 					"duplicate appid %s in library %s, keeping first occurrence from %s",
-					app.AppID, lib, firstLib)})
+					app.AppID, lib, apps[first].LibraryPath)})
+				if app.StateFlags == StateFlagFullyInstalled && apps[first].StateFlags != StateFlagFullyInstalled {
+					apps[first].CompleteElsewhere = true
+				}
 				continue
 			}
 
-			seenAppIDs[app.AppID] = lib
+			seenAppIDs[app.AppID] = len(apps)
 			apps = append(apps, app)
 		}
 	}

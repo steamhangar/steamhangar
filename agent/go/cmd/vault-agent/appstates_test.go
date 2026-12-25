@@ -106,3 +106,43 @@ func TestRun_ServerWithoutAppStatesStillTakesTheReport(t *testing.T) {
 		t.Errorf("stderr does not say that app_states were left out: %s", stderr.String())
 	}
 }
+
+// A complete copy in another library keeps the app out of app_states,
+// whichever library comes first; appids still follows the first copy.
+func TestRun_CompleteCopyInAnotherLibrarySendsNoAppState(t *testing.T) {
+	manifest := func(flags string) string {
+		return `"AppState" { "appid" "999025" "name" "Twice" "StateFlags" "` + flags + `" }`
+	}
+	for _, c := range []struct {
+		first, second string
+		appids        []any
+	}{
+		{"1026", "4", []any{}},
+		{"4", "1026", []any{999025.0}},
+	} {
+		root, other := emptyLibraryRoot(t), emptyLibraryRoot(t)
+		esc := func(p string) string { return strings.ReplaceAll(p, `\`, `\\`) }
+		folders := `"libraryfolders" { "0" { "path" "` + esc(root) + `" } "1" { "path" "` + esc(other) + `" } }`
+		for path, content := range map[string]string{
+			filepath.Join(root, "steamapps", "libraryfolders.vdf"):      folders,
+			filepath.Join(root, "steamapps", "appmanifest_999025.acf"):  manifest(c.first),
+			filepath.Join(other, "steamapps", "appmanifest_999025.acf"): manifest(c.second),
+		} {
+			if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		srv, captured := presenceServer(t, false)
+		var stdout, stderr bytes.Buffer
+		if code := run(runReportArgs(srv.URL, root), &stdout, &stderr); code != 0 {
+			t.Fatalf("exit code = %d, stderr=%s", code, stderr.String())
+		}
+		if !strings.Contains(stderr.String(), "duplicate appid 999025") {
+			t.Fatalf("second library was not read: %s", stderr.String())
+		}
+		body := captured.all()[0]
+		if _, ok := body["app_states"]; ok || !reflect.DeepEqual(body["appids"], c.appids) {
+			t.Errorf("%s then %s: body = %v, want appids %v and no app_states", c.first, c.second, body, c.appids)
+		}
+	}
+}

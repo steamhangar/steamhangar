@@ -531,7 +531,8 @@ not complete (`docs/adr/0032-finish-interrupted-downloads.md`):
   is used for `app_states` only, and only when no manifest with a name exists
   for the same app. It never hides a complete copy in another library.
 - **One entry per app.** With several manifests of an app, the one that also
-  decides `appids` counts: the first one found.
+  decides `appids` counts: the first one found. An app that is complete
+  (`StateFlags` exactly `4`) in any other library gets no entry.
 - **Limits**, the same as the server's, because one refused value would reject
   the whole report:
 
@@ -702,6 +703,10 @@ minimum. When a server refuses the report and its `422` lists **nothing but**
 `app_states` as unknown, the report is resent **once**, at once, without that
 field, and is accepted as before. If the list holds any other error, nothing
 is resent.
+
+The log line of a `422` that is not resent quotes at most 500 characters of
+the server's answer. That can include app ids from the report. It is written
+to the local log only and never leaves the PC.
 
 ### Exit codes
 
