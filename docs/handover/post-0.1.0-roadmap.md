@@ -2772,6 +2772,13 @@ Follow-up of the rc23 wave 2 reviews (2026-11-21), rc24:
   (`GET /v1/client-priority` sends only Clients-page names), while
   "Loading now" names the same address by its agent name (demo:
   `10.10.0.21` vs `workshop-pc`). Use one name resolution for both.
+  **Done 2026-12-25** (review PASS). The web goldens `downloads-400`,
+  `-1000` and `-1400` are stale since this merge, so `web / goldens` stays
+  red on the rc24 branch until the goldens round, which must come before
+  the merge into `main`. RC24-RELEASE-NOTES-1: say that the hold texts use
+  the "Loading now" name since rc24. Nit (**CAP503-NAME-NITS-1**): an
+  unknown address is "New device" in "Loading now" but the bare address in
+  the hold text; the comment in `routers/jobs.py` ~781 overstates the match.
 - DL-CARD-NITS-1 (app, from APP-DL-CARD-1) candidate APP-DL-CARD-SHOT-1:
   a Roborazzi shot of a running and a held job card at 360dp / font 1.3
   (no Android golden renders the job card); Android Pause stays a
