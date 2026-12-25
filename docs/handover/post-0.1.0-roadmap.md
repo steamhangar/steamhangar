@@ -2693,6 +2693,10 @@ devices, screen readers, 200 % text zoom, Android rendering. Findings:
   (fixed in 8b78992). `NOW_WIDEST_SPEED` stays: reserving "100.0 MB/s" would
   move the speed under the title at font 1.3 in the three-column card. In
   that card at font 2.0 a number like "1023.9" still breaks inside.
+  **PREFILL-DONE-ORDER-1 (api, S, open, freeze):** a prefill job is reported
+  as done before the size cache is cleared and the completeness measured
+  again, so a client that asks right then sees the old figure until its next
+  poll. Garbage collection does it the other way round on purpose.
   **CCARD-ACTS-1 (web, S, open):** at 320px with doubled text the client card
   is wider than its list, because "Rename" and "Remove agent" do not wrap
   (`.ccard .cf .acts`); the status line sticks out a little too. Older than
