@@ -2206,8 +2206,8 @@ and VERIFY-COLD-1 is prose in the Sunday-test box of the rc19.3 block.
   PASS, findings fixed): the mod trims the errored result row in
   `session.append` and leaves `is_error` alone. Core 2.1.352 itself now
   cuts a failing command to ~10 KB, so only failures over 200 lines are
-  trimmed in practice. Open: **OUTPUT-TRIM-LIVE-2**, the live check after
-  the operator updates the managed copy. Nits left
+  trimmed in practice. **OUTPUT-TRIM-LIVE-2** passed 2026-12-25 (five
+  cases, main session and subagent). Nits left
   (**OUTPUT-TRIM-NITS-2**): when core's cut falls inside a nested suite, a
   later failure may be listed under a suite from before the cut; in
   `trim.ts` the "TAP: what a line is" comment sits above `CORE_CUT` instead
@@ -2348,6 +2348,20 @@ APP-DL-CARD-1, APP-EXPERT-SWITCH-1, CAP-503-FIX-1b (pause reason in the
 Downloads UI, web + app); one goldens round, RC23-RELEASE-NOTES-2, tag. The rc23 release notes get a section for them before the tag.
 ANDROID-TWIN-DETAIL-1 and CORE-LIVE-PARITY-1 stay rc24 candidates.
 
+**Status 2026-12-25 late (Antraege done, wave 2 started):** all three
+Antraege are implemented. rc23 runs in production: images rc23, schema 34,
+the new `jobs` columns are there, no ERROR and no `Read-only file system` in
+the api and runner logs. `GET /v1/client-priority` answers 401 without a
+key, so `holding: false` is not confirmed from the devbox. `gh` reads runs
+and logs, `gh run rerun` is refused. output-trim 0.3.0: OUTPUT-TRIM-LIVE-2
+passed. Open finding **RC23-FIRST-PREFILL-1**: the first prefill on rc23
+(job 354, app 4358690, claimed 8 s after creation) failed with
+SteamPrefill's "Timeout connecting to Steam" after 31 s; the seven earlier
+failed jobs checked had all connected within 1-2 s. No file system error in
+the log, and ~35 min later the runner's network reached the Steam web API and
+three login servers. Probably transient, but no prefill has succeeded on
+rc23 yet: repeat one, and look at the runner if it fails again.
+
 **Status 2026-12-25 evening (rc24 waves 0 and 1 done):** OUTPUT-TRIM-FAIL-1,
 DESIGN-CHECK-1, CAP503-NITS-1, PROXY-VERSION-CHECK-1 (with
 ABOUT-CORE-RETAG-1) and CORE-LIVE-PARITY-1 merged in `wp/rc24-wave1`, every
@@ -2448,6 +2462,15 @@ unknown because the devbox cannot read job logs (public API 403, no `gh`).
 A local `dev.sh verify full` on 2026-12-25 was 659/0 (301 s). Next: read the
 failing step of all four runs once Antrag A-20261225-01 is done, then fix
 the race or add a retry for the named dependency.
+**Cause found 2026-12-25** (job logs read with `gh`; exactly one FAIL line
+per run, two different causes, both in the suite):
+- 12-17, 12-23, 12-24: "DNS resolution from inside vault-api reaches the
+  real internet" asks one public name (`7-7-7-7.sslip.io`) once and got
+  `gaierror(-3)` after ~16 s. Fix: retry, and a second wildcard-DNS provider.
+- 11-30: 10h "the edge held only 1 of 2 slow requests". The edge had both;
+  its threaded `print()` writes text and newline separately, so two `host`
+  lines merged into one and `grep -c '^host '` counted 1. Fix: one write per
+  log line.
 
 **Status 2026-11-22 (v0.1.0-rc23 tagged):** release commit 1496d83
 (component versions, all three rebuilt), main CI 44963920810 green,

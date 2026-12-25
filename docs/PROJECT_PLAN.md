@@ -499,11 +499,13 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       then the rollout Antrag follows
     - rc24 (operator cut 2026-12-25; waves and decisions in the roadmap,
       "rc24 cut"):
-      - [x] OUTPUT-TRIM-FAIL-1 (live check open, see the roadmap)
+      - [x] OUTPUT-TRIM-FAIL-1 (live check passed 2026-12-25)
       - [x] DESIGN-CHECK-1
       - [x] CAP503-NITS-1
       - [x] PROXY-VERSION-CHECK-1 (with ABOUT-CORE-RETAG-1)
       - [x] CORE-LIVE-PARITY-1
+      - [ ] CI-NIGHTLY-2 (two flaky checks in verify-stack)
+      - [ ] RC23-FIRST-PREFILL-1 (a prefill succeeds on rc23)
       - [ ] DESIGN-FIX-1a (layout, touch, focus)
       - [ ] DESIGN-FIX-1b (colours, texts)
       - [ ] STATE-TRUTH-1 (loading and error are not "empty")
