@@ -523,8 +523,18 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       - [x] EXPERT-SWITCH-NITS-1
       - [x] goldens round, RC24-RELEASE-NOTES-1
       - [x] tag v0.1.0-rc24 (operator's yes, 2026-12-25)
-    - first rc after rc24 (operator decision 2026-12-25, details in the
-      roadmap):
+    - rc24.1, fixes only (night run 2026-12-25, cut by the orchestrator;
+      no api, core or dns code, so no ADR-0016 exception):
+      - [ ] NOTIFY-SWITCH-1 with SERVER-SWITCH-NITS-1 (app)
+      - [ ] WEB-NITS-RC241 (web: CCARD-LOADING-1, DESIGN-NITS-2, -3,
+        STATE-TRUTH-NITS-1, DL-CARD-NITS-2)
+      - [ ] APP-NITS-RC241 (app: ANDROID-TWIN-NITS-1, STATE-TRUTH-NITS-2,
+        CCARD-LOADING-1)
+      - [ ] CI-NITS-RC241 (WEB-SHOT-RETRY-1, CI-NIGHTLY-NITS-1,
+        CORE-RIG-NITS-1)
+      - [ ] goldens round, release notes, tag
+    - rc25 (first feature rc after rc24, operator decision 2026-12-25,
+      details in the roadmap):
       - [ ] FINISH-INTERRUPTED-1 (finish a Steam download that a PC started
         and did not complete, at night or as automatic downloads are set)
     - v0.2.0 rename: D18 incl. logo, LAUNCHER-PREP-1

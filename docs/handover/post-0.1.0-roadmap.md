@@ -2482,6 +2482,14 @@ prefill had succeeded on rc23). CI on `main` 51844933000 and publish
 rollout, RC23-FIRST-PREFILL-1 (now to be shown on rc23 or rc24), and the
 device checks (rotate the Library, server switch).
 
+**NIGHT-RUN-1225 (operator, 2026-12-25 23:20):** use the night to finish as
+many releases as possible; the operator does the rollouts the next day. Cut
+by the orchestrator: rc24.1 (fixes only, plan block above) and rc25
+(FINISH-INTERRUPTED-1). The api and agent change of rc25 still needs the
+operator's yes to the exact ADR-0016 exception; until then it stays on its
+branch and is not tagged. The minors from v0.2.0 on wait for the open
+decisions; the night only prepares them.
+
 Orchestrator defaults, shown to the operator without objection so far:
 DL-STATS-CACHE-1 dropped (lag of at most 30 s); design-check findings of
 size M or larger go to v0.2.0; CI-NIGHTLY-2 waits for the job logs (Antrag
