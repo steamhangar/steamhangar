@@ -2504,7 +2504,10 @@ questions, each with a recommendation), collected in
   v0.1.0 final and v1.0.0 still need
 - **PLAN-RULES** the standing permissions an unattended run needs (tags,
   freeze exceptions, stop rules, what stays with the operator)
-PLAN-020, PLAN-030 and PLAN-RULES are written (2026-12-25), review open.
+PLAN-020, PLAN-030, PLAN-040 and PLAN-RULES are written (2026-12-25), review
+open. PLAN-040 finds v0.4.0 too large (22 packages) and proposes devices in
+v0.4.0 and storage (CACHE-MAX-1, CLEANUP-SUGGEST-1, device history) as a minor
+of its own (open decision Q40-1).
 Findings of PLAN-030, both to be closed in v0.3.0:
 - **PRIVACY-HEADER-ART-1 (web):** every viewer's browser loads the header
   image of an opened card from Valve (`web/js/components/header-art.js` ~90),
@@ -2557,6 +2560,8 @@ Design done 2026-12-25: `docs/adr/0032-finish-interrupted-downloads.md`
 Nothing of it reaches `main` before the operator accepts the exception text.
 Open decisions (asked in the question session 2026-12-26):
 - **ADR-0016 exception for rc25**: the exact text in ADR-0032, yes or no.
+  Since 2026-12-25 it also names `routers/cache.py`: deleting a game from the
+  cache ends its waiting retry, otherwise the game would come back by itself.
 - **FINISH-UNCACHED-1**: interrupted update of a game that is installed but
   not cached. Weg A leave it (recommended), Weg B load the whole game.
 - **FINISH-PAUSED-1**: download paused by hand before the shutdown. Weg A
