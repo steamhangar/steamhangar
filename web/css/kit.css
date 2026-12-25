@@ -1120,10 +1120,14 @@
   .kit .lib-chips .fchip{ flex:none; }
   .kit .lib-chips .fchip:focus-visible{ outline-offset:-2px; }
   .kit .lib-tools{ margin-left:0; }
-  /* DESIGN-FIX-1a (E-1): the update menu can be wider than what lies to the
-     left of its button, so it hangs on the page head's right edge. */
-  .kit .lib-split{ position:static; }
-  .kit .lib-head{ position:relative; }
+  /* DESIGN-FIX-1a (E-1): both popovers can be wider than what lies to the
+     left of their button here (it may start a wrapped row), so `right:0` on
+     the button pushed them off the screen. They hang on the full row
+     instead: Filters from the left edge of the tools, the update menu from
+     the right edge of the page head. */
+  .kit .lib-filtersbtn, .kit .lib-split{ position:static; }
+  .kit .lib-tools, .kit .lib-head{ position:relative; }
+  .kit .lib-meta.pop{ left:0; right:auto; }
   .kit .sortg select{ max-width:150px; }
   .kit .lib-tools .btn{ padding-inline:10px; }
   /* The status line stacks: a "·" would start a wrapped line. */
@@ -1134,15 +1138,12 @@
   .kit .lib-stat > *:not([hidden]):not(:empty) ~ *:not([hidden]):not(:empty)::before{ display:none; }
 }
 
-/* E-1 for the Filters popover (340px): once its button can wrap to the start
-   of a second tools row, `right:0` on the button would push the popover off
-   the screen, so it hangs on the left edge of the tools. The button ends at
-   411px (429px with touch sizes) in the row; above that the popover stays at
-   its button (DESIGN-NITS-2). */
-@container lib (max-width:440px){
-  .kit .lib-filtersbtn{ position:static; }
-  .kit .lib-tools{ position:relative; }
-  .kit .lib-meta.pop{ left:0; right:auto; }
+/* From 441px the Filters button ends 411px into the tools row at 100 % text
+   (429px with touch sizes): 71px + the popover's 340px lines up with it
+   (DESIGN-NITS-2). Still placed on the row, not on the button, so it stays
+   on the screen when larger text wraps the button to the next row. */
+@container lib (min-width:441px) and (max-width:560px){
+  .kit .lib-meta.pop{ left:71px; }
 }
 
 /* bulk bar text follows the scale; the bar's geometry stays app.css's */

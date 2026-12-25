@@ -43,15 +43,16 @@ const RING = /outline:2px solid var\(--accent\); outline-offset:2px/;
 test("E-1: on a phone the Filters popover and the update menu hang on the full row, not on their button", () => {
   const phone = blocks(kit, "@container lib (max-width:560px)").join("\n");
   assert.ok(phone, "the Library's phone container block");
-  assert.match(decls(phone, ".kit .lib-split"), /position:static/);
-  assert.match(decls(phone, ".kit .lib-head"), /position:relative/);
-  // DESIGN-NITS-2: the Filters popover leaves its button only where the
-  // button (ends at 411px, 429px with touch sizes) can wrap to a second row.
-  assert.doesNotMatch(phone, /lib-filtersbtn|lib-meta/);
-  const narrow = blocks(kit, "@container lib (max-width:440px)").join("\n");
-  assert.match(decls(narrow, ".kit .lib-filtersbtn"), /position:static/);
-  assert.match(decls(narrow, ".kit .lib-tools"), /position:relative/);
-  assert.match(decls(narrow, ".kit .lib-meta.pop"), /left:0; right:auto/);
+  for (const sel of [".kit .lib-filtersbtn", ".kit .lib-split"]) assert.match(decls(phone, sel), /position:static/, sel);
+  for (const sel of [".kit .lib-tools", ".kit .lib-head"]) assert.match(decls(phone, sel), /position:relative/, sel);
+  assert.match(decls(phone, ".kit .lib-meta.pop"), /left:0; right:auto/);
+  // DESIGN-NITS-2: from 441px a fixed inset lines it up with the button. It
+  // is still placed on the row, and inset + width fit the narrowest one.
+  const [, min, body] = /@container lib \(min-width:(\d+)px\) and \(max-width:560px\)\{([^}]*\})/.exec(kit);
+  const inset = /^\s*\.kit \.lib-meta\.pop\{ left:(\d+)px; \}$/.exec(body);
+  assert.ok(inset, "only the inset changes there");
+  const width = /width:(\d+)px/.exec(decls(kit, ".kit .lib-meta.pop"));
+  assert.ok(Number(inset[1]) + Number(width[1]) <= Number(min));
   // The popover never outgrows that row.
   assert.match(decls(kit, ".kit .lib-meta.pop"), /max-width:calc\(100cqi - 2 \* var\(--sp-2\)\)/);
 });
