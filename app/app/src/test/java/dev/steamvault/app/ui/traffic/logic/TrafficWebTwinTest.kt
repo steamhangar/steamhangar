@@ -119,11 +119,15 @@ class TrafficWebTwinTest {
             "lib/traffic-view.js",
             listOf(
                 "if (bucketSeconds < 60) return `\${bucketSeconds} s`;",
-                "if (bucketSeconds < 3600) return `\${Math.round(bucketSeconds / 60)} min`;",
+                // WP DL-STATS-NITS-1: a partly covered bucket keeps its seconds.
+                "const rest = bucketSeconds % 60;",
+                "if (bucketSeconds < 3600) return `\${Math.floor(bucketSeconds / 60)} min\${rest ? ` \${rest} s` : \"\"}`;",
                 "if (bucketSeconds < 86400) return `\${Math.round(bucketSeconds / 3600)} h`;",
                 "return `\${Math.round(bucketSeconds / 86400)} day`;",
                 "return word ? ` (\${word} avg)` : \"\";",
-                // The highest point's own length first (live points), else the series'.
+                // The covered seconds first (WP DL-STATS-NITS-1), then the point's
+                // own length (live points), else the series'.
+                "if (Number.isInteger(covered) && covered > 0) return covered;",
                 "if (own !== null) return own;",
                 // Ties: the first (oldest) highest point, like the Kotlin `v > bestValue`.
                 "if (best === null || v > best.v) best = { v, p };",
@@ -133,7 +137,7 @@ class TrafficWebTwinTest {
                 "const word = bucketSpoken(highestBucketSeconds(series));",
                 "const unit = (n, word) => `\${n} \${word}\${n === 1 ? \"\" : \"s\"}`;",
                 "if (bucketSeconds < 60) return unit(bucketSeconds, \"second\");",
-                "if (bucketSeconds < 3600) return unit(Math.round(bucketSeconds / 60), \"minute\");",
+                "if (bucketSeconds < 3600) return unit(Math.floor(bucketSeconds / 60), \"minute\") + (rest ? ` \${unit(rest, \"second\")}` : \"\");",
                 "if (bucketSeconds < 86400) return unit(Math.round(bucketSeconds / 3600), \"hour\");",
                 "return unit(Math.round(bucketSeconds / 86400), \"day\");",
                 "return [seriesLabel(series, maxBytesPerSecond), highestPeriodText(series), HIGHEST_NOTE].filter(Boolean).join(\" \");",

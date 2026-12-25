@@ -138,6 +138,10 @@ def test_the_1h_series_shows_the_minutes_since_the_last_sweep(served, tmp_path: 
     newest = body["points"][-1]
     assert newest["t"] == minute_of(NOW) and newest["bytes_served"] == 1000
     assert newest["source"] == "live"
+    # WP DL-STATS-NITS-1: the seconds a live point averages over (NOW is 12:00:07).
+    assert newest["covered_seconds"] == 7
+    assert newest["bytes_per_second"] == pytest.approx(1000 / 7)
+    assert recent["covered_seconds"] == 60
     # The swept minute is there once: nothing counted twice.
     assert point_at(body, minute_of(NOW - timedelta(minutes=6)))["bytes_served"] == 500
     assert sum(p["bytes_served"] for p in body["points"]) == 3500
@@ -167,6 +171,8 @@ def test_the_6h_and_24h_series_stitch_too_but_7d_stays_swept(served, tmp_path: P
 
     week = series(client, "7d")
     assert {p["source"] for p in week["points"]} == {"persisted"}
+    # A swept rate divides by bucket_seconds: no covered seconds of its own.
+    assert {p["covered_seconds"] for p in week["points"]} == {None}
     assert sum(p["bytes_served"] for p in week["points"]) == 700
 
 

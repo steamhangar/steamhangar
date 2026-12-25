@@ -410,12 +410,15 @@ fun seriesHighestText(maxBytesPerSecond: Double): String = "highest ${formatSpee
 const val HIGHEST_NOTE =
     "Each point is the average over its period of everything the cache served, cache hits included, counted when each request ended. The download limit caps only what comes from the internet and holds over minutes, so a short point can be above it."
 
-/** WP APP-DL-STATS-1 (web `bucketShort`): "5 s", "1 min", "1 day"; "" for no length. */
+/** WP APP-DL-STATS-1 (web `bucketShort`): "5 s", "1 min", "1 day"; "" for no
+ * length. WP DL-STATS-NITS-1: a partly covered bucket keeps its seconds
+ * ("4 min 47 s"). */
 fun bucketShort(bucketSeconds: Int?): String {
     if (bucketSeconds == null || bucketSeconds <= 0) return ""
+    val rest = bucketSeconds % 60
     return when {
         bucketSeconds < 60 -> "$bucketSeconds s"
-        bucketSeconds < 3600 -> "${jsRound(bucketSeconds / 60.0)} min"
+        bucketSeconds < 3600 -> "${bucketSeconds / 60} min" + if (rest > 0) " $rest s" else ""
         bucketSeconds < 86400 -> "${jsRound(bucketSeconds / 3600.0)} h"
         else -> "${jsRound(bucketSeconds / 86400.0)} day"
     }
@@ -423,12 +426,13 @@ fun bucketShort(bucketSeconds: Int?): String {
 
 /**
  * WP APP-DL-STATS-1 (web `highestBucketSeconds`): the period the highest
- * point averages over: a live point's own [SeriesPointOut.bucket_seconds]
- * (the live series mixes 5, 15 and 60 s points, [liveSeries] keeps each
- * one's length), else the series' bucket. That is the bucket's LENGTH: the
- * newest (still running) bucket may cover less, and the server then divides
- * by the seconds elapsed in it. On a tie the FIRST (oldest) highest point
- * counts (`>`, not `>=`), as for the graph's maximum. `null` without points.
+ * point averages over: its [SeriesPointOut.covered_seconds] (WP
+ * DL-STATS-NITS-1: the newest, still running bucket covers less than its
+ * length; `null` on a swept point and from an older server), else a live
+ * point's own [SeriesPointOut.bucket_seconds] (the live series mixes 5, 15
+ * and 60 s points, [liveSeries] keeps each one's length), else the series'
+ * bucket. On a tie the FIRST (oldest) highest point counts (`>`, not `>=`),
+ * as for the graph's maximum. `null` without points.
  */
 fun highestBucketSeconds(series: SeriesOut): Int? {
     var best: SeriesPointOut? = null
@@ -441,6 +445,7 @@ fun highestBucketSeconds(series: SeriesOut): Int? {
         }
     }
     if (best == null) return null
+    best.covered_seconds?.takeIf { it > 0 }?.let { return it }
     best.bucket_seconds?.takeIf { it > 0 }?.let { return it }
     return series.bucket_seconds.takeIf { it > 0 }
 }
@@ -460,14 +465,16 @@ fun highestPeriodText(series: SeriesOut): String {
 }
 
 /** WP APP-DL-STATS-1 re-check nit (web `bucketSpoken`): a bucket length in
- * words for TalkBack ("5 seconds", "1 minute", "1 hour", "1 day"); the
+ * words for TalkBack ("5 seconds", "1 minute", "4 minutes 47 seconds", "1 hour"); the
  * visible caption keeps [bucketShort]. "" for no length. */
 fun bucketSpoken(bucketSeconds: Int?): String {
     if (bucketSeconds == null || bucketSeconds <= 0) return ""
     fun unit(n: Long, word: String) = "$n $word${if (n == 1L) "" else "s"}"
+    val rest = (bucketSeconds % 60).toLong()
     return when {
         bucketSeconds < 60 -> unit(bucketSeconds.toLong(), "second")
-        bucketSeconds < 3600 -> unit(jsRound(bucketSeconds / 60.0), "minute")
+        bucketSeconds < 3600 ->
+            unit((bucketSeconds / 60).toLong(), "minute") + if (rest > 0L) " ${unit(rest, "second")}" else ""
         bucketSeconds < 86400 -> unit(jsRound(bucketSeconds / 3600.0), "hour")
         else -> unit(jsRound(bucketSeconds / 86400.0), "day")
     }

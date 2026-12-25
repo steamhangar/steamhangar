@@ -119,6 +119,7 @@ export function demoSeries(range, nowMs = Date.now(), sinceMs = null) {
       // WP GRAPH-RECENT-1: the server stitches the ring into the newest 1- and
       // 5-minute buckets; the demo's graph is synthetic, all of it "swept".
       source: "persisted",
+      covered_seconds: null, // WP DL-STATS-NITS-1: set on `live` points only
     });
   }
   return {
