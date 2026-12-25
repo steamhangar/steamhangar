@@ -3970,7 +3970,7 @@ vault-core's apply state (`coreApplyLine`: pending / rejected with reason
 ## WP WEB-GOLDENS-1 — screenshot goldens (tools/)
 
 The goldens themselves live in `goldens/<page>-<width>.png` (recorded by
-CI only; `tools/README.md`). Three test files cover the tooling without a
+CI only; `tools/README.md`). Four test files cover the tooling without a
 browser:
 
 - `png-diff.test.js` (13): the dependency-free PNG codec (round trip, all
@@ -3989,6 +3989,11 @@ browser:
   script run in a `vm` context, argument parsing, Chromium lookup, and
   `tools/web-shot-fonts.conf` being well-formed XML with a Liberation alias
   for every family in `theme.css`'s `--ui` / `--mono` stacks.
+- `web-shot-start.test.js` (6): `web-shot.mjs`'s one retry of a failed
+  browser start, against a fake browser executable (a Node script with a
+  DevTools port, a target list and a websocket): each kind of start failure
+  is retried once with a fresh profile and the old process gone, a second
+  failure is fatal, a failure after the start is never retried.
 
 ## WP CACHE-REPAIR-UI-1 (2026-10-31) — "Repair" for damaged-only games (web)
 
