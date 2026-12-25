@@ -59,14 +59,16 @@ export const DEFAULT_PILL_TONE = Object.freeze({
 });
 
 /**
- * @param {{kind: string, text?: string, tone?: string|null}} options
+ * @param {{kind: string, text?: string, shortText?: string, tone?: string|null}} options
  *   `kind`: a status-icon kind (STATUS_LABEL key; unknown falls back to
  *   "none" inside createStatusIcon). `text`: the visible word; defaults to
- *   "" (icon only). `tone`: one of PILL_TONES, `null` for the neutral pill,
+ *   "" (icon only). `shortText` (WP DL-CARD-NITS-1): a shorter label for
+ *   `text`, which kit.css shows in its place on a narrow job card; it is
+ *   aria-hidden, `text` stays the accessible name at every width. `tone`: one of PILL_TONES, `null` for the neutral pill,
  *   or omitted to take DEFAULT_PILL_TONE[kind].
  * @returns {HTMLSpanElement}
  */
-export function createPill({ kind, text = "", tone } = {}) {
+export function createPill({ kind, text = "", shortText = "", tone } = {}) {
   const resolvedTone = tone === undefined ? DEFAULT_PILL_TONE[kind] ?? null : tone;
   const pill = document.createElement("span");
   pill.className = resolvedTone && PILL_TONES.includes(resolvedTone) ? "pill " + resolvedTone : "pill";
@@ -77,6 +79,17 @@ export function createPill({ kind, text = "", tone } = {}) {
     if (fallback) fallback.remove();
   }
   pill.appendChild(icon);
-  if (text !== "") pill.append(String(text));
+  if (text !== "" && shortText) {
+    const full = document.createElement("span");
+    full.className = "pfull";
+    full.textContent = String(text);
+    const short = document.createElement("span");
+    short.className = "pshort";
+    short.setAttribute("aria-hidden", "true");
+    short.textContent = String(shortText);
+    pill.append(full, short);
+  } else if (text !== "") {
+    pill.append(String(text));
+  }
   return pill;
 }

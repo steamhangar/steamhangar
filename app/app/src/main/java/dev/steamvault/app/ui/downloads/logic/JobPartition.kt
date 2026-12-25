@@ -168,6 +168,23 @@ fun jobStatusWord(job: JobSummary): String {
 fun activeJobKind(job: JobSummary, game: GameSummary?): String =
     if (job.type == "prefill" && job.status == "running") liveRunKind(game).wireName else jobIconKind(job)
 
+/**
+ * WP DL-CARD-NITS-1 (decision GC-PILL, web `JOB_SHORT_WORD`): the short label
+ * the job card's pill shows instead of a long garbage-collection word while
+ * the card is narrow (`jobPillUsesShort`); the full word stays the accessible
+ * name. Keyed by the full word. The card only ever shows the running and the
+ * paused one. Pinned against the web table by PauseGcWebTwinTest.
+ */
+val JOB_SHORT_WORD: Map<String, String> = mapOf(
+    "Garbage collection queued" to "GC queued",
+    "Collecting garbage" to "GC running",
+    "Garbage collection paused" to "GC paused",
+    "Garbage collected" to "GC done",
+    "Garbage collection failed" to "GC failed",
+    "Garbage collection cancelled" to "GC cancelled",
+    "GC dry run (nothing deleted)" to "GC dry run",
+)
+
 /** Web `RUN_KIND_WORD`: the words of the two derived kinds, equal to
  * `status_updating`/`status_verify` and web STATUS_LABEL. */
 private val RUN_KIND_WORD = mapOf(

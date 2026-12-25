@@ -1,6 +1,5 @@
 package dev.steamvault.app.ui.detail
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -137,6 +136,7 @@ import dev.steamvault.app.ui.theme.VaultDialogShape
 import dev.steamvault.app.ui.theme.VaultScrim
 import dev.steamvault.app.ui.theme.VaultSheetDragHandle
 import dev.steamvault.app.ui.theme.VaultSnackbar
+import dev.steamvault.app.ui.theme.vaultDangerButtonBorder
 import dev.steamvault.app.ui.theme.vaultDialogBorder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -775,7 +775,7 @@ private fun LoadedDetailBody(
                             if (groupDelete) controller.openGroupDeleteConfirm(scope) else controller.openDeleteConfirm()
                         },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = VaultColors.StatusDanger),
-                        border = BorderStroke(1.dp, VaultColors.StatusDanger.copy(alpha = 0.6f)),
+                        border = vaultDangerButtonBorder(enabled = true),
                         modifier = Modifier.padding(top = 6.dp),
                     ) {
                         Text(stringResource(R.string.detail_action_delete))

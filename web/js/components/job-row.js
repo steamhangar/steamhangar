@@ -17,6 +17,7 @@
  * the speed line alone.
  */
 import { createPill } from "./pill.js";
+import { JOB_SHORT_WORD } from "../lib/job-partition.js";
 import { jobFigureParts } from "../lib/traffic-view.js";
 
 /** The 72px row buttons' words (kit.html: "Update" / "Verify" / "Remove"). */
@@ -60,7 +61,8 @@ function nameNode(appid, title) {
 
 /**
  * The Active column's job card: name and job meta, a status pill (the
- * running/updating/verify/paused word on the status-icon disc), the
+ * running/updating/verify/paused word on the status-icon disc; a long GC
+ * word shows its short label on a narrow card, WP DL-CARD-NITS-1), the
  * progress bar only with real progress, the speed line (`data-role=
  * job-speed`, painted by the view from the statistics poll), the hold note,
  * the client-priority note (`data-role=client-note`, hidden until the view
@@ -79,7 +81,7 @@ export function createJobCard({ job, title, kind, word, held = false, holdNote =
   const top = el("div", "t");
   const info = el("div");
   info.append(nameNode(job.appid, title), el("div", "meta", `job #${job.id} · appid ${job.appid}`));
-  const pill = createPill({ kind, text: word });
+  const pill = createPill({ kind, text: word, shortText: JOB_SHORT_WORD[word] });
   pill.dataset.role = "job-pill";
   top.append(info, pill);
   card.appendChild(top);

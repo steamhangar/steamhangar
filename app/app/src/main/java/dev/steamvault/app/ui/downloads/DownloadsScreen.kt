@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import dev.steamvault.app.ui.theme.vaultDangerButtonBorder
 import dev.steamvault.app.ui.theme.vaultDangerButtonColors
@@ -27,6 +28,7 @@ import dev.steamvault.app.ui.library.logic.anyJobLacksVaultName
 import dev.steamvault.app.ui.library.logic.ownedNamesByAppid
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -60,6 +62,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -113,6 +116,7 @@ import dev.steamvault.app.ui.downloads.logic.QueueRowModel
 import dev.steamvault.app.ui.downloads.logic.buildHistoryRowModel
 import dev.steamvault.app.ui.downloads.logic.buildJobCardModel
 import dev.steamvault.app.ui.downloads.logic.buildQueueRowModel
+import dev.steamvault.app.ui.downloads.logic.JOB_SHORT_WORD
 import dev.steamvault.app.ui.downloads.logic.JobCardMode
 import dev.steamvault.app.ui.downloads.logic.partitionJobs
 import dev.steamvault.app.ui.downloads.logic.selectExcerptDisplay
@@ -695,20 +699,26 @@ internal fun JobCard(
             // pushes the pill out of the card. The title block is a traversal
             // group, so TalkBack reads name and meta before the pill (the pill
             // centred on the block would otherwise sort between them).
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(JOB_CARD_GAP),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f).semantics { isTraversalGroup = true }) {
-                    Text(model.name, style = jobCardTitleStyle())
-                    Text(
-                        stringResource(R.string.downloads_job_subtitle, model.jobId, model.appid),
-                        style = JobCardMetaStyle,
-                        color = VaultColors.Dim,
-                    )
+            // WP DL-CARD-NITS-1: a long GC word shows its short label while the
+            // row is narrow (web `@container jobtitle`).
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val short = jobPillUsesShort(maxWidth, LocalDensity.current.fontScale)
+                val pillLabel = JOB_SHORT_WORD[model.statusWord].takeIf { short } ?: model.statusWord
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(JOB_CARD_GAP),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f).semantics { isTraversalGroup = true }) {
+                        Text(model.name, style = jobCardTitleStyle())
+                        Text(
+                            stringResource(R.string.downloads_job_subtitle, model.jobId, model.appid),
+                            style = JobCardMetaStyle,
+                            color = VaultColors.Dim,
+                        )
+                    }
+                    StatusPill(HeroStatus(model.kind, model.statusWord), shown = pillLabel)
                 }
-                StatusPill(HeroStatus(model.kind, model.statusWord))
             }
 
             // WP D15d (D13 SPEED-1): the job's speed at the cache.
@@ -794,6 +804,15 @@ internal fun JobCard(
 internal val JOB_CARD_PADDING_H = 16.dp
 internal val JOB_CARD_PADDING_V = 12.dp
 internal val JOB_CARD_GAP = 12.dp
+
+/** WP DL-CARD-NITS-1: the title row width from which the pill shows the full
+ * word, web `@container jobtitle (width < 380px)`, px = dp. */
+internal val JOB_PILL_FULL_MIN = 380.dp
+
+/** Whether the pill shows its short label in a title row of [rowWidth]. The
+ * width counts in text units: a 1.3 font scale needs 1.3 times the room,
+ * like the web's page zoom, which shrinks the CSS width the same way. */
+internal fun jobPillUsesShort(rowWidth: Dp, fontScale: Float): Boolean = rowWidth / fontScale < JOB_PILL_FULL_MIN
 
 /** Web `.job .nm{ font-size:var(--fs-4); font-weight:500 }`: 15 sp Medium, like the
  * Clients card title (ClientCardViews.kt). */
