@@ -5,7 +5,7 @@
   "components": {
     "server": {
       "description": "vault-core, vault-api (incl. web/ and the vault-runner role), vault-dns, vault-proxy images",
-      "version": "0.1.0-rc23",
+      "version": "0.1.0-rc24",
       "reuse": "retag",
       "paths": [
         "core/Dockerfile",
@@ -67,7 +67,7 @@
     },
     "app": {
       "description": "signed Android release APK",
-      "version": "0.1.0-rc23",
+      "version": "0.1.0-rc24",
       "minimum_version": "0.1.0-rc17",
       "reuse": "release-assets",
       "paths": [
