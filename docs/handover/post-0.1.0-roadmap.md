@@ -2399,7 +2399,12 @@ Decisions (operator, 2026-12-25):
 - **ANDROID-TWIN-DETAIL-1: Weg A**, exact web twins, minus what material3
   1.3.1 cannot do.
 
-Open decisions (2026-12-25):
+Decided (operator, 2026-12-25 evening): STATE-TRUTH-1-ANDROID Weg A,
+ETA-ZERO-1 Weg A (ADR-0016 exception for exactly this value), LIVE-COVERED-1
+Weg B (leave it), META-PANEL-STALE-1 in rc24. Order of wave 3:
+STATE-TRUTH-1-ANDROID, ETA-ZERO-1, META-PANEL-STALE-1 and
+EXPERT-SWITCH-NITS-1 in parallel, then ANDROID-TWIN-DETAIL-1a, then -1b.
+The options were:
 - **STATE-TRUTH-1-ANDROID**: fix the app's false "empty" texts in rc24
   (Weg A, recommended) or later (Weg B).
 - **ETA-ZERO-1**: `_with_eta` sends `eta_bytes_per_second=0.0` with source
@@ -2430,7 +2435,8 @@ them by reading. Stale web goldens: `clients-1000`, `clients-1400`,
 tolerance). Left over:
 - **META-PANEL-STALE-1 (web, S, older)**: metadata that arrives by a poll
   does not repaint the Filters popover (`library.js` ~917, ~1652), so it can
-  say "no store metadata" until the view is reopened. Proposal: rc24 wave 3.
+  say "no store metadata" until the view is reopened. **Decided: rc24
+  wave 3** (operator, 2026-12-25).
 - **DESIGN-NITS-3**: a half-typed year plus Escape drops the stored year;
   the Settings side nav sticks under the top bar (`kit.css` ~697); a
   "still open" assertion that cannot fail
@@ -2496,7 +2502,7 @@ devices, screen readers, 200 % text zoom, Android rendering. Findings:
     ~452, ~487, ~568; `DownloadsStats.kt` ~246 (a failed fetch counts as a
     loaded empty list); `LibraryScreen.kt` ~254, ~356, ~707;
     `ClientsSheet.kt` ~196. Proposal: rc24 wave 3, before
-    ANDROID-TWIN-DETAIL-1a; the operator has not decided yet.
+    ANDROID-TWIN-DETAIL-1a. **Decided: rc24** (operator, 2026-12-25).
 - **Android, into ANDROID-TWIN-DETAIL-1:** A-1 section labels still upper
   case and spaced (`ClientCardViews.kt` ~112, `DownloadsStats.kt` ~344,
   ~514; into 1a); A-2 radii 10/11/16 dp instead of 12/8/18 (into 1b); A-3
