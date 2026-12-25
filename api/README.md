@@ -3526,18 +3526,21 @@ another one of the list is queued, running or paused for client priority.
   minutes, counted from vault-api's own start if that is later.
 - An **update** (bit 4 set) starts at once, but only if the game holds cache
   content. Otherwise the row is closed as `not_cached` and nothing is loaded.
+  While the cache directory cannot be read, the row waits instead.
 - A **new game** (bit 4 clear) is loaded in full. It waits for the schedule
   window; without a window it starts at any time of day.
 - At most **3 games** (updates included) are started in 24 hours, and each game
   at most once, even if it leaves the PC's list and comes back. Retries of a
   started game take no slot.
 - At least **10 GiB** must stay free after the stated download size. If the size
-  or the free space is unknown, a new game waits and an update starts.
-- If one PC reports the game as new and another as an update, nothing is
-  started.
+  or the free space is unknown, a new game waits and an update starts. If
+  several PCs list the game, the largest stated size counts, and one PC's known
+  size covers another's missing one.
+- If one PC reports the game as new and another as an update, the row waits
+  (open question FINISH-MIXED-1). A miss-triggered row is still retried.
 
-Waiting uses no attempt. The log says once per game what a full limit or
-missing space holds back. A failed job is retried after 15 minutes, 1, 4 and 12
+Waiting uses no attempt. The log says once per game what it waits for,
+except for the PC to go offline and for the window. A failed job is retried after 15 minutes, 1, 4 and 12
 hours under the same rules, at most five attempts; after giving up there is one
 more try each time the PC was used again and went offline. A game whose prefill
 was cancelled by hand, or that was deleted from the cache, is not started again

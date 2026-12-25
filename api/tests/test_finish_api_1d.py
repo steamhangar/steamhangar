@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -129,6 +130,32 @@ def test_pcs_that_disagree_about_new_or_update_start_nothing(
     assert row(conn)["state"] == "open"  # type: ignore[index]
 
 
+def test_a_due_retry_waits_too_while_pcs_disagree(settings, conn, caplog) -> None:
+    cache(conn, settings, APP)
+    report(conn, T0, {APP: NEW_GAME}, "pc-1")
+    tick(conn, settings, T0)
+    set_row(conn, attempts=1, job_id=1, next_try_at=jobs.to_utc_iso(T0))
+    report(conn, T0, {APP: UPDATE}, "pc-2")
+    held: dict[int, str] = {}
+    with caplog.at_level(logging.INFO, logger="vault_api.finish_list"):
+        for minute in range(3):
+            assert tick(conn, settings, OFF + minute * MIN, held).started is None
+    assert [r.getMessage() for r in caplog.records] == [
+        f"finish-list: app {APP} waits: one PC lists it as a new game, another as an update."
+    ]
+    # Agreed again: the retry runs.
+    report(conn, T0, {}, "pc-2")
+    assert tick(conn, settings, OFF + 5 * MIN, held).started == APP
+    assert row(conn)["attempts"] == 2  # type: ignore[index]
+
+
+def test_a_miss_retry_runs_while_pcs_disagree(settings, conn) -> None:
+    fail_until_waiting(conn, settings)
+    report(conn, T0, {APP: NEW_GAME}, "pc-1")
+    report(conn, T0, {APP: UPDATE}, "pc-2")
+    assert tick(conn, settings, OFF).started == APP
+
+
 # ---------------------------------------------------------------------------
 # Window
 # ---------------------------------------------------------------------------
@@ -171,6 +198,7 @@ def test_an_update_of_a_cached_game_ignores_the_window(settings, conn) -> None:
 def test_an_update_of_a_game_that_is_not_cached_is_closed(
     settings, conn, monkeypatch, caplog, mapped
 ) -> None:
+    (Path(settings.cache_root) / "depot").mkdir(parents=True, exist_ok=True)
     if mapped:
         cache(conn, settings, APP, on_disk=False)
     walks: list[str] = []
@@ -189,6 +217,59 @@ def test_an_update_of_a_game_that_is_not_cached_is_closed(
     report(conn, OFF + 10 * MIN, {APP: UPDATE})
     assert tick(conn, settings, OFF + DAY).started is None
     assert job_count(conn) == 0
+
+
+@pytest.mark.parametrize("how", ["missing", "not a directory", "no permission"])
+def test_an_unreadable_cache_keeps_the_update_waiting(
+    settings, conn, monkeypatch, caplog, how
+) -> None:
+    cache(conn, settings, APP)
+    depot, away = Path(settings.cache_root) / "depot", Path(settings.cache_root) / "away"
+    real = os.scandir
+
+    def refused(path="."):
+        if str(path) == str(depot):
+            raise PermissionError("simulated")
+        return real(path)
+
+    if how == "no permission":
+        monkeypatch.setattr(os, "scandir", refused)
+    else:
+        depot.rename(away)
+        if how == "not a directory":
+            depot.write_text("x")
+    report(conn, T0, {APP: UPDATE})
+    held: dict[int, str] = {}
+    with caplog.at_level(logging.INFO, logger="vault_api.finish_list"):
+        for minute in range(3):
+            assert tick(conn, settings, OFF + minute * MIN, held).started is None
+    assert caplog.text.count("the cache directory cannot be read") == 1
+    assert (row(conn)["state"], row(conn)["attempts"]) == ("open", 0)  # type: ignore[index]
+
+    # The volume is back.
+    if how == "no permission":
+        monkeypatch.setattr(os, "scandir", real)
+    else:
+        if how == "not a directory":
+            depot.unlink()
+        away.rename(depot)
+    assert tick(conn, settings, OFF + 5 * MIN, held).started == APP
+
+
+def test_a_volume_that_goes_away_during_the_walk_closes_nothing(
+    settings, conn, monkeypatch
+) -> None:
+    cache(conn, settings, APP)
+    depot = Path(settings.cache_root) / "depot"
+
+    def vanishing(_root):
+        depot.rename(depot.with_name("away"))
+        return {}
+
+    monkeypatch.setattr(sizes, "scan_depot_dir_bytes", vanishing)
+    report(conn, T0, {APP: UPDATE})
+    assert tick(conn, settings, OFF).started is None
+    assert row(conn)["state"] == "open"  # type: ignore[index]
 
 
 # ---------------------------------------------------------------------------
@@ -258,6 +339,35 @@ def test_an_adopted_job_takes_no_slot(settings, conn) -> None:
     tick(conn, settings, OFF)
     assert row(conn)["attempts"] == 1  # type: ignore[index]
     assert row(conn)["first_started_at"] is None  # type: ignore[index]
+
+
+def test_a_start_from_the_future_blocks_nothing(settings, conn) -> None:
+    """Written while the clock was ahead: no slot, no day of waiting."""
+    future = jobs.to_utc_iso(T0 + 30 * DAY)
+    report(conn, T0, {appid: NEW_GAME for appid in (1, 2, 3, 4)})
+    tick(conn, settings, T0)
+    conn.execute("UPDATE finish_list SET first_started_at = ?", (future,))
+    conn.commit()
+    assert tick(conn, settings, OFF).started == 1
+    assert row(conn, 1)["first_started_at"] == jobs.to_utc_iso(OFF)  # type: ignore[index]
+    # It is not kept as 'unlisted' for a month either.
+    report(conn, OFF, {1: NEW_GAME})
+    tick(conn, settings, OFF + MIN)
+    assert row(conn, 2) is None
+
+
+def test_waiting_is_forgotten_with_its_row(settings, conn, disk, caplog) -> None:
+    disk["free"] = 0
+    held: dict[int, str] = {}
+    with caplog.at_level(logging.INFO, logger="vault_api.finish_list"):
+        for begin in (T0, T0 + DAY):
+            report(conn, begin, {APP: NEW_GAME})
+            tick(conn, settings, begin + WINDOW + SECOND, held)
+            assert list(held) == [APP]
+            report(conn, begin + 40 * MIN, {})
+            tick(conn, settings, begin + 40 * MIN, held)
+            assert held == {}
+    assert caplog.text.count("less than 10 GiB would stay free") == 2
 
 
 @pytest.mark.parametrize("other_games", [0, 3])
@@ -370,6 +480,7 @@ def test_a_failing_check_blocks_only_its_own_row(settings, conn, monkeypatch, ca
     def broken(_root):
         raise OSError("simulated")
 
+    (Path(settings.cache_root) / "depot").mkdir(parents=True)
     monkeypatch.setattr(sizes, "scan_depot_dir_bytes", broken)
     report(conn, T0, {100: UPDATE, 1: NEW_GAME})
     with caplog.at_level(logging.ERROR):

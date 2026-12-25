@@ -35,6 +35,7 @@ import ``event_sweep`` or ``scheduler``.
 from __future__ import annotations
 
 import logging
+import os
 import sqlite3
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
@@ -317,7 +318,7 @@ def _remove(conn: sqlite3.Connection, listed: Collection[int], now: datetime) ->
             ):
                 continue
             started = row["first_started_at"]
-            if started is None or str(started) <= remembered:
+            if started is None or not remembered < str(started) <= jobs.to_utc_iso(now):
                 conn.execute("DELETE FROM finish_list WHERE appid = ?", (appid,))
             elif row["state"] != STATE_UNLISTED:
                 conn.execute(
@@ -327,12 +328,25 @@ def _remove(conn: sqlite3.Connection, listed: Collection[int], now: datetime) ->
 
 
 def _try_remove(
-    conn: sqlite3.Connection, listings: dict[int, _Listing] | None, now: datetime
+    conn: sqlite3.Connection,
+    listings: dict[int, _Listing] | None,
+    now: datetime,
+    held: dict[int, str],
 ) -> None:
     if listings is None:  # unknown is not the same as "no PC lists anything"
         return
     try:
         _remove(conn, listings.keys(), now)
+        if held:
+            waiting = {
+                int(row["appid"])
+                for row in conn.execute(
+                    "SELECT appid FROM finish_list WHERE state = ? AND source = ?",
+                    (STATE_OPEN, SOURCE_AGENT),
+                )
+            }
+            for appid in held.keys() - waiting:
+                del held[appid]
     except Exception:
         logger.exception("finish-list: could not drop rows no longer needed.")
 
@@ -358,6 +372,7 @@ def tick(
     """
     # FINISH-SWITCH-1: on together with the miss trigger. An own switch would
     # be asked here.
+    held = {} if held is None else held
     enabled = settings.miss_trigger_enabled
     listings: dict[int, _Listing] | None = None
     try:
@@ -371,7 +386,7 @@ def tick(
     if not enabled:
         # Off: nothing is noted, settled or started, but the rows of a PC that
         # was deleted or lists nothing any more still go.
-        _try_remove(conn, listings, now)
+        _try_remove(conn, listings, now, held)
         return TickResult()
 
     closed: list[tuple[int, str]] = []
@@ -401,12 +416,8 @@ def tick(
             waiting.append(appid)
         busy = busy or outcome.busy
 
-    _try_remove(conn, listings, now)
-    started = (
-        None
-        if busy
-        else _start_one(conn, settings, now, listings or {}, {} if held is None else held)
-    )
+    _try_remove(conn, listings, now, held)
+    started = None if busy else _start_one(conn, settings, now, listings or {}, held)
     return TickResult(closed=tuple(closed), waiting=tuple(waiting), started=started)
 
 
@@ -542,10 +553,33 @@ def _close(conn: sqlite3.Connection, appid: int, state: str, now: datetime) -> N
         )
 
 
-def _is_cached(conn: sqlite3.Connection, cache_root: str, appid: int) -> bool:
-    """Does the app hold cache content? A walk over the whole cache."""
+def _cache_readable(cache_root: str) -> bool:
+    """Can ``depot/`` be listed? ``sizes`` reports a missing or unreadable one
+    as an empty cache, which must not close a row for good."""
+    try:
+        with os.scandir(os.path.join(cache_root, "depot")):
+            return True
+    except OSError:
+        return False
+
+
+def _is_cached(conn: sqlite3.Connection, cache_root: str, appid: int) -> bool | None:
+    """Does the app hold cache content? ``None``: the cache cannot be read.
+    A walk over the whole cache, unless it is unreadable."""
+    if not _cache_readable(cache_root):
+        return None
     depot_bytes = sizes.scan_depot_dir_bytes(cache_root)
-    return bool(depot_bytes) and appid in deletion.appids_with_cache_content(conn, depot_bytes)
+    if depot_bytes and appid in deletion.appids_with_cache_content(conn, depot_bytes):
+        return True
+    # Still there after the walk? Else the volume went away during it.
+    return False if _cache_readable(cache_root) else None
+
+
+def _hold(held: dict[int, str], appid: int, reason: str) -> None:
+    """Log once that a row starts to wait, and for what."""
+    if held.get(appid) != reason:
+        logger.info("finish-list: app %d waits: %s.", appid, reason)
+        held[appid] = reason
 
 
 def _waits_for(
@@ -566,8 +600,9 @@ def _waits_for(
         if first_started_at is not None and first_started_at > remembered:
             return "it was already started for a PC in the last 24 hours"
         started = conn.execute(
-            "SELECT COUNT(*) FROM finish_list WHERE first_started_at > ?",
-            (remembered,),
+            "SELECT COUNT(*) FROM finish_list "
+            "WHERE first_started_at > ? AND first_started_at <= ?",
+            (remembered, jobs.to_utc_iso(now)),
         ).fetchone()[0]
         if started >= MAX_STARTS:
             return f"{MAX_STARTS} games were started for PCs in the last 24 hours"
@@ -594,8 +629,9 @@ def _may_start(
     if listing is None or not listing.any_offline:
         return False
     if listing.is_update is None:
-        # One PC reports a new game, another an update. ADR-0032 does not say
-        # which rules apply, so nothing is started.
+        # FINISH-MIXED-1: ADR-0032 does not say yet which rules apply, so
+        # nothing is started.
+        _hold(held, appid, "one PC lists it as a new game, another as an update")
         return False
     if (
         not listing.is_update
@@ -606,15 +642,17 @@ def _may_start(
 
     reason = _waits_for(conn, settings, now, listing, first_started_at, first_start)
     if reason is not None:
-        if held.get(appid) != reason:
-            logger.info("finish-list: app %d waits: %s.", appid, reason)
-            held[appid] = reason
+        _hold(held, appid, reason)
+        return False
+
+    # Last, because it walks the disk. A walk ends in a start or a closed row,
+    # so it does not repeat every minute.
+    cached = _is_cached(conn, settings.cache_root, appid) if listing.is_update else True
+    if cached is None:
+        _hold(held, appid, "the cache directory cannot be read")
         return False
     held.pop(appid, None)
-
-    # Last, because it walks the disk. It ends in a start or a closed row, so
-    # it does not repeat every minute.
-    if listing.is_update and not _is_cached(conn, settings.cache_root, appid):
+    if not cached:
         # FINISH-UNCACHED-1: do not load the whole game for an update.
         _close(conn, appid, STATE_NOT_CACHED, now)
         logger.info(
@@ -661,6 +699,8 @@ def _start_one(
         for_pc = row["source"] == SOURCE_AGENT
         # Not started since it was listed: a new start, not a retry.
         first_started_at = row["first_started_at"]
+        if first_started_at is not None and first_started_at > jobs.to_utc_iso(now):
+            first_started_at = None  # written while the clock was ahead
         first_start = first_started_at is None or first_started_at < row["added_at"]
         try:
             # Any active job, a GC job included; a prefill queued since the
