@@ -2504,6 +2504,15 @@ questions, each with a recommendation), collected in
   v0.1.0 final and v1.0.0 still need
 - **PLAN-RULES** the standing permissions an unattended run needs (tags,
   freeze exceptions, stop rules, what stays with the operator)
+PLAN-020, PLAN-030 and PLAN-RULES are written (2026-12-25), review open.
+Findings of PLAN-030, both to be closed in v0.3.0:
+- **PRIVACY-HEADER-ART-1 (web):** every viewer's browser loads the header
+  image of an opened card from Valve (`web/js/components/header-art.js` ~90),
+  although the card lookups are off by default for that very reason. The
+  privacy review's O5 says otherwise and is wrong.
+- **PREFILL-GITHUB-1:** SteamPrefill asks `api.github.com` for its own newest
+  version at most every three days, outside the egress lock; missing in every
+  inventory. Read in the upstream source, not observed on a running stack.
 
 Orchestrator defaults, shown to the operator without objection so far:
 DL-STATS-CACHE-1 dropped (lag of at most 30 s); design-check findings of
