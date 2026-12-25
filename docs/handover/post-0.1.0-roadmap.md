@@ -2596,7 +2596,10 @@ Open decisions (asked in the question session 2026-12-26):
   differently, one as new, one as an update. Weg A (recommended): update
   rules as soon as one PC has it installed, so it starts only when cached.
   Weg B: rules of the offline PC's own entry, so a full download is possible.
-  Until decided the row waits and nothing is loaded (`_may_start`).
+  Until decided the row waits and nothing is loaded (`_may_start`). Only
+  unfinished entries are compared (online PCs too, and the old id of a
+  renamed PC for up to 7 days); a complete installation elsewhere does not
+  count.
 Packages: FINISH-API-1b (schema v35, retry of failed miss-triggered
 prefills), then -1c (schema v36, agent field), then -1d (start rules);
 FINISH-AGENT-1 in parallel; FINISH-VERIFY-1 last.
