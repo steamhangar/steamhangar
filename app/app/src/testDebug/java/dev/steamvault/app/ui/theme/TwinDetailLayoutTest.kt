@@ -69,8 +69,12 @@ import org.robolectric.annotation.GraphicsMode
  * really draws them (its Badge minimum is 16dp, its Snackbar padding 16dp)
  * and that a large font grows the boxes instead of cutting the text. A
  * figure breaks between number and unit only; a number that is wider than
- * its tile on its own (four digits and a decimal at font 2.0, 360dp) shrinks
- * until it fits (ANDROID-TWIN-NITS-1, [vaultFittingFigure]).
+ * its tile on its own shrinks until it fits (ANDROID-TWIN-NITS-1,
+ * [vaultFittingFigure]).
+ *
+ * Font 2.0 does not double every size: from font 1.03 on Compose uses its own
+ * font scaling curves, whatever the SDK. At 2.0, 12sp are 24dp, 14sp 26dp,
+ * 15sp 27dp, 18sp 30dp and 24sp 36dp.
  *
  * WP ANDROID-TWIN-DETAIL-1b adds the sheet grip and the Clients card on both
  * sides of its 806dp threshold.
@@ -246,10 +250,14 @@ class TwinDetailLayoutTest {
                 assertEquals("$tag \"$figure\" breaks inside the number", 0, layoutOf(textNode(tag, figure)).getLineForOffset(tile.value.length - 1))
             }
         }
-        // The number that fits keeps its size next to the one that shrinks.
-        fun drawnSize(tile: SummaryTile) = layoutOf(textNode("tiles-2.0", "${tile.value} ${tile.unit}")).layoutInput.style.fontSize.value
-        assertTrue("precondition: \"${TILES[0].value}\" is too wide at font 2.0", drawnSize(TILES[0]) < 24f)
-        assertEquals("\"${TILES[1].value}\" fits and keeps its size", 24f, drawnSize(TILES[1]), 0.001f)
+        // The numbers that fit keep their size next to the one that shrinks.
+        fun drawn(tile: SummaryTile) = layoutOf(textNode("tiles-2.0", "${tile.value} ${tile.unit}"))
+        fun describe(tile: SummaryTile) = drawn(tile).let { layout ->
+            val first = layout.getLineRight(0) / px
+            "\"${tile.value}\" at font 2.0: ${layout.layoutInput.style.fontSize}, first line $first dp of ${layout.layoutInput.constraints.maxWidth / px} dp"
+        }
+        assertTrue("precondition, too wide for its tile: ${describe(TILES[0])}", drawn(TILES[0]).layoutInput.style.fontSize.value < 24f)
+        for (tile in TILES.drop(1)) assertEquals("fits and keeps its size: ${describe(tile)}", 24f, drawn(tile).layoutInput.style.fontSize.value, 0.001f)
     }
 
     @Test
@@ -380,14 +388,15 @@ class TwinDetailLayoutTest {
     @Config(qualifiers = "w900dp-h800dp-420dpi")
     fun `MUTATION TARGET -- the loading speed is beside the title, and under it only where the title has no room`() {
         show { scale ->
-            // The narrowest three columns, and the Clients page's width at 360dp.
-            for (width in listOf(806, 336)) {
+            // The narrowest three columns, and the Clients page's width at 360dp and 320dp.
+            for (width in listOf(806, 336, 296)) {
                 Box(Modifier.width(width.dp).testTag("now-$width-$scale")) { ClientCard(CARD.copy(now = LOADING), onRename = {}, onRemove = {}) }
             }
             for (now in listOf(SLOW, FASTER)) {
-                Box(Modifier.width(336.dp).testTag("${now.speed}-$scale")) { ClientCard(CARD.copy(now = now), onRename = {}, onRemove = {}) }
+                Box(Modifier.width(306.dp).testTag("${now.speed}-$scale")) { ClientCard(CARD.copy(now = now), onRename = {}, onRemove = {}) }
             }
         }
+        var measured = ""
         fun stacked(tag: String, now: NowBox.Loading = LOADING): Boolean {
             val title = textNode(tag, LOADING.title)
             val sub = textNode(tag, LOADING.sub)
@@ -395,6 +404,8 @@ class TwinDetailLayoutTest {
             for (text in listOf(title, sub, speed)) assertNotCut(tag, layoutOf(text))
             assertEquals("$tag: the speed is one line", 1, layoutOf(speed).lineCount)
             val under = speed.top() >= sub.bottom() + 4 * px - TOLERANCE
+            fun SemanticsNode.box() = "${left() / px}..${right() / px} x ${top() / px}..${bottom() / px} dp"
+            measured = "$tag: title ${title.box()}, sub ${sub.box()}, speed ${speed.box()}"
             if (under) {
                 assertEquals("$tag: under the title, at its left edge", title.left(), speed.left(), TOLERANCE)
             } else {
@@ -402,12 +413,18 @@ class TwinDetailLayoutTest {
             }
             return under
         }
-        for (tag in listOf("now-806-1.0", "now-806-1.3", "now-336-1.0", "now-336-1.3")) assertTrue("$tag: beside the title", !stacked(tag))
-        assertTrue("three columns at font 2.0: under the title", stacked("now-806-2.0"))
-        assertTrue("a 360dp phone at font 2.0: under the title", stacked("now-336-2.0"))
-        // The layout does not follow the current speed.
+        fun assertStacked(expected: Boolean, tag: String, now: NowBox.Loading = LOADING) {
+            val under = stacked(tag, now)
+            assertEquals("the speed is under the title; $measured", expected, under)
+        }
+        for (tag in listOf("now-806-1.0", "now-806-1.3", "now-336-1.0", "now-336-1.3", "now-296-1.0", "now-296-1.3")) assertStacked(false, tag)
+        // At font 2.0 the title keeps its 104dp beside the speed (146dp) at 360dp only.
+        assertStacked(true, "now-806-2.0")
+        assertStacked(false, "now-336-2.0")
+        assertStacked(true, "now-296-2.0")
+        // The layout does not follow the current speed: at 306dp "9.9 MB/s" alone would leave the title enough room.
         for (now in listOf(SLOW, FASTER)) {
-            for (scale in SCALES) assertEquals("${now.speed} at $scale", stacked("now-336-$scale"), stacked("${now.speed}-$scale", now))
+            for (scale in SCALES) assertStacked(scale == 2.0f, "${now.speed}-$scale", now)
         }
     }
 
@@ -445,8 +462,10 @@ class TwinDetailLayoutTest {
         const val MEDIUM = "The repair is running, see Downloads"
         const val LONG = "Workshop livingroom game is already in the queue and paused. Resume it on the Downloads page to load it now."
         val TILES = listOf(
-            SummaryTile("served", "Served", "1023.9", "GB", "from the cache in 30 days"),
+            // About 149dp at font 2.0 in the 131dp of its tile; "1023.9" needs 109dp.
+            SummaryTile("served", "Served", "123456.7", "GB", "from the cache in 30 days"),
             SummaryTile("connected", "Connected", "12", "devices", "of 24 known"),
+            SummaryTile("loaded", "Loaded", "1023.9", "GB", "from the internet"),
         )
         val CARD = ClientCardView(
             key = "client:den",

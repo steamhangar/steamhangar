@@ -14,7 +14,8 @@ private val FIGURE_STEPS = listOf(1f, 0.95f, 0.9f, 0.85f, 0.8f, 0.75f, 0.7f)
 /**
  * WP ANDROID-TWIN-NITS-1: [style] for a figure whose number is [value], in
  * [room]. While the number fits, that is [style] itself; a number wider than
- * its tile (four digits and a decimal at font 2.0 on a 360dp phone) gets a
+ * its tile (four digits and a decimal in the Downloads tiles of a 320dp
+ * phone at font 2.0) gets a
  * font size a few steps smaller, so it stays in one piece and only the unit
  * wraps under it. If the smallest step is still too wide the text breaks as
  * before, it is never cut.
