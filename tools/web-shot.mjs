@@ -45,7 +45,7 @@ import { fileURLToPath } from "node:url";
 export const DEFAULT_PAGES = ["library", "clients", "downloads", "settings", "kit"];
 export const DEFAULT_WIDTHS = [1400, 1000, 400];
 // The same job validates case shots: `<case>.png` for each name on this line.
-export const DEFAULT_CASES = ["library-detail-400", "downloads-delete-400", "downloads-row-400", "clients-pair-400", "clients-pair-shown-400", "settings-savebar-400"];
+export const DEFAULT_CASES = ["library-detail-400", "library-filters-400", "downloads-delete-400", "downloads-row-400", "clients-pair-400", "clients-pair-shown-400", "settings-savebar-400"];
 
 /**
  * Overlay cases (WP MOBILE-1b). Each: the page to load, the width (the
@@ -63,6 +63,11 @@ export const DEFAULT_CASES = ["library-detail-400", "downloads-delete-400", "dow
  * download. clients-pair-400 never shows the key;
  * clients-pair-shown-400 taps the stand-in (the operator's reveal overlay)
  * and shows the QR of the stand-in key, never a real one.
+ *
+ * library-filters-400 needs store metadata, which the demo library does not
+ * carry (the popover would hold one note instead of its controls): from its
+ * setup on, every GET is answered from the demo fixtures with metadata added
+ * to the games (LIBRARY_WITH_META), so a later poll cannot take it away.
  */
 /** The pairing cases turn demo mode off for one click, so the sheet's
  * GET /v1/dist would reach the static server (404, an error line in the
@@ -78,6 +83,25 @@ const DIST_FROM_DEMO = `{
         return realFetch(input, init);
       };
     }`;
+/** Demo mode off, every GET still answered from the demo fixtures, plus
+ * `meta` on each game; then one reload of the games. */
+const LIBRARY_WITH_META = `{
+      const { demoRequest } = await import("/js/demo-data.js");
+      const { store } = await import("/js/store-singleton.js");
+      const realFetch = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+        if (!url.pathname.startsWith("/v1/")) return realFetch(input, init);
+        const body = await demoRequest("GET", url.pathname, { params: Object.fromEntries(url.searchParams) });
+        if (url.pathname === "/v1/games") body.forEach((g, i) => {
+          g.meta = { single_player: true, multiplayer: i % 2 === 1, genres: [1, 23], release_year: 2015 + (i % 9), review_percent: 85 };
+        });
+        return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+      };
+      localStorage.setItem("steamvault.apiKey", "web-shot-stand-in-key");
+      localStorage.setItem("steamvault.demoMode", "0");
+      await store.refresh("games");
+    }`;
 /** Ready once step 1 shows the normal app download (never the error). */
 const PAIR_READY = `(() => { const s = document.querySelector('.sheet-backdrop.shown .add-device');
   const d = s && s.querySelector('[data-role="app-download"]');
@@ -88,6 +112,15 @@ export const CASES = Object.freeze({
     page: "library", width: 400, touch: true,
     setup: `document.querySelector(".kit.view-library .grid .card").click()`,
     ready: `!!document.querySelector(".sheet-backdrop.shown .game-detail .gd-body:not(.gd-state)")`,
+  },
+  "library-filters-400": {
+    page: "library", width: 400, touch: true,
+    setup: `(async () => {
+      ${LIBRARY_WITH_META}
+      document.querySelector(".lib-filters-btn").click();
+    })()`,
+    // The controls, not the "no metadata" note.
+    ready: `!!document.querySelector('.lib-meta:not([hidden]) [data-role="genre"]')`,
   },
   "downloads-delete-400": {
     page: "downloads", width: 400, touch: true,
