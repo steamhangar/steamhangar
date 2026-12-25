@@ -5,6 +5,7 @@ import android.content.ComponentName
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -29,7 +30,6 @@ import dev.steamvault.app.ui.clients.SummaryTiles
 import dev.steamvault.app.ui.clients.logic.SummaryTile
 import dev.steamvault.app.ui.nav.NavPip
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -48,7 +48,10 @@ import org.robolectric.annotation.GraphicsMode
  * the figure tiles at font 1.0, 1.3 and 2.0. The values they must have come
  * from web/css (pinned in `WebSurfaceTwinTest`); this proves material3
  * really draws them (its Badge minimum is 16dp, its Snackbar padding 16dp)
- * and that a large font grows the boxes instead of cutting the text.
+ * and that a large font grows the boxes instead of cutting the text. A
+ * figure breaks between number and unit; only a number that is wider than
+ * its tile on its own (four digits and a decimal at font 2.0, 360dp) breaks
+ * inside, because the alternative is to cut it.
  * Semantics only, no golden.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -95,6 +98,27 @@ class TwinDetailLayoutTest {
         return results.single()
     }
 
+    /**
+     * Every line fits its node and the last character is drawn; the message
+     * carries the numbers. Not `hasVisualOverflow`: for a plain String, Text
+     * rebuilds the layout for semantics with a paragraph as wide as the
+     * offered space, while the node only takes the text's own width, so that
+     * flag is set for every uncut text narrower than its slot.
+     */
+    private fun assertNotCut(what: String, layout: TextLayoutResult) {
+        val length = layout.layoutInput.text.length
+        val last = layout.lineCount - 1
+        val right = (0..last).maxOf { layout.getLineRight(it) }
+        val bottom = layout.getLineBottom(last)
+        val end = layout.getLineEnd(last, visibleEnd = true)
+        assertTrue(
+            "$what is cut: node ${layout.size}, widest line to $right, last line to $bottom, " +
+                "paragraph ${layout.multiParagraph.width} x ${layout.multiParagraph.height}, " +
+                "${last + 1} lines, drawn to character $end of $length",
+            right <= layout.size.width + 1f && bottom <= layout.size.height + 1f && end == length,
+        )
+    }
+
     /** Bounds from position and size: `boundsInRoot` would be clipped to the scroll viewport. */
     private fun SemanticsNode.top() = positionInRoot.y
     private fun SemanticsNode.left() = positionInRoot.x
@@ -118,9 +142,30 @@ class TwinDetailLayoutTest {
                 assertEquals("$tag: end padding", 12 * px, toast.right() - text.right(), TOLERANCE)
                 val layout = layoutOf(text)
                 assertEquals("$tag: font size", 12.5f, layout.layoutInput.style.fontSize.value, 0.001f)
-                assertFalse("$tag: the text is cut", layout.hasVisualOverflow)
+                assertNotCut(tag, layout)
             }
             assertTrue("precondition: the long toast wraps at $scale", layoutOf(textNode("long-$scale", LONG)).lineCount > 1)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h800dp-420dpi")
+    fun `MUTATION TARGET -- on a wide page the toast is 480dp wide and centred, also with fillMaxWidth`() {
+        show { scale ->
+            VaultSnackbar(SHORT, Modifier.testTag("plain-$scale"))
+            VaultSnackbar(SHORT, Modifier.testTag("filled-$scale").fillMaxWidth())
+        }
+        for (scale in SCALES) {
+            for (tag in listOf("plain-$scale", "filled-$scale")) {
+                // The tagged node is the offered width; the text fills the box up to its insets (23 left, 12 right).
+                val page = node(tag)
+                val text = textNode(tag, SHORT)
+                val left = text.left() - 23 * px
+                val right = text.right() + 12 * px
+                assertEquals("$tag: precondition, the page is 800dp", 800 * px, page.size.width.toFloat(), TOLERANCE)
+                assertEquals("$tag: toast width", 480 * px, right - left, 2 * TOLERANCE)
+                assertEquals("$tag: centred", left - page.left(), page.right() - right, 2 * TOLERANCE)
+            }
         }
     }
 
@@ -137,17 +182,17 @@ class TwinDetailLayoutTest {
             for ((tag, count) in listOf("one-$scale" to "7", "many-$scale" to "99")) {
                 val pip = node(tag)
                 val text = textNode(tag, count)
-                assertTrue("$tag is under 15dp high", pip.size.height >= 15 * px - TOLERANCE)
-                assertTrue("$tag: the count leaves the pip", text.top() >= pip.top() && text.bottom() <= pip.bottom())
-                assertTrue("$tag: the count leaves the pip's sides", text.left() >= pip.left() && text.right() <= pip.right())
-                assertFalse("$tag: the count is cut", layoutOf(text).hasVisualOverflow)
+                assertTrue("$tag is under 15dp high (${pip.size.height} px)", pip.size.height >= 15 * px - TOLERANCE)
+                assertTrue("$tag: the count (${text.top()}..${text.bottom()}) leaves the pip (${pip.top()}..${pip.bottom()})", text.top() >= pip.top() && text.bottom() <= pip.bottom())
+                assertTrue("$tag: the count (${text.left()}..${text.right()}) leaves the pip's sides (${pip.left()}..${pip.right()})", text.left() >= pip.left() && text.right() <= pip.right())
+                assertNotCut(tag, layoutOf(text))
             }
         }
         assertTrue("the pip does not grow with the font", node("one-2.0").size.height > one.size.height)
     }
 
     @Test
-    fun `figure tiles show the label as written and never cut text at a large font`() {
+    fun `figure tiles show the label as written, cut no text, and keep the number whole up to font 1_3`() {
         show { scale ->
             // The Clients page's width at 360dp (12dp insets).
             Box(Modifier.width(336.dp).testTag("tiles-$scale")) { SummaryTiles(TILES) }
@@ -159,7 +204,11 @@ class TwinDetailLayoutTest {
                 for ((text, size) in listOf(tile.label to 11f, figure to 24f, tile.detail to 12f)) {
                     val layout = layoutOf(textNode(tag, text))
                     assertEquals("$tag \"$text\": font size", size, layout.layoutInput.style.fontSize.value, 0.001f)
-                    assertFalse("$tag \"$text\" is cut", layout.hasVisualOverflow)
+                    assertNotCut("$tag \"$text\"", layout)
+                }
+                if (scale <= 1.3f) {
+                    val layout = layoutOf(textNode(tag, figure))
+                    assertEquals("$tag \"$figure\" breaks inside the number", 0, layout.getLineForOffset(tile.value.length - 1))
                 }
             }
         }

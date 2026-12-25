@@ -102,6 +102,7 @@ import dev.steamvault.app.ui.settings.logic.parseSettingsApplies
 import dev.steamvault.app.ui.settings.logic.parseSettingsSource
 import dev.steamvault.app.ui.settings.logic.sweepTargetsMessage
 import dev.steamvault.app.ui.theme.VaultDialogShape
+import dev.steamvault.app.ui.theme.VaultTileGap
 import dev.steamvault.app.ui.theme.VaultTileKeyStyle
 import dev.steamvault.app.ui.theme.VaultTileNoteStyle
 import dev.steamvault.app.ui.theme.VaultTilePadding
@@ -561,6 +562,7 @@ private fun StorageBalanceCard(view: StorageBalanceView) {
                     .border(1.dp, vaultTileBorderColor(tile.hi), VaultTileShape)
                     .padding(VaultTilePadding)
                     .testTag("balance-${tile.key}"),
+                verticalArrangement = Arrangement.spacedBy(VaultTileGap),
             ) {
                 Text(tile.label, style = VaultTileKeyStyle)
                 Text(

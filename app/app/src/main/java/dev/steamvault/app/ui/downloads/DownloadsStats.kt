@@ -68,6 +68,7 @@ import dev.steamvault.app.ui.status.pillTextColor
 import dev.steamvault.app.ui.status.toneFor
 import dev.steamvault.app.ui.theme.VaultColors
 import dev.steamvault.app.ui.theme.VaultSectionLabelStyle
+import dev.steamvault.app.ui.theme.VaultTileGap
 import dev.steamvault.app.ui.theme.VaultTileKeyStyle
 import dev.steamvault.app.ui.theme.VaultTileNoteStyle
 import dev.steamvault.app.ui.theme.VaultTileUnitStyle
@@ -547,7 +548,7 @@ private fun HeroTileView(tile: HeroTile, modifier: Modifier = Modifier) {
             .background(VaultColors.Raised, RoundedCornerShape(12.dp))
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .clearAndSetSemantics { contentDescription = tile.description },
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(VaultTileGap),
     ) {
         Text(tile.label, style = VaultTileKeyStyle)
         Text(

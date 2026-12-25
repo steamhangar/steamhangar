@@ -80,6 +80,14 @@ val VaultTileValueStyle = TextStyle(
     fontFeatureSettings = "tnum",
 )
 
+/** A Clients card figure, web `.kit .ccard .stats .v` (--fs-5, 500, tabular figures); it takes the text colour. */
+val VaultStatValueStyle = TextStyle(
+    fontFamily = FontFamily.Default,
+    fontWeight = FontWeight.Medium,
+    fontSize = 18.sp,
+    fontFeatureSettings = "tnum",
+)
+
 /** The unit inside a figure, web `.v small` (--fs-2, --dim, no tracking; it keeps the figure's weight). */
 val VaultTileUnitStyle = SpanStyle(fontSize = 12.sp, color = VaultColors.Dim, letterSpacing = 0.sp)
 

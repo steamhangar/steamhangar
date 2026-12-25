@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,6 +36,9 @@ val VaultToastPadding: Dp = 12.dp
 /** Gap between the key line and the text, web `.toast{ gap:var(--sp-2) }` (8px). */
 val VaultToastGap: Dp = 8.dp
 
+/** Widest toast, web `.toast{ max-width:min(480px, calc(100% - var(--sp-7))) }`. */
+val VaultToastMaxWidth: Dp = 480.dp
+
 /**
  * The app's toast, twin of the web `.toast` (theme.css), WP ANDROID-SHEET-BG-1:
  * the ground is the theme's `inverseSurface` (--raised-2) with
@@ -52,11 +57,19 @@ val VaultToastGap: Dp = 8.dp
  * padding and 48dp height; the web toast has 12px on every side and 12.5px
  * text. The toast has no action, so nothing in it needs a touch target; an
  * action added later must bring its own 48dp one.
+ *
+ * The toast takes the width it is offered and centres a box of at most
+ * [VaultToastMaxWidth] in it, like the web's `left:50%`. `wrapContentWidth`
+ * drops the incoming minimum width first; without it `widthIn` would lose
+ * against a `fillMaxWidth`.
  */
 @Composable
 fun VaultSnackbar(message: String, modifier: Modifier = Modifier, warn: Boolean = false) {
     Surface(
         modifier = modifier
+            .fillMaxWidth()
+            .wrapContentWidth()
+            .widthIn(max = VaultToastMaxWidth)
             .semantics { liveRegion = LiveRegionMode.Polite }
             .border(1.dp, VaultColors.Line, VaultToastShape),
         shape = VaultToastShape,

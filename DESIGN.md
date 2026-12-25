@@ -256,8 +256,8 @@ Compose uses its own Material 3 type roles, dp values and tonal elevation,
 and follows the same roles (accent, status tones, contrast floors). Exact
 twins of the web values, pinned against web/css: section labels, the type
 inside figure tiles and the toast text (`Type.kt`, px = sp), the toast
-padding and the Downloads pip. Shared
-strings and logic are pinned by twin tests (see `docs/learnings/android.md`).
+padding and the Downloads pip. Shared strings and logic are pinned by twin
+tests (see `docs/learnings/android.md`).
 
 ## Decisions behind these rules
 

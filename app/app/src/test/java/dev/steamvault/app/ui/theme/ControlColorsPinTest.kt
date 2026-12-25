@@ -326,8 +326,8 @@ class ControlColorsPinTest {
         )
         // SNACKBAR-LIVE-1: every toast is a polite live region (TalkBack reads it), set once here.
         assertTrue(
-            "VaultSnackbar: the Surface modifier needs `.semantics { liveRegion = LiveRegionMode.Polite }`",
-            Regex("""modifier = modifier\s*\.semantics \{ liveRegion = LiveRegionMode\.Polite \}""").containsMatchIn(toast),
+            "VaultSnackbar: the Surface modifier needs `.fillMaxWidth().wrapContentWidth().widthIn(max = VaultToastMaxWidth)`, then `.semantics { liveRegion = LiveRegionMode.Polite }`",
+            Regex("""modifier = modifier\s*\.fillMaxWidth\(\)\s*\.wrapContentWidth\(\)\s*\.widthIn\(max = VaultToastMaxWidth\)\s*\.semantics \{ liveRegion = LiveRegionMode\.Polite \}""").containsMatchIn(toast),
         )
         val snackbarCalls = calls("VaultSnackbar")
         // Five call sites (Detail, Downloads, Library, two Clients notices); the declaration matches too.
@@ -372,22 +372,23 @@ class ControlColorsPinTest {
         }
         val clients = "clients/ClientCardViews.kt"
         val stats = "downloads/DownloadsStats.kt"
+        val gap = "verticalArrangement = Arrangement.spacedBy(VaultTileGap),"
         val expected = listOf(
             Triple(clients, "SectionLabel", listOf("style = VaultSectionLabelStyle,")),
-            Triple(clients, "StatCell", listOf("Text(stat.label, style = VaultTileKeyStyle)")),
+            Triple(clients, "StatCell", listOf("Text(stat.label, style = VaultTileKeyStyle)", "FigureText(stat.value, stat.unit, VaultStatValueStyle)")),
             Triple(clients, "FigureText", listOf("withStyle(VaultTileUnitStyle)", "style = style,")),
             Triple(
                 clients, "TileView",
-                listOf("Text(tile.label, style = VaultTileKeyStyle)", "FigureText(tile.value, tile.unit, VaultTileValueStyle)", "Text(tile.detail, style = VaultTileNoteStyle,"),
+                listOf("Text(tile.label, style = VaultTileKeyStyle)", "FigureText(tile.value, tile.unit, VaultTileValueStyle)", "Text(tile.detail, style = VaultTileNoteStyle)", gap),
             ),
             Triple(stats, "SectionLabel", listOf("style = VaultSectionLabelStyle,", "heading()")),
             Triple(
                 stats, "HeroTileView",
-                listOf("Text(tile.label, style = VaultTileKeyStyle)", "withStyle(VaultTileUnitStyle)", "style = VaultTileValueStyle,", "Text(tile.caption, style = VaultTileNoteStyle)"),
+                listOf("Text(tile.label, style = VaultTileKeyStyle)", "withStyle(VaultTileUnitStyle)", "style = VaultTileValueStyle,", "Text(tile.caption, style = VaultTileNoteStyle)", gap),
             ),
             Triple(
                 "settings/SettingsScreen.kt", "StorageBalanceCard",
-                listOf("Text(tile.label, style = VaultTileKeyStyle)", "withStyle(VaultTileUnitStyle)", "style = VaultTileValueStyle,", "Text(tile.note, style = VaultTileNoteStyle)"),
+                listOf("Text(tile.label, style = VaultTileKeyStyle)", "withStyle(VaultTileUnitStyle)", "style = VaultTileValueStyle,", "Text(tile.note, style = VaultTileNoteStyle)", gap),
             ),
         )
         for ((path, function, literals) in expected) {

@@ -81,6 +81,8 @@ import dev.steamvault.app.ui.status.pillTextColor
 import dev.steamvault.app.ui.status.toneFor
 import dev.steamvault.app.ui.theme.VaultColors
 import dev.steamvault.app.ui.theme.VaultSectionLabelStyle
+import dev.steamvault.app.ui.theme.VaultStatValueStyle
+import dev.steamvault.app.ui.theme.VaultTileGap
 import dev.steamvault.app.ui.theme.VaultTileKeyStyle
 import dev.steamvault.app.ui.theme.VaultTileNoteStyle
 import dev.steamvault.app.ui.theme.VaultTilePadding
@@ -380,7 +382,7 @@ private fun StatGrid(stats: List<CardStat>) {
 private fun StatCell(stat: CardStat, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {
         Text(stat.label, style = VaultTileKeyStyle)
-        FigureText(stat.value, stat.unit, MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp))
+        FigureText(stat.value, stat.unit, VaultStatValueStyle)
         stat.meter?.let { Meter(it, Modifier.padding(top = 7.dp)) }
     }
 }
@@ -554,15 +556,16 @@ private fun TileView(tile: SummaryTile, modifier: Modifier = Modifier) {
             .border(1.dp, vaultTileBorderColor(tile.hi), VaultTileShape)
             .padding(VaultTilePadding)
             .semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(VaultTileGap),
     ) {
         Text(tile.label, style = VaultTileKeyStyle)
         FigureText(tile.value, tile.unit, VaultTileValueStyle)
         tile.meter?.let { Meter(it, Modifier.padding(top = 6.dp)) }
         val outdated = tile.outdated
         if (outdated != null && outdated > 0) {
-            Box(Modifier.padding(top = 4.dp)) { StatusPill(CardPill(outdatedAgentsPillText(outdated), PillLook.RUNNING), stale = true) }
+            StatusPill(CardPill(outdatedAgentsPillText(outdated), PillLook.RUNNING), stale = true)
         } else {
-            Text(tile.detail, style = VaultTileNoteStyle, modifier = Modifier.padding(top = 1.dp))
+            Text(tile.detail, style = VaultTileNoteStyle)
         }
     }
 }
