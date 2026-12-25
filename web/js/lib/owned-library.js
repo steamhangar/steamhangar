@@ -57,9 +57,9 @@ import { UNKNOWN_APP_NAME } from "./app-names.js";
 import { buildSettingsPatch } from "./settings-diff.js";
 import { validSteamId64 } from "./steamid.js";
 
-/** Existing app strings, reused verbatim (the Settings Steam section's
+/** Shared strings (the Settings Steam section's
  * no-key status line and the SteamID64 validation line). */
-export const NO_STEAM_KEY_MESSAGE = "No Steam Web API key configured. Library queries answer 409 until one is set.";
+export const NO_STEAM_KEY_MESSAGE = "No Steam Web API key is set. The server needs one to list the games you own.";
 export const INVALID_STEAMID64_MESSAGE = "That does not look like a valid SteamID64 (17 digits).";
 export const PRIVATE_PROFILE_MESSAGE =
   "Steam returned no games for this SteamID64. The profile or its game details are probably private.";
