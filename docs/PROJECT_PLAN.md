@@ -527,9 +527,10 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       no api, core or dns code, so no ADR-0016 exception):
       - [x] NOTIFY-SWITCH-1 with SERVER-SWITCH-NITS-1 (app)
       - [ ] WEB-NITS-RC241 (web: CCARD-LOADING-1, DESIGN-NITS-2, -3,
-        STATE-TRUTH-NITS-1, DL-CARD-NITS-2)
+        STATE-TRUTH-NITS-1, DL-CARD-NITS-2, TOAST-WIDTH-1: a long toast
+        on phones took only half the screen)
       - [ ] APP-NITS-RC241 (app: ANDROID-TWIN-NITS-1, STATE-TRUTH-NITS-2,
-        CCARD-LOADING-1)
+        CCARD-LOADING-1, the missing-key wording of DESIGN-NITS-3)
       - [ ] CI-NITS-RC241 (WEB-SHOT-RETRY-1, CI-NIGHTLY-NITS-1,
         CORE-RIG-NITS-1, CORE-WATCH-FLAKE-1: `test-settings-watch.sh`
         section 7 kills the watcher before the status file is written;
