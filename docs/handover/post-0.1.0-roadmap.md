@@ -2687,6 +2687,10 @@ devices, screen readers, 200 % text zoom, Android rendering. Findings:
   (fixed in 8b78992). `NOW_WIDEST_SPEED` stays: reserving "100.0 MB/s" would
   move the speed under the title at font 1.3 in the three-column card. In
   that card at font 2.0 a number like "1023.9" still breaks inside.
+  **CCARD-ACTS-1 (web, S, open):** at 320px with doubled text the client card
+  is wider than its list, because "Rename" and "Remove agent" do not wrap
+  (`.ccard .cf .acts`); the status line sticks out a little too. Older than
+  rc24.1. Check the app twin.
   **WEB-SHOT-RETRY-1 (CI, S, open):** one web goldens recording failed on
   one of 22 shots with "chrome opened no page target" (`tools/web-shot.mjs`
   ~362, run 51839598419). Retry the browser start once per shot.
