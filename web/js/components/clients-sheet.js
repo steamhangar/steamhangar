@@ -80,6 +80,8 @@ const state = {
   // WP WEB-FEAT-3: false until a `GET /v1/clients` answer has landed, so the
   // summary line never says "none have reported yet" before it knows.
   loaded: Array.isArray(initialSnapshot),
+  // STATE-TRUTH-NITS-1: why the last answer failed; shown only while !loaded.
+  loadError: null,
   // WP WEB-FEAT-4: inline error per client_id from the last failed Remove;
   // kept here (not only in the DOM) so a row rebuilt by a poll tick keeps
   // showing it. Cleared on a later success and when the sheet is reopened.
@@ -277,7 +279,9 @@ function statsLine(client, { bypass }) {
 
 function paintSummary() {
   const text = agentsSummaryText(state.loaded ? state.clients : null);
-  summary.textContent = text || "Agents: waiting for the first answer from the server…";
+  summary.textContent =
+    text ||
+    (state.loadError ? `Could not load clients: ${state.loadError}` : "Agents: waiting for the first answer from the server…");
 }
 
 function fullRender() {
@@ -515,8 +519,13 @@ function errorText(err) {
   return (err && err.message) || "Request failed.";
 }
 
-store.subscribe("clients", ({ items, diff }) => {
-  if (!Array.isArray(items)) return; // {error} payload — nothing to render
+store.subscribe("clients", ({ items, diff, error }) => {
+  if (!Array.isArray(items)) {
+    // {error} payload: PCs already listed stay as they are.
+    state.loadError = errorText(error);
+    if (!state.loaded) paintSummary();
+    return;
+  }
   const plan = planClientsUpdate(diff);
   state.clients = items;
   state.loaded = true;

@@ -638,11 +638,18 @@ input.inp.txt:disabled{ opacity:.55; }
 /* The page scrolls on the root under the sticky bottom nav, so a control
    that receives focus must stop above the nav, not behind it (WCAG 2.4.11;
    DESIGN-FIX-1a, E-8). At BP-L --nav-h is 0px and only the gap remains.
-   The same at the top for Shift+Tab (DESIGN-FIX-1b): the topbar is 61px at
-   every width, its 32px bell plus 2 x 14px padding and the 1px border. */
+   The same at the top for Shift+Tab (DESIGN-FIX-1b): the topbar's height
+   is --topbar-h. */
 :root{
-  scroll-padding-top:calc(61px + var(--sp-3) + env(safe-area-inset-top, 0px));
+  scroll-padding-top:calc(var(--topbar-h) + var(--sp-3) + env(safe-area-inset-top, 0px));
   scroll-padding-bottom:calc(var(--nav-h) + var(--sp-3) + env(safe-area-inset-bottom, 0px));
+}
+
+/* The same above the Library's bulk bar: it is fixed over the page, so in
+   select mode a card or list row that got the focus stopped behind it
+   (DESIGN-NITS-2). The room is --bulk-room plus the nav and the inset. */
+:root:has(body.selecting){
+  scroll-padding-bottom:calc(var(--bulk-h) + var(--bulk-gap) * 2 + var(--nav-h) + env(safe-area-inset-bottom, 0px));
 }
 
 /* ---------- Settings save bar (WP WEB-FIX-8; WP SETTINGS-2) ----------
@@ -1987,6 +1994,14 @@ body::before{
   /* The key field's eye is a real 44px box so that it does not cover the
      end of the input; the margins keep the field's height and right edge. */
   .inp button{ width:var(--hit); height:var(--hit); margin:calc(-1 * var(--sp-4)) calc(-1 * var(--sp-3)) calc(-1 * var(--sp-4)) calc(-1 * var(--sp-2)); }
+  /* Onboarding lives outside `.kit` (DESIGN-NITS-2): 38px buttons with a
+     44px extender as there; the fields are 44px themselves, and the key
+     field's input fills its frame (a tap on the frame does not focus it). */
+  .onb .btn{ position:relative; min-height:var(--ctl-h); }
+  .onb .btn::after{ content:""; position:absolute; left:0; right:0; top:calc(50% - var(--hit) / 2); bottom:calc(50% - var(--hit) / 2); }
+  .onb input.inp.txt, .onb .skiplink{ min-height:var(--hit); }
+  .onb div.inp{ padding-block:0; }
+  .onb div.inp input{ min-height:calc(var(--hit) - 2px); }
 }
 
 /* Decision Q7: a short landscape screen (a phone on its side) puts the

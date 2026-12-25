@@ -43,8 +43,8 @@ const server = { poll: "hold", range: "hold", jobs: [], deepJobs: [], calls: { p
 const held = [];
 // Moves the page's clock forward (the History retry gap) without waiting.
 let skew = 0;
-const realNow = Date.now;
-Date.now = () => realNow() + skew;
+const realPerfNow = performance.now.bind(performance);
+performance.now = () => realPerfNow() + skew;
 function respond(status, data) {
   const text = JSON.stringify(data);
   return { ok: status >= 200 && status < 300, status, json: async () => data, text: async () => text };
@@ -79,7 +79,7 @@ const { renderDownloads, HISTORY_RETRY_MS } = await import("../js/views/download
 const { navigateTo } = await import("../js/router.js");
 
 after(() => {
-  Date.now = realNow;
+  delete performance.now; // the prototype's own again
   release("ok");
   store.stop();
   navigateTo("library");
@@ -225,9 +225,17 @@ test("store rows with a failing History fetch: one line says the list is not com
   await jobsPoll();
   assert.equal(server.calls.range, calls, "no retry within the gap");
 
+  // STATE-TRUTH-NITS-1: the gap does not follow the wall clock, so a clock
+  // set back by a day does not pause the retries.
   server.range = "hold";
   skew += HISTORY_RETRY_MS;
-  await jobsPoll();
+  const realNow = Date.now;
+  Date.now = () => realNow() - 86_400_000;
+  try {
+    await jobsPoll();
+  } finally {
+    Date.now = realNow;
+  }
   assert.equal(server.calls.range, calls + 1, "one retry after the gap");
   skew += HISTORY_RETRY_MS;
   await jobsPoll();
