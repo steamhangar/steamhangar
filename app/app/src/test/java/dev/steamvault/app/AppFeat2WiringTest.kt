@@ -109,7 +109,7 @@ class AppFeat2WiringTest {
         assertCalledFrom(settings, "controller.saveLibrarySteamId()", "SteamLibraryBlock")
         assertCalledFrom(settings, "controller.resetLibrarySteamId()", "SteamLibraryBlock")
         assertCalledFrom(settings, "controller.previewLibrarySteamId()", "SteamLibraryBlock")
-        assertCalledFrom(settings, "aboutRowsFor(controller.about?.components.orEmpty())", "AboutSection")
+        assertCalledFrom(settings, "aboutRowsFor(controller.about?.components.orEmpty(), controller.about?.release)", "AboutSection")
         assertCalledFrom(settings, "AboutRowView(row)", "AboutSection")
     }
 

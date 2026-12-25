@@ -227,6 +227,15 @@ test("About: no release block for a local build or a missing release; the table 
   assert.equal(s.querySelectorAll("tr.about-row").length, 6);
 });
 
+test("MUTATION TARGET: the About table gets `release`: a retagged core/proxy is OK, an outdated one Check (ABOUT-CORE-RETAG-1)", async () => {
+  const words = (s) => ["vault-core", "vault-proxy"].map((n) => s.querySelector(`tr[data-component="${n}"]`).querySelector(".about-status").textContent);
+  const withBuild = (version) => COMPONENTS.map((c) => (["vault-core", "vault-proxy"].includes(c.name) ? { ...c, version, commit: "a".repeat(40) } : c));
+  server.about = { components: withBuild("0.1.0-rc22"), release: RC23 };
+  assert.deepEqual(words(await mountAbout()), ["OK", "OK"]);
+  server.about = { components: withBuild("0.1.0-rc21"), release: RC23 };
+  assert.deepEqual(words(await mountAbout()), ["Check", "Check"]);
+});
+
 // --- the 1b nit: appDownloadPlan's version ------------------------------------
 
 const GH = "https://github.com/steamhangar/steamhangar/releases/download";

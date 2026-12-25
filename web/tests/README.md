@@ -4267,3 +4267,15 @@ relative to the real clock. Android twin: `ClientPriorityTest`,
 `ClientPriorityWebTwinTest`, `DownloadsControllerClientPriorityTest`. The
 app also stops the hold poll after a 404 (a server older than the route);
 the web does not, it ships with its API (ADR-0022, addendum 2026-11-21).
+
+### WP PROXY-VERSION-CHECK-1 with ABOUT-CORE-RETAG-1 (rc24): About compares the proxy, accepts retagged images
+
+`about-view.test.js`: vault-proxy is compared with vault-api like
+vault-core (a mismatch is "Check", details open); a proxy without a version
+or commit, an `invalid` value or a dev build on either side stays "OK"; a
+core or proxy that names the server component's older release is "OK" with
+its own note (`same_component`), every other old or differing build is still
+"Check". `release-split-1c.test.js`: the Settings page passes `release` to
+the table. `about-android-twin.test.js`: the three new notes equal
+`strings.xml`. Kotlin twins: `AboutPresentationTest`,
+`AboutCrossFrontendContractTest`, the `AppFeat2WiringTest` call pin.

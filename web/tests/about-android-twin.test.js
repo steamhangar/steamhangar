@@ -27,6 +27,7 @@ import {
   DASH,
   DASH_LABEL,
   DASH_NOTE,
+  PROXY_NOTES,
 } from "../js/lib/about-view.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -63,14 +64,21 @@ test("twin: the dash, its spoken label and the dash note", () => {
   assert.equal(res("settings_about_dash_note"), DASH_NOTE, drift("settings_about_dash_note"));
 });
 
-test("twin: vault-core's four comparison notes and every component note but vault-api's", () => {
+test("twin: vault-core's five and vault-proxy's two comparison notes and every component note but vault-api's", () => {
   for (const [key, name] of [
     ["same_release", "settings_about_note_core_same_release"],
+    ["same_component", "settings_about_note_core_same_component"],
     ["mismatch", "settings_about_note_core_mismatch"],
     ["not_comparable", "settings_about_note_core_not_comparable"],
     ["not_reported", "settings_about_note_core_not_reported"],
   ]) {
     assert.equal(res(name), CORE_NOTES[key], drift(name));
+  }
+  for (const [key, name] of [
+    ["same_component", "settings_about_note_proxy_same_component"],
+    ["mismatch", "settings_about_note_proxy_mismatch"],
+  ]) {
+    assert.equal(res(name), PROXY_NOTES[key], drift(name));
   }
   // vault-api's note differs on purpose: "this web UI" vs "the web UI".
   for (const [component, name] of [

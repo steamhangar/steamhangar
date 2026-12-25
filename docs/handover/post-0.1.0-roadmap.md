@@ -2102,6 +2102,14 @@ and VERIFY-COLD-1 is prose in the Sunday-test box of the rc19.3 block.
   Candidate **PROXY-VERSION-CHECK-1**: compare the proxy's version with
   vault-api's (mismatch -> Check), like vault-core. Nit: re-wrap the long
   line in `api/README.md` "Component versions" (~6729).
+  **Done 2026-12-25** (rc24, with ABOUT-CORE-RETAG-1, review PASS): web and
+  Android compare the proxy; a core or proxy build equal to
+  `release.components.server` counts as up to date. First live proof: a
+  release with an unchanged server component. Nits left (**ABOUT-NITS-1**):
+  core's mismatch note says "restart it" although only recreating picks up
+  a new image; no test pins the Android `AboutNote` to `R.string` mapping;
+  no About-level test for an rc image retagged in the final release; a short
+  and a full form of the same commit read as "Check" (CI bakes full SHAs).
 - **APP-DL-CARD-1 (android, operator 2026-11-01, screenshot; rc23 by operator decision 2026-11-01):** **done 2026-11-21/22** (review FAIL -> fixes -> re-check PASS; web + Android same order: title + status pill, figures bold in mono, notes behind a rule, actions with Cancel as danger button; job card goldens `downloads_job_card_*` new). The
   Downloads page's active-job card ("Breathedge, job #266 ... 0 MB/s · 0
   GB loaded so far", Pause/Cancel) looks unpolished next to the

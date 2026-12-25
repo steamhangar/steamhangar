@@ -4,6 +4,8 @@ import dev.steamvault.app.net.VaultJson
 import dev.steamvault.app.net.error.VaultApiError
 import dev.steamvault.app.net.model.AboutComponentOut
 import dev.steamvault.app.net.model.AboutOut
+import dev.steamvault.app.net.model.AboutReleaseComponentOut
+import dev.steamvault.app.net.model.AboutReleaseOut
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -126,11 +128,11 @@ class AboutPresentationTest {
     @Test
     fun `MUTATION PIN -- vault-proxy shows its reported version, a dash (older proxy) gets the dash note`() {
         // WP PROXY-VERSION-1 (web twin in about-view.test.js).
-        val row = aboutRowFor(AboutComponentOut("vault-proxy", "0.1.0-rc23", "0123456789abcdef0123456789abcdef01234567", "ok"), api)
+        val row = aboutRowFor(AboutComponentOut("vault-proxy", "0.1.0-rc9", full, "ok"), api)
         assertEquals(AboutDisplayStatus.OK, row.display)
         assertEquals(AboutNote.VAULT_PROXY, row.note)
-        assertEquals("0.1.0-rc23", row.version)
-        assertEquals("0123456", row.commit)
+        assertEquals("0.1.0-rc9", row.version)
+        assertEquals("3f9c2a7", row.commit)
         assertFalse(row.showDashNote)
         val old = aboutRowFor(AboutComponentOut("vault-proxy", null, null, "ok"), api)
         assertEquals(AboutDisplayStatus.OK, old.display)
@@ -140,6 +142,93 @@ class AboutPresentationTest {
             AboutDisplayStatus.CHECK,
             aboutRowFor(AboutComponentOut("vault-proxy", null, null, "unknown"), api).display,
         )
+    }
+
+    // WP PROXY-VERSION-CHECK-1 / ABOUT-CORE-RETAG-1 (web twin in
+    // about-view.test.js). rc24 is a release whose server last changed in
+    // rc23: vault-api is rebuilt, core and proxy are retagged and keep naming
+    // rc23 with rc23's commit.
+    private val oldCommit = "a".repeat(40)
+    private val api24 = api.copy(version = "0.1.0-rc24")
+
+    private fun release(server: String?) = AboutReleaseOut(
+        "0.1.0-rc24",
+        listOf(
+            AboutReleaseComponentOut("agent", "0.1.0-rc22"),
+            AboutReleaseComponentOut("server", server),
+            AboutReleaseComponentOut("app", "0.1.0-rc24"),
+        ),
+    )
+
+    private fun proxy(version: String?, commit: String?, status: String = "ok") =
+        AboutComponentOut("vault-proxy", version, commit, status, "2026-10-03T10:00:00Z", "Answers.")
+
+    @Test
+    fun `MUTATION PIN -- a retagged vault-core and vault-proxy are OK, each with its own note`() {
+        val rows = aboutRowsFor(
+            listOf(api24, core("0.1.0-rc23", oldCommit), proxy("0.1.0-rc23", oldCommit)),
+            release("0.1.0-rc23"),
+        )
+        assertEquals(listOf(AboutDisplayStatus.OK, AboutDisplayStatus.OK), rows.drop(1).map { it.display })
+        assertEquals(listOf(AboutNote.CORE_SAME_COMPONENT, AboutNote.PROXY_SAME_COMPONENT), rows.drop(1).map { it.note })
+        assertFalse(rows.drop(1).any { it.infoOpenByDefault })
+    }
+
+    @Test
+    fun `MUTATION PIN -- a genuinely outdated vault-core or vault-proxy is still CHECK`() {
+        for ((version, release) in listOf(
+            "0.1.0-rc22" to release("0.1.0-rc23"), // older than the server component
+            "0.1.0-rc23" to release("0.1.0-rc24"), // the server changed in this release
+            "0.1.0-rc23" to null, // a server before 1c: nothing to excuse it
+            "0.1.0-rc24" to release("0.1.0-rc24"), // same version, rebuilt server, other commit
+            "0.1.0-rc25" to release("0.1.0-rc25"), // newer than vault-api is not a retag
+        )) {
+            val why = "$version against ${release?.components}"
+            val rows = aboutRowsFor(listOf(api24, core(version, oldCommit), proxy(version, oldCommit)), release)
+            assertEquals(why, listOf(AboutDisplayStatus.CHECK, AboutDisplayStatus.CHECK), rows.drop(1).map { it.display })
+            assertEquals(why, listOf(AboutNote.CORE_MISMATCH, AboutNote.PROXY_MISMATCH), rows.drop(1).map { it.note })
+            assertTrue("the reason is in view", rows[2].infoOpenByDefault)
+        }
+    }
+
+    @Test
+    fun `MUTATION PIN -- vault-proxy without a comparable release build never reads as a mismatch`() {
+        for ((p, a) in listOf(
+            proxy(null, null) to api24,
+            proxy("invalid", "invalid") to api24,
+            proxy("0.1.0-rc23", null) to api24,
+            proxy("dev", null) to api.copy(version = "dev", commit = null),
+            proxy("dev", oldCommit) to api24,
+            proxy("dev-aaaaaaa", oldCommit) to api.copy(version = "dev-3f9c2a7"),
+            proxy("0.1.0-rc23", oldCommit) to api.copy(version = "dev"),
+            proxy("0.1.0-rc24", full) to null,
+        )) {
+            val row = aboutRowFor(p, a, "0.1.0-rc23")
+            assertEquals("${p.version} ${p.commit}", AboutDisplayStatus.OK, row.display)
+            assertEquals("${p.version} ${p.commit}", AboutNote.VAULT_PROXY, row.note)
+        }
+    }
+
+    @Test
+    fun `vault-proxy with a status other than ok keeps the server's word`() {
+        for ((status, display) in listOf(
+            "unreachable" to AboutDisplayStatus.UNREACHABLE,
+            "not_in_use" to AboutDisplayStatus.NOT_IN_USE,
+            "unknown" to AboutDisplayStatus.CHECK,
+        )) {
+            val row = aboutRowFor(proxy("0.1.0-rc22", oldCommit, status), api24, "0.1.0-rc23")
+            assertEquals(status, display, row.display)
+            assertEquals(status, AboutNote.VAULT_PROXY, row.note)
+        }
+    }
+
+    @Test
+    fun `aboutServerComponentVersion is the server entry's release version, null for anything else`() {
+        assertEquals("0.1.0-rc23", aboutServerComponentVersion(release("0.1.0-rc23")))
+        assertNull(aboutServerComponentVersion(null))
+        assertNull(aboutServerComponentVersion(AboutReleaseOut()))
+        assertNull(aboutServerComponentVersion(release(null)))
+        assertNull(aboutServerComponentVersion(release("dev-1234567")))
     }
 
     @Test
