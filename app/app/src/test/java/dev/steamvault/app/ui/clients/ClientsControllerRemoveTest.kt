@@ -16,6 +16,7 @@ import org.junit.Test
 /** Shared fake for the clients tests of WP ANDROID-GAPS-1. */
 internal class FakeClientsRepository(var rows: List<ClientOut> = emptyList()) : ClientsRepository {
     var removeError: VaultApiError? = null
+    var listError: VaultApiError? = null
     var setError: VaultApiError? = null
     var clearError: VaultApiError? = null
     var gate: CompletableDeferred<Unit>? = null
@@ -26,6 +27,7 @@ internal class FakeClientsRepository(var rows: List<ClientOut> = emptyList()) : 
 
     override suspend fun list(): List<ClientOut> {
         listCalls++
+        listError?.let { throw it }
         return rows
     }
 

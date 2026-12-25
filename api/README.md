@@ -691,7 +691,7 @@ route, see "Auth").
 | GET    | `/v1/jobs/{id}`                    | One job incl. `log_excerpt` plus the same `updated`/`up_to_date`/`summary_parse_ok`/`gc_execute` fields; `404` for an unknown id |
 | DELETE | `/v1/jobs/{id}`                    | **Cancel** a job (WP 3.12). `200` with `{job_id, status, outcome, detail}` — `outcome` is `"immediate"` (a queued/paused job, finalized here) or `"requested"` (a running job; the worker stops it, keep polling). `404` unknown id; `409` if the job already finished. See "Job control" below |
 | POST   | `/v1/jobs/{id}/pause`              | **Pause** a queued job (prefill or GC) or a running **prefill** job. Same response shape; `outcome` is `"immediate"` for a queued job (parked at `paused` in the request, WP WEB-FEAT-5; GC jobs since WP PAUSE-ALL-GC-1) and `"requested"` for a running one. `404` unknown id; `409` for a running GC job or a job that is already `paused` or finished; a job paused with `pause_reason: "client"` is instead turned into a manual pause (`"immediate"`, WP CAP-503-FIX-1a) |
-| GET    | `/v1/client-priority`              | WP CAP-503-FIX-1a: whether the prefill runner is held for a device loading through the cache. `{enabled, holding, since, last_client_at, resume_at, idle_gap_seconds, clients: [{addr, name, miss_bytes_per_second}], paused_job_ids, override_job_ids, restored, runner_address_unknown}`. Read-only. See "Client priority over the prefill runner" below |
+| GET    | `/v1/client-priority`              | WP CAP-503-FIX-1a: whether the prefill runner is held for a device loading through the cache. `{enabled, holding, since, last_client_at, resume_at, idle_gap_seconds, clients: [{addr, name, miss_bytes_per_second}], paused_job_ids, override_job_ids, restored, runner_address_unknown}`. Read-only. See "Client priority over the prefill runner" below. `name` is the device's name as in `now.loading_sources` (CAP503-NAME-1): the Clients-page name, else the PC name of the agent that owns the address; `null` = only the address is known |
 | POST   | `/v1/jobs/{id}/resume`             | **Resume** a paused job — back to `queued`, keeping its original job id, so it runs *before* anything enqueued while it was paused. `outcome: "resumed"`. While the runner is held for a device the resume overrides the hold for this job (`client_override: true`, WP CAP-503-FIX-1a). `404` unknown id; `409` if the job is not `paused` |
 | POST   | `/v1/jobs/{id}/move`               | **Reorder the queue** (WP D20) — body `{"position": n}`, n counts queued jobs only, `0` = runs next, past the end = last. Completes in the request (`outcome: "immediate"`, `queue_position` in the reply). `404` unknown id; `409` if the job is not `queued` (the running job cannot be moved); `422` for a negative position. Until a job is moved the queue is FIFO by job id (`jobs.order_key` NULL, schema v31); `GET /v1/jobs[/{id}]` carries `queue_position` (`null` unless queued) |
 | DELETE | `/v1/cache/{appid}`                | Delete this game's depot directories. `200` with `{appid, deleted_depots[], skipped_shared[], failed[], total_bytes_freed}`; `404` unknown appid or no mappings; `409` while a prefill **or GC** job for the app is queued/running/**paused** (WP 3.12); `422` for `appid < 1`; `500` if the cache-root guards refuse. **`?with_packages=true&members=<csv>`** (WP TOOL-APPS-2b) also deletes the app's content packages; `members` must be exactly the list the confirmation showed. See "Per-game deletion" and "Grouped delete" below |
@@ -5102,7 +5102,9 @@ before it was recorded, so "all" starts there.
   stitched, so for up to one sweep interval the two do not add up. Without
   the ring the swept figures stand, as before. `miss_bytes_per_second`
   stays swept (the ETA's fallback); a non-running job's `preview` ETA
-  divides by its ring speed (`eta_speed_source` `live`).
+  divides by its ring speed (`eta_speed_source` `live`); at a ring speed of
+  0 `eta_bytes_per_second` and `eta_speed_source` are both null (WP
+  ETA-ZERO-1).
 - **First download (WP JOB-SIZE-1, additive).** With both 0 the server
   asks the D19 depot preview (same gate as the card open:
   `VAULT_DEPOT_PREVIEW` AND the oracle; same TTL, dedupe and rate limit; the
@@ -5194,7 +5196,12 @@ tier, so the graph shows the minutes since the last sweep. Such a point has
 bucket from the ring divides by the seconds elapsed in it (at least 1), not
 by the bucket length (WP RUNNER-SPLIT-1), so early in a minute the newest
 point is not far below the header speed; a bucket the tailer started in
-divides by the seconds since its first line (NITS-API-2). These buckets are
+divides by the seconds since its first line (NITS-API-2). `covered_seconds`
+(WP DL-STATS-NITS-1, additive) names that divisor on a `live` point, in whole
+seconds; it is `null` on a `persisted` point, whose rate divides by the full
+`bucket_seconds`. The web and Android "highest" captions name this period,
+and the bucket length when the field is `null` or absent (older server).
+These buckets are
 not yet in the summary, so the sums equal the summary only up to the last
 sweep. Calling the endpoint arms the live watcher.
 

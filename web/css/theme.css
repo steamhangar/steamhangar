@@ -9,6 +9,11 @@
    ============================================================ */
 
 :root{
+  /* Dark only (DESIGN-FIX-1b, E-11): tells the browser to draw its own parts
+     (unchecked radios and checkboxes, select lists, spinners, scrollbars)
+     dark; they were white. */
+  color-scheme:dark;
+
   /* WP NEUTRAL-RAMP-1 (audit D-7, Weg B): the neutral ramp below, --none
      included, turned from OKLCH hue 230-249 toward the accent (hue ~218):
      lightness kept, chroma 0.014 for --bg up to 0.026 for the mid tones.
@@ -323,6 +328,10 @@
 }
 
 *, *::before, *::after{ box-sizing:border-box; }
+
+/* Every placeholder (DESIGN-FIX-1b, E-5): the browser's own grey is 4.14:1
+   on --bg, --dim-2 is 5.84:1. `opacity` undoes Firefox's dimming. */
+::placeholder{ color:var(--dim-2); opacity:1; }
 
 html, body{
   margin:0;

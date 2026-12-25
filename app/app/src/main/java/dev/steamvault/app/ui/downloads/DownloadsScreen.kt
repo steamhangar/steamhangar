@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import dev.steamvault.app.ui.theme.vaultDangerButtonBorder
 import dev.steamvault.app.ui.theme.vaultDangerButtonColors
@@ -27,6 +28,7 @@ import dev.steamvault.app.ui.library.logic.anyJobLacksVaultName
 import dev.steamvault.app.ui.library.logic.ownedNamesByAppid
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -60,6 +62,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -89,7 +92,6 @@ import dev.steamvault.app.ui.traffic.RangeChips
 import dev.steamvault.app.ui.traffic.logic.EtaSmoother
 import dev.steamvault.app.ui.traffic.TrafficPoll
 import dev.steamvault.app.ui.traffic.TrafficRanges
-import dev.steamvault.app.ui.traffic.logic.emptyHistoryText
 import dev.steamvault.app.ui.traffic.logic.filterJobsByRange
 import dev.steamvault.app.ui.traffic.logic.mergeJobLists
 import dev.steamvault.app.ui.traffic.logic.rateCapLine
@@ -98,10 +100,14 @@ import dev.steamvault.app.ui.downloads.logic.ExcerptState
 import dev.steamvault.app.ui.downloads.logic.HISTORY_CAPPED_TEXT
 import dev.steamvault.app.ui.downloads.logic.HistoryPage
 import dev.steamvault.app.ui.downloads.logic.HistoryRowModel
+import dev.steamvault.app.ui.downloads.logic.emptyHistoryBoxText
+import dev.steamvault.app.ui.downloads.logic.emptyJobsText
 import dev.steamvault.app.ui.downloads.logic.historyDeletedText
 import dev.steamvault.app.ui.downloads.logic.historyPage
 import dev.steamvault.app.ui.downloads.logic.historySubtitle
 import dev.steamvault.app.ui.downloads.logic.isHistoryCapped
+import dev.steamvault.app.ui.downloads.logic.jobsUnknownSubtitle
+import dev.steamvault.app.ui.downloads.logic.partialHistoryText
 import dev.steamvault.app.ui.downloads.logic.showMoreLabel
 import dev.steamvault.app.ui.downloads.logic.showMoreText
 import dev.steamvault.app.ui.downloads.logic.ClientPriorityNotes
@@ -113,6 +119,7 @@ import dev.steamvault.app.ui.downloads.logic.QueueRowModel
 import dev.steamvault.app.ui.downloads.logic.buildHistoryRowModel
 import dev.steamvault.app.ui.downloads.logic.buildJobCardModel
 import dev.steamvault.app.ui.downloads.logic.buildQueueRowModel
+import dev.steamvault.app.ui.downloads.logic.JOB_SHORT_WORD
 import dev.steamvault.app.ui.downloads.logic.JobCardMode
 import dev.steamvault.app.ui.downloads.logic.partitionJobs
 import dev.steamvault.app.ui.downloads.logic.selectExcerptDisplay
@@ -194,10 +201,15 @@ fun DownloadsScreen(
     LaunchedEffect(controller) { controller.loadSchedule() } // WP UPD-6
     LaunchedEffect(controller) { controller.loadRateCap() } // WP RATE-TILE
 
+    // The History range chosen last survives a tab switch (WP D15d review, web parity).
+    val historyFilter = remember(trafficRepository) { HistoryFilter(trafficRepository, ranges.history) }
+
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(lifecycleOwner, controller) {
+    LaunchedEffect(lifecycleOwner, controller, historyFilter) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            controller.pollJobsForever()
+            // WP STATE-TRUTH-1-ANDROID: a poll that got through retries a failed
+            // History fetch, in the screen's scope: the next poll must not cancel it.
+            controller.pollJobsForever(onAnswer = { historyFilter.retryIfDue(scope) })
         }
     }
     LaunchedEffect(lifecycleOwner, controller) {
@@ -213,10 +225,8 @@ fun DownloadsScreen(
     }
     LaunchedEffect(controller.jobs) { onJobsSnapshot(controller.jobs) }
 
-    // WP D15d: statistics header + per-job speed (one poll), History filter.
-    // The ranges chosen last survive a tab switch (WP D15d review, web parity).
+    // WP D15d: statistics header + per-job speed (one poll); its range survives a tab switch too.
     val statsPoll = remember(trafficRepository) { downloadsStatsPoll(trafficRepository, ranges.statistics) }
-    val historyFilter = remember(trafficRepository) { HistoryFilter(trafficRepository, ranges.history) }
     // WP JOB-SIZE-1: smoothed ETA speeds, one per visit and cleared each
     // time the screen starts (web nit: no rate kept across visits).
     val etaSmoother = remember(trafficRepository) { EtaSmoother() }
@@ -301,7 +311,9 @@ fun DownloadsScreen(
         finishedJobs.take(historyPaging.visible).map { buildHistoryRowModel(it, gamesByAppid, ownedNames) }
     }
     // The idle subline counts the ranged History list, not the 20-job poll.
-    val idleLine = historySubtitle(historyFilter.loaded, finishedJobs.size, historyFilter.jobs.size)
+    // Without any jobs answer nothing is "Idle" (WP STATE-TRUTH-1-ANDROID).
+    val idleLine = jobsUnknownSubtitle(controller.jobsKnown, controller.loadError)
+        ?: historySubtitle(historyFilter.loaded, finishedJobs.size, historyFilter.jobs.size)
 
     // WP ANDROID-DL-2 (web `highlightJob`): "Show job" after a repair, from
     // this screen's dialog or the detail sheet, scrolls to the job's card in
@@ -364,6 +376,7 @@ fun DownloadsScreen(
             if (historyDelete != null) {
                 HistoryDeleteDialog(historyDelete, scope) { result ->
                     controller.showNotice(historyDeletedText(result))
+                    historyFilter.clear()
                     // Jobs first: the History list merges the 20-job poll, so
                     // deleted rows must leave it before the ranged list answers.
                     controller.refreshJobsOnce()
@@ -431,7 +444,7 @@ private fun DownloadsBody(
     // rc20/downloads.html): the bulk bar, the hero, then Active (running and
     // paused jobs, a paused card carries Resume) and Queue, then Updates
     // available and Incomplete (only when non-empty), then History with its
-    // range and Delete. Kit section heads (uppercase label, count badge);
+    // range and Delete. Kit section heads (label, count badge);
     // 8 dp between rows plus 12 dp above each head (web 20 px between blocks).
     LazyColumn(
         state = listState,
@@ -449,7 +462,9 @@ private fun DownloadsBody(
         val activeCount = activeModels.size + pausedModels.size
         item(key = "active-heading") { SectionHead(stringResource(R.string.downloads_section_active), activeCount) }
         if (activeCount == 0) {
-            item(key = "active-empty") { EmptyLine(stringResource(R.string.downloads_active_empty)) }
+            item(key = "active-empty") {
+                EmptyLine(emptyJobsText("downloads", stringResource(R.string.downloads_active_empty), controller.jobsKnown, controller.loadError))
+            }
         } else {
             items(activeModels, key = { "active-${it.jobId}" }) { model ->
                 JobCard(
@@ -484,7 +499,9 @@ private fun DownloadsBody(
             item(key = "queue-hold-note") { ClientNote(note) }
         }
         if (queueModels.isEmpty()) {
-            item(key = "queue-empty") { EmptyLine(stringResource(R.string.downloads_queue_empty)) }
+            item(key = "queue-empty") {
+                EmptyLine(emptyJobsText("the queue", stringResource(R.string.downloads_queue_empty), controller.jobsKnown, controller.loadError))
+            }
         } else {
             items(queueModels, key = { "queue-${it.jobId}" }) { model ->
                 QueueRow(
@@ -565,8 +582,11 @@ private fun DownloadsBody(
             )
         }
         if (historyModels.isEmpty()) {
-            item(key = "history-empty") { EmptyLine(emptyHistoryText(historyFilter.range)) }
+            item(key = "history-empty") { EmptyLine(emptyHistoryBoxText(historyFilter.range, historyFilter.loaded, historyFilter.error)) }
         } else {
+            partialHistoryText(historyFilter.loaded, historyFilter.error)?.let { note ->
+                item(key = "history-partial") { EmptyLine(note) }
+            }
             itemsIndexed(historyModels, key = { _, m -> "history-${m.jobId}" }) { index, model ->
                 Box(if (index == focusRowAt) Modifier.focusRequester(firstNewRow) else Modifier) {
                     HistoryRow(model = model, historyJobs = historyJobs, controller = controller, scope = scope)
@@ -592,8 +612,8 @@ private fun DownloadsBody(
 
 /** Mirrors `web/js/views/downloads.js::subtitleText`: the non-empty
  * running/paused/queued counts joined with " · ", or [idleLine] ("Idle ·
- * N in history" over the ranged History list, `historySubtitle`) when
- * nothing is in flight. */
+ * N in history" over the ranged History list, `historySubtitle`, or the
+ * loading/error line of `jobsUnknownSubtitle`) when nothing is in flight. */
 @Composable
 private fun downloadsSubtitle(partition: PartitionedJobs, idleLine: String): String {
     val bits = buildList {
@@ -611,7 +631,7 @@ private fun downloadsSubtitle(partition: PartitionedJobs, idleLine: String): Str
 }
 
 /**
- * A kit section head (web `.sechd`): the uppercase label (a heading) with an
+ * A kit section head (web `.sechd`): the label (a heading) with an
  * optional count badge, and [actions] on the right (History's Delete).
  */
 @Composable
@@ -695,20 +715,26 @@ internal fun JobCard(
             // pushes the pill out of the card. The title block is a traversal
             // group, so TalkBack reads name and meta before the pill (the pill
             // centred on the block would otherwise sort between them).
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(JOB_CARD_GAP),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f).semantics { isTraversalGroup = true }) {
-                    Text(model.name, style = jobCardTitleStyle())
-                    Text(
-                        stringResource(R.string.downloads_job_subtitle, model.jobId, model.appid),
-                        style = JobCardMetaStyle,
-                        color = VaultColors.Dim,
-                    )
+            // WP DL-CARD-NITS-1: a long GC word shows its short label while the
+            // row is narrow (web `@container jobtitle`).
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val short = jobPillUsesShort(maxWidth, LocalDensity.current.fontScale)
+                val pillLabel = JOB_SHORT_WORD[model.statusWord].takeIf { short } ?: model.statusWord
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(JOB_CARD_GAP),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f).semantics { isTraversalGroup = true }) {
+                        Text(model.name, style = jobCardTitleStyle())
+                        Text(
+                            stringResource(R.string.downloads_job_subtitle, model.jobId, model.appid),
+                            style = JobCardMetaStyle,
+                            color = VaultColors.Dim,
+                        )
+                    }
+                    StatusPill(HeroStatus(model.kind, model.statusWord), shown = pillLabel)
                 }
-                StatusPill(HeroStatus(model.kind, model.statusWord))
             }
 
             // WP D15d (D13 SPEED-1): the job's speed at the cache.
@@ -794,6 +820,15 @@ internal fun JobCard(
 internal val JOB_CARD_PADDING_H = 16.dp
 internal val JOB_CARD_PADDING_V = 12.dp
 internal val JOB_CARD_GAP = 12.dp
+
+/** WP DL-CARD-NITS-1: the title row width from which the pill shows the full
+ * word, web `@container jobtitle (width < 380px)`, px = dp. */
+internal val JOB_PILL_FULL_MIN = 380.dp
+
+/** Whether the pill shows its short label in a title row of [rowWidth]. The
+ * width counts in text units: a 1.3 font scale needs 1.3 times the room,
+ * like the web's page zoom, which shrinks the CSS width the same way. */
+internal fun jobPillUsesShort(rowWidth: Dp, fontScale: Float): Boolean = rowWidth / fontScale < JOB_PILL_FULL_MIN
 
 /** Web `.job .nm{ font-size:var(--fs-4); font-weight:500 }`: 15 sp Medium, like the
  * Clients card title (ClientCardViews.kt). */

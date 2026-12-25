@@ -96,7 +96,8 @@ class ClientPriorityWebTwinTest {
             "if (job.status !== \"running\" && job.status !== \"queued\") return null;",
             // queue: an override-only queue does not wait
             "if (!queued.some((j) => j && j.client_override !== true)) return null;",
-            // device phrase and clock
+            // device phrase (each name once) and clock
+            "return names.length ? joinDevices([...new Set(names)]) : null;",
             "return `\${names.slice(0, -1).join(\", \")} and \${names[names.length - 1]}`;",
             "return Number.isNaN(ms) || nowMs - ms > RESUME_PAST_GRACE_MS ? null : formatClockHHMM(ms);",
         )

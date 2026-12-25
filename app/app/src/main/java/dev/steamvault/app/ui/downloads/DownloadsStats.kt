@@ -59,6 +59,7 @@ import dev.steamvault.app.net.model.SeriesOut
 import dev.steamvault.app.net.model.ThroughputOut
 import dev.steamvault.app.repo.TrafficRepository
 import dev.steamvault.app.ui.downloads.logic.HISTORY_FIRST_PAGE
+import dev.steamvault.app.ui.downloads.logic.HISTORY_RETRY_MS
 import dev.steamvault.app.ui.downloads.logic.nextShown
 import dev.steamvault.app.ui.status.StatusIcon
 import dev.steamvault.app.ui.status.StatusIconSize
@@ -66,6 +67,13 @@ import dev.steamvault.app.ui.status.pillGroundColor
 import dev.steamvault.app.ui.status.pillTextColor
 import dev.steamvault.app.ui.status.toneFor
 import dev.steamvault.app.ui.theme.VaultColors
+import dev.steamvault.app.ui.theme.VaultRadiusL
+import dev.steamvault.app.ui.theme.VaultSectionLabelStyle
+import dev.steamvault.app.ui.theme.VaultTileGap
+import dev.steamvault.app.ui.theme.VaultTileKeyStyle
+import dev.steamvault.app.ui.theme.VaultTileNoteStyle
+import dev.steamvault.app.ui.theme.VaultTileUnitStyle
+import dev.steamvault.app.ui.theme.VaultTileValueStyle
 import dev.steamvault.app.ui.traffic.RangeChips
 import dev.steamvault.app.ui.traffic.TrafficPoll
 import dev.steamvault.app.ui.traffic.logic.DEFAULT_STATS_RANGE
@@ -114,6 +122,9 @@ import kotlinx.coroutines.launch
  * twin of the D15c block in web `views/downloads.js`). Wording and the
  * honest-state rules live in `ui/traffic/logic/TrafficView.kt`.
  */
+
+/** The hero card's corners, web `.kit .hero{ border-radius:var(--r-l) }`. */
+private val HeroShape = RoundedCornerShape(VaultRadiusL)
 
 /** One answer of the statistics poll: header figures and graph, same range. */
 data class StatsAnswer(val throughput: ThroughputOut, val series: SeriesOut)
@@ -219,15 +230,24 @@ fun jobSpeedLines(
  * `GET /v1/jobs?range=&limit=200`, fetched when the screen opens and when
  * the range changes, merged with the screen's newest 20 and filtered by
  * the same rule client-side (`filterJobsByRange`), so a job that finishes
- * while the screen is open appears at once. A failed fetch keeps the
- * poll's rows (the filter still applies to them).
+ * while the screen is open appears at once.
  *
  * WP ANDROID-DL-1 (web DOWNLOADS-3): [shown] is how many rows are on screen
  * (first page, then +20 per "Show more", `logic/HistoryPaging.kt`);
- * [loaded] says the range fetch has answered at least once (a failure
- * counts, as on the web), so the subline may count the list.
+ * [loaded] says the range fetch has answered at least once, so the subline
+ * may count the list.
+ *
+ * WP STATE-TRUTH-1-ANDROID (web STATE-TRUTH-1): a failed fetch is not an
+ * empty answer. It sets [error], keeps this range's earlier rows (and the
+ * poll's still show), and [retryIfDue] asks again.
+ *
+ * @param nowMs a clock that never goes back (tests inject their own).
  */
-class HistoryFilter(private val repository: TrafficRepository, initialRange: String = "all") {
+class HistoryFilter(
+    private val repository: TrafficRepository,
+    initialRange: String = "all",
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 },
+) {
     var range by mutableStateOf(initialRange)
         private set
     var jobs by mutableStateOf<List<JobSummary>>(emptyList())
@@ -236,27 +256,55 @@ class HistoryFilter(private val repository: TrafficRepository, initialRange: Str
         private set
     var loaded by mutableStateOf(false)
         private set
+
+    /** The last fetch's error text, `null` when it succeeded or none has ended yet. */
+    var error by mutableStateOf<String?>(null)
+        private set
     private var gen by mutableIntStateOf(0)
+
+    /** A fetch is out; [triedAtMs] is when the last one started. */
+    private var pending = false
+    private var triedAtMs = 0L
 
     suspend fun load() {
         val mine = ++gen
-        val asked = range
-        val items = try {
-            repository.jobHistory(asked, HISTORY_LIMIT)
-        } catch (_: VaultApiError) {
-            emptyList()
+        pending = true
+        triedAtMs = nowMs()
+        try {
+            val items = repository.jobHistory(range, HISTORY_LIMIT)
+            if (mine != gen) return // a newer range was chosen meanwhile
+            jobs = items
+            loaded = true
+            error = null
+        } catch (e: VaultApiError) {
+            if (mine == gen) error = e.message.orEmpty()
+        } finally {
+            if (mine == gen) pending = false
         }
-        if (mine != gen) return // a newer range was chosen meanwhile
-        jobs = items
-        loaded = true
+    }
+
+    /** Called after every jobs poll the server answered: asks again after a
+     * failed fetch, at most every [HISTORY_RETRY_MS], never two at once. */
+    fun retryIfDue(scope: CoroutineScope) {
+        if (error == null || pending || nowMs() - triedAtMs < HISTORY_RETRY_MS) return
+        scope.launch { load() }
+    }
+
+    /** Forgets the rows (another range, or history was deleted), so a failed
+     * re-read cannot bring them back; an answer still out is dropped. */
+    fun clear() {
+        gen++
+        pending = false
+        jobs = emptyList()
+        loaded = false
+        error = null
     }
 
     fun selectRange(scope: CoroutineScope, newRange: String) {
         if (!isRange(newRange) || newRange == range) return
         range = newRange
-        jobs = emptyList()
+        clear()
         shown = HISTORY_FIRST_PAGE
-        loaded = false
         scope.launch { load() }
     }
 
@@ -301,8 +349,8 @@ fun DownloadsStatsHeader(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(VaultColors.Surface, RoundedCornerShape(16.dp))
-            .border(1.dp, VaultColors.LineSoft, RoundedCornerShape(16.dp))
+            .background(VaultColors.Surface, HeroShape)
+            .border(1.dp, VaultColors.LineSoft, HeroShape)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -337,17 +385,10 @@ fun DownloadsStatsHeader(
     }
 }
 
-/** The kit's uppercase section label (web `.sec`), a heading for TalkBack. */
+/** The kit's section label (web `.sec`), sentence case as written, a heading for TalkBack. */
 @Composable
 internal fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Medium,
-        letterSpacing = 0.9.sp,
-        color = VaultColors.Dim,
-        modifier = modifier.semantics { heading() },
-    )
+    Text(text, style = VaultSectionLabelStyle, modifier = modifier.semantics { heading() })
 }
 
 /**
@@ -408,9 +449,12 @@ internal fun partsText(parts: List<HeroPart>): AnnotatedString = buildAnnotatedS
  * ("Cached" for Serving) would contradict it. WP APP-DL-CARD-1: the job
  * card's pill too (web `createPill` on both), so the card and the
  * Throughput card share one pill.
+ *
+ * @param shown the visible label when it is shorter than the word
+ *   (WP DL-CARD-NITS-1); TalkBack always reads [HeroStatus.text].
  */
 @Composable
-internal fun StatusPill(status: HeroStatus) {
+internal fun StatusPill(status: HeroStatus, shown: String = status.text) {
     // WP PILL-TONE-1: one tone per state, the disc's (toneFor), no local copy.
     val tone = toneFor(status.kind)
     Row(
@@ -421,7 +465,7 @@ internal fun StatusPill(status: HeroStatus) {
             .clearAndSetSemantics { contentDescription = status.text },
     ) {
         StatusIcon(kind = status.kind, size = StatusIconSize.SMALL)
-        Text(status.text, style = MaterialTheme.typography.labelMedium, color = pillTextColor(tone), modifier = Modifier.padding(start = 6.dp))
+        Text(shown, style = MaterialTheme.typography.labelMedium, color = pillTextColor(tone), modifier = Modifier.padding(start = 6.dp))
     }
 }
 
@@ -508,26 +552,18 @@ private fun HeroTileView(tile: HeroTile, modifier: Modifier = Modifier) {
             .background(VaultColors.Raised, RoundedCornerShape(12.dp))
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .clearAndSetSemantics { contentDescription = tile.description },
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(VaultTileGap),
     ) {
-        Text(
-            tile.label.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            letterSpacing = 0.8.sp,
-            color = VaultColors.Dim,
-        )
+        Text(tile.label, style = VaultTileKeyStyle)
         Text(
             buildAnnotatedString {
                 append(tile.figure.value)
                 if (tile.figure.unit.isNotEmpty()) {
-                    withStyle(SpanStyle(fontSize = 12.sp, color = VaultColors.Dim, fontWeight = FontWeight.Normal)) {
-                        append(" " + tile.figure.unit)
-                    }
+                    withStyle(VaultTileUnitStyle) { append(" " + tile.figure.unit) }
                 }
             },
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
+            // No maxLines: at a large font the unit wraps under the figure instead of being cut.
+            style = VaultTileValueStyle,
         )
         val meter = tile.meter
         if (meter != null) {
@@ -535,7 +571,7 @@ private fun HeroTileView(tile: HeroTile, modifier: Modifier = Modifier) {
                 Box(Modifier.fillMaxWidth(meter).height(4.dp).background(VaultColors.StatusOk, RoundedCornerShape(2.dp)))
             }
         } else if (tile.caption != null) {
-            Text(tile.caption, style = MaterialTheme.typography.labelSmall, color = VaultColors.Dim)
+            Text(tile.caption, style = VaultTileNoteStyle)
         }
     }
 }

@@ -33,7 +33,8 @@ when one side differs.
 
 ## Colour
 
-The app is dark only, on purpose (NOTES "Committed to dark"). Every colour
+The app is dark only, on purpose (NOTES "Committed to dark"); `color-scheme:
+dark` makes the browser draw its own controls to match. Every colour
 is a token or a `color-mix()` of tokens; the one literal is sic-ink
 (`color_literal` in `tokens.json`). `web/tests/design-nits.test.js` rejects
 any other hex, `rgba()` or `hsl()` in `app.css`, and
@@ -65,7 +66,8 @@ up to 0.026 (mid tones), lightness kept from the previous ramp
 
 - **Action:** the primary button (`.btn.pri`, `--accent-ink` on accent),
   links.
-- **Focus:** the 2 px `:focus-visible` outline everywhere.
+- **Focus:** the 2 px `:focus-visible` outline everywhere; a control that
+  fills a bordered field (search, sort, `.inp`) draws it on the field.
 - **Selection:** current nav item, pressed chips and segments, the current
   tab or Settings section, a checked switch, picked cards; tinted with
   `--accent-glow` or a 10-14 % mix into `--surface`.
@@ -127,7 +129,9 @@ Checked in `web/tests/css-contrast.test.js` (and the Android
 contrast):
 
 - Text 4.5:1 on its ground. `--dim-2` is the dimmest text tone allowed
-  (5.26:1 on `--surface`).
+  (5.26:1 on `--surface`), placeholders included. On `--raised-2` (a hovered
+  button) and on the unread notification's accent tint it is too dim
+  (4.17:1, 3.87:1): use `--dim` there.
 - A control identified by its border (text input, select, the fused sort
   box, the icon segmented switch, the off toggle switch `.sw` / Android
   `vaultSwitchColors`, whose `--raised-2` track is only 1.40:1 on `--bg`,
@@ -181,6 +185,8 @@ with the pinned `tools/web-shot-fonts.conf`. Android uses
   marks the brand, wordmark and rail vault name, cover art titles, and
   small badges (counter pips, uppercase tags, step numbers); a label is
   500 at every size.
+- **Line length:** running text (hints, footnotes, section blurbs) stops at
+  62ch, about 80 characters (DESIGN-FIX-1b).
 - **Case:** labels are sentence case with no tracking (DESIGN-NITS-1,
   D-12/D-13), banner actions too. Status tags (`.tag`, `.mk`, `.os`, `.nw`)
   are badges and keep their uppercase.
@@ -210,7 +216,8 @@ with the pinned `tools/web-shot-fonts.conf`. Android uses
   filled or bordered box.
 - **Touch** (MOBILE-1b): under `pointer:coarse` controls grow to `--ctl-h`
   (38 px) and an invisible `::after` extends the hit area to `--hit`
-  (44 px).
+  (44 px). A button inside a field is a real `--hit` box instead, so it
+  does not cover the end of the input.
 - Layout widths and breakpoints are the spatial tokens in `theme.css`
   (`--w-page`, `--rail-w`, `--w-sheet` ...), redefined only in `app.css`'s
   breakpoint blocks.
@@ -228,6 +235,10 @@ Motion means "something is happening now", never decoration.
   `.kit .seg button`, `.kit .card`): these shrink to `scale(.97)` over
   100 ms while pressed; not when disabled or `aria-disabled`, and a card
   not while its own status action is pressed.
+- **Hover** (mouse only, `(hover:hover) and (pointer:fine)`): a quiet control
+  lifts its text or knob to `--text` (chips, segments, tabs, icon buttons, the
+  off expert switch); a selected one keeps its tone. Underlined text links and
+  disclosure summaries have none: the underline or arrow already marks them.
 - **Overlays** (SHEET-MOTION-1): fades `--dur-fade` (180 ms), sheets and
   drawers `--dur-sheet` (280 ms) with `--ease-sheet`.
 - **Status icons:** only the active kinds move, and only the glyph group:
@@ -242,8 +253,20 @@ The app shares the colour groups of `tokens.json` (`color`, `color_alpha`,
 `color_literal`) and the status vocabulary; both are contract-tested. Type,
 spacing, radii, shadows, touch targets and motion above are web tokens:
 Compose uses its own Material 3 type roles, dp values and tonal elevation,
-and follows the same roles (accent, status tones, contrast floors). Shared
-strings and logic are pinned by twin tests (see `docs/learnings/android.md`).
+and follows the same roles (accent, status tones, contrast floors). Exact
+twins of the web values, pinned against web/css: section labels, the type
+inside figure tiles and the toast text (`Type.kt`, px = sp), the toast
+padding and the Downloads pip; the radii (`VaultRadiusS/M/L/Xl` = `--r-s`
+.. `--r-xl`) of menus and their items, sheets, dialogs, tiles, covers, the
+Downloads hero, the Clients card and its chips; the sheet grip with its
+colours and margins (one deviation: the detail sheet has no hero art to lay
+the grip over, so it keeps the base rule's 2px below); the
+size and "Never played" capsules on a cover (`--bg` 72 %, 6.69:1 for
+`--text` on a white cover); the Clients card's three columns from an 806dp
+list on (the width they need, on the web too). Not possible with material3
+1.3.1: the dialog scrim colour, a sheet border that follows the drag, a
+menu's 8dp top and bottom padding (web 6px). Shared strings and logic are
+pinned by twin tests (see `docs/learnings/android.md`).
 
 ## Decisions behind these rules
 

@@ -97,7 +97,9 @@ import dev.steamvault.app.ui.library.logic.ownedLastPlayedByAppid
 import dev.steamvault.app.ui.library.logic.sortGames
 import dev.steamvault.app.ui.library.logic.StatusActionType
 import dev.steamvault.app.ui.library.logic.buildGameCardModel
+import dev.steamvault.app.ui.library.logic.chipCountText
 import dev.steamvault.app.ui.library.logic.chipCounts
+import dev.steamvault.app.ui.library.logic.endSentence
 import dev.steamvault.app.ui.library.logic.groupGames
 import dev.steamvault.app.ui.library.logic.ownedPlaytimeByAppid
 import dev.steamvault.app.ui.library.logic.hiddenChipKeys
@@ -105,6 +107,7 @@ import dev.steamvault.app.ui.library.logic.indexLiveJobsByAppid
 import dev.steamvault.app.ui.library.logic.isKnownToVault
 import dev.steamvault.app.ui.library.logic.OwnedLibraryState
 import dev.steamvault.app.ui.library.logic.OwnedNotice
+import dev.steamvault.app.ui.library.logic.libraryUnknownText
 import dev.steamvault.app.ui.library.logic.mergeLibrary
 import dev.steamvault.app.ui.library.logic.noticeOffersReload
 import dev.steamvault.app.ui.library.logic.noticeOffersSettings
@@ -112,11 +115,13 @@ import dev.steamvault.app.ui.library.logic.ownedNoticeFor
 import dev.steamvault.app.ui.library.logic.normalizeQuery
 import dev.steamvault.app.ui.library.logic.visibleGames
 import dev.steamvault.app.ui.theme.VaultColors
+import dev.steamvault.app.ui.theme.VaultMenuShape
 import dev.steamvault.app.ui.theme.VaultSnackbar
 import dev.steamvault.app.ui.theme.vaultFieldButtonBorder
 import dev.steamvault.app.ui.theme.vaultFilterChipBorder
 import dev.steamvault.app.ui.theme.vaultFilterChipColors
 import dev.steamvault.app.ui.theme.vaultMenuBorder
+import dev.steamvault.app.ui.theme.vaultMenuItem
 import dev.steamvault.app.ui.theme.vaultSegmentedButtonColors
 import dev.steamvault.app.ui.theme.vaultTextFieldColors
 import kotlinx.coroutines.CoroutineScope
@@ -326,7 +331,12 @@ fun LibraryScreen(
                     null
                 },
             ) {
-                FilterChipsRow(counts = counts, selectedKey = controller.filterKey, onSelect = { controller.filterKey = it })
+                FilterChipsRow(
+                    counts = counts,
+                    known = controller.gamesKnown,
+                    selectedKey = controller.filterKey,
+                    onSelect = { controller.filterKey = it },
+                )
             }
             if (hasMeta) {
                 LibraryMetaPanel(
@@ -352,7 +362,13 @@ fun LibraryScreen(
                 )
             }
 
-            if (cardModels.isEmpty()) {
+            // WP STATE-TRUTH-1-ANDROID: no games answer yet means no cards
+            // either: owned-only rows would all read "not downloaded"
+            // without the vault having said so (web `renderGrid`).
+            val unknownText = libraryUnknownText(controller.gamesKnown, controller.loadError)
+            if (unknownText != null) {
+                CenteredNote(unknownText)
+            } else if (cardModels.isEmpty()) {
                 EmptyState(query = controller.query, hasFilter = controller.filterKey != "all")
             } else {
                 LibraryGrid(
@@ -540,9 +556,10 @@ private fun SortRow(active: LibrarySort, keys: List<LibrarySortKey>, onSelect: (
                 Text(active.key.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 ChevronDownGlyph(Modifier.padding(start = 2.dp))
             }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, border = vaultMenuBorder()) {
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, shape = VaultMenuShape, border = vaultMenuBorder()) {
                 for (key in keys) {
                     DropdownMenuItem(
+                        modifier = Modifier.vaultMenuItem(),
                         text = { Text(key.label) },
                         onClick = {
                             menuOpen = false
@@ -587,8 +604,9 @@ private fun CheckUpdatesMenu(controller: LibraryController, scope: CoroutineScop
             onClick = { open = true },
             modifier = Modifier.semantics { contentDescription = more },
         ) { ChevronDownGlyph() }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, border = vaultMenuBorder()) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = VaultMenuShape, border = vaultMenuBorder()) {
             DropdownMenuItem(
+                modifier = Modifier.vaultMenuItem(),
                 enabled = !controller.checkAndUpdateBusy,
                 text = {
                     Text(
@@ -672,6 +690,7 @@ private data class LayoutOption(val layout: LibraryLayout, val description: Stri
 @Composable
 private fun FilterChipsRow(
     counts: List<ChipCount>,
+    known: Boolean,
     selectedKey: String,
     onSelect: (String) -> Unit,
 ) {
@@ -704,7 +723,7 @@ private fun FilterChipsRow(
                             append(chip.label)
                             append(" ")
                             withStyle(SpanStyle(color = if (chip.key == selectedKey) Color.Unspecified else VaultColors.Dim2)) {
-                                append(chip.count.toString())
+                                append(chipCountText(chip.count, known))
                             }
                         },
                         maxLines = 1,
@@ -718,17 +737,25 @@ private fun FilterChipsRow(
 
 @Composable
 private fun EmptyState(query: String, hasFilter: Boolean) {
+    CenteredNote(
+        if (query.isNotEmpty()) {
+            if (hasFilter) {
+                stringResource(R.string.library_empty_query_filtered, query)
+            } else {
+                stringResource(R.string.library_empty_query, query)
+            }
+        } else {
+            stringResource(R.string.library_empty_no_filter)
+        },
+    )
+}
+
+/** The one text in place of the cards: nothing found, loading, or the error. */
+@Composable
+private fun CenteredNote(text: String) {
     Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Text(
-            text = if (query.isNotEmpty()) {
-                if (hasFilter) {
-                    stringResource(R.string.library_empty_query_filtered, query)
-                } else {
-                    stringResource(R.string.library_empty_query, query)
-                }
-            } else {
-                stringResource(R.string.library_empty_no_filter)
-            },
+            text = text,
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -807,7 +834,7 @@ private fun OwnedNoticeRow(state: OwnedLibraryState, onOpenSettings: () -> Unit,
         OwnedNotice.SERVER_TOO_OLD -> stringResource(R.string.library_owned_server_too_old)
         OwnedNotice.NO_RELAY_KEY -> stringResource(R.string.library_owned_no_relay_key)
         OwnedNotice.STORED_ID_REJECTED -> stringResource(R.string.library_owned_stored_id_rejected)
-        OwnedNotice.FAILED -> stringResource(R.string.library_owned_failed, detail)
+        OwnedNotice.FAILED -> stringResource(R.string.library_owned_failed, endSentence(detail))
         OwnedNotice.PRIVATE_OR_EMPTY -> stringResource(R.string.library_owned_private)
     }
     val warn = notice != OwnedNotice.LOADING && notice != OwnedNotice.UNSET

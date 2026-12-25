@@ -812,5 +812,72 @@ design addendum.
   (`GET /v1/throughput`), ADR-0025. Web and Android are unchanged: the
   fields keep their names and shapes.
 
+## Addendum 2026-12-25 — freeze exception: covered seconds in the series payload (WP DL-STATS-NITS-1)
+
+Operator decision 2026-12-25 (roadmap "rc24 cut", RC24-FREEZE, Weg A): the
+newest bucket of the download series is averaged over the seconds covered so
+far, but the "highest" caption named the bucket's full length. The exception
+covers exactly one additive response field.
+
+- api/: `vault_api/routers/traffic.py` only. `SeriesPointOut` (the points of
+  `GET /v1/throughput/series`) gains `covered_seconds` (integer or null): on
+  a `live` point the divisor of `bytes_per_second` (`RingBucket.seconds`,
+  rounded to whole seconds, at least 1), null on a `persisted` point, whose
+  rate divides by the full `bucket_seconds`. No existing field changes; no
+  route or schema change.
+- Not in the exception: `GET /v1/throughput/live` (`LivePointOut`) has no
+  such field, so the live view names its running 5 s point by the full
+  length.
+- Not frozen, listed for completeness: the web and Android captions
+  (`highestBucketSeconds`, `bucketShort`, `bucketSpoken`; they fall back to
+  the bucket length when the field is null or absent), tests, api/README.md
+  (`GET /v1/throughput/series`). Older clients ignore the field.
+
+Every other frozen-path change still needs its own user decision and note
+here.
+
+## Addendum 2026-12-25 — freeze exception: one device name on Downloads (WP CAP503-NAME-1)
+
+Operator decision 2026-12-25 (RC24-FREEZE Weg A,
+`docs/handover/post-0.1.0-roadmap.md`): on Downloads the hold texts named a
+device by its Clients-page name or its address, while "Loading now" showed
+the agent's PC name for the same address. The exception covers the name
+resolution only.
+
+- api/ (scope list):
+  - `vault_api/client_names.py`: `resolve_source` (new) picks between the
+    existing `resolve_agent` (an agent owns the address) and
+    `resolve_address`. The precedence is unchanged: operator-set name, else
+    the owning agent's PC name, else the address.
+  - `vault_api/routers/traffic.py`: `loading_sources` calls it instead of
+    choosing itself; its answer is unchanged.
+  - `vault_api/routers/jobs.py`: `clients[].name` of
+    `GET /v1/client-priority` comes from it, so it now also carries an
+    agent's PC name; still `null` when only the address is known. No field,
+    route or schema change.
+- Not frozen, listed for completeness: web `lib/client-priority.js` and
+  Android `ClientPriority.kt` name a device once when it loads from two
+  addresses; both demos, tests, api/README.md.
+
+Every other frozen-path change still needs its own user decision and note
+here.
+
+## Addendum 2026-12-25 — freeze exception: no ETA speed of 0 for a job that is not running (WP ETA-ZERO-1)
+
+Operator decision 2026-12-25 (ETA-ZERO-1 Weg A,
+`docs/handover/post-0.1.0-roadmap.md`): `GET /v1/throughput` sent
+`eta_bytes_per_second` 0.0 with `eta_speed_source` `live` for a listed
+`preview` job that is not the runner's current one and whose ring speed is
+0. The exception covers exactly this value.
+
+- api/: `vault_api/routers/traffic.py` only. `_with_eta` answers null for
+  both fields in that case. No field, route or schema change; both fields
+  were already nullable.
+- Not in the exception, unchanged: the runner's current job still reports a
+  measured 0 with source `live`, and a swept 0 keeps source `window`.
+- Not frozen, listed for completeness: `api/tests/test_app_dl_stats_1b.py`,
+  api/README.md (`GET /v1/throughput`). Web and Android are unchanged: they
+  show no ETA for null as for 0.
+
 Every other frozen-path change still needs its own user decision and note
 here.

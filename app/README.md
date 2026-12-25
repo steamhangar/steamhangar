@@ -228,7 +228,9 @@ dialog edges, the sheet scrim and grip and the figure tiles. One scheme
 slot is not a token: `onError` stays `Color.Black` (the ink on the
 StatusDanger badge and error buttons), listed by name in the test.
 
-`Type.kt` covers typography basics only. The mockup's type stack (Roboto /
+`Type.kt` covers typography basics and the web kit's roles without a
+Material match (section label, figure tile key / value / unit / note, toast
+text; pinned by `WebSurfaceTwinTest`). The mockup's type stack (Roboto /
 Roboto Condensed / Roboto Mono, no bundled webfonts) is approximated with
 `FontFamily.Default` (renders as system Roboto on every targeted device) and
 `FontFamily.Monospace` for the numeric/id role; a real Roboto
@@ -2787,8 +2789,7 @@ it defaults to) is constructed once, in `MainActivity`'s `by lazy`
 wiring, potentially before any vault-api connection exists (Steam OpenID
 sign-in is reachable during onboarding, unlike library fetching) — so the
 CURRENT `VaultApiClient` is read fresh on every call via
-`{ vaultApiClientState }`, the same "read fresh" pattern
-`VaultApiClient`'s own `apiKeyProvider` already established.
+`{ vaultApiClientState }`.
 
 ### The private-profile trade-off — a real regression, named honestly
 

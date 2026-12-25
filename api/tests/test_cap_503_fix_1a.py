@@ -25,7 +25,14 @@ from fastapi.testclient import TestClient
 from tests.conftest import TEST_API_KEY
 from tests.test_event_sweep import append_log, event_line, make_settings, write_log
 from tests.test_graph_live import Clock, iso, line
-from vault_api import client_priority, jobs, runner_identity
+from vault_api import (
+    agent_reports,
+    client_names,
+    client_priority,
+    event_sweep,
+    jobs,
+    runner_identity,
+)
 from vault_api.client_priority import ClientPriority
 from vault_api.config import Settings
 from vault_api.db import SCHEMA_VERSION, get_connection, init_db
@@ -772,6 +779,46 @@ def test_the_api_reports_the_reason_and_the_clients(settings, conn) -> None:
     assert reply.status_code == 200 and reply.json()["outcome"] == "immediate"
     assert client.get(f"/v1/jobs/{job_id}", headers=AUTH).json()["pause_reason"] == "manual"
     assert client.get("/v1/client-priority", headers=AUTH).json()["paused_job_ids"] == []
+
+
+def test_the_hold_names_a_device_as_loading_now_does(settings, conn) -> None:
+    """CAP503-NAME-1: one name rule (``client_names.resolve_source``) for the
+    hold and ``loading_sources``: the operator's name, else the PC name of the
+    agent that owns the address, else (``name: null``) the address."""
+    known_runner(conn)
+    running_job(conn)
+    clock = Clock(NOW)
+    app = create_app(settings)  # no `with`: no lifespan thread
+    app.state.live_tier = LiveTier(clock=clock)
+    client = TestClient(app)
+    # A fresh feed: "Loading now" answers only after a recent sweep.
+    event_sweep.sweep_once(conn, settings, NOW - timedelta(minutes=4))
+    second, agentless = "10.0.0.7", "10.0.0.8"
+    agent_reports.store_report(conn, "pc-one", [440], 10, local_addrs=[PC, second])
+    agent_reports.store_report(conn, "pc-two", [440], 10, source_addr=PC2)
+    for addr in (PC, second, PC2, agentless):
+        miss(settings, clock, BIG, addr=addr)
+    app.state.client_priority.tick(conn)
+
+    def hold_names() -> dict[str, str | None]:
+        body = client.get("/v1/client-priority", headers=AUTH).json()
+        assert all(set(c) == {"addr", "name", "miss_bytes_per_second"} for c in body["clients"])
+        return {c["addr"]: c["name"] for c in body["clients"]}
+
+    def loading_names() -> dict[str, str]:
+        live = client.get("/v1/throughput/live", headers=AUTH).json()
+        return {a: row["name"] for row in live["loading_sources"] for a in row["addresses"]}
+
+    names = hold_names()
+    assert names == {PC: "pc-one", second: "pc-one", PC2: "pc-two", agentless: None}
+    assert {a: n or a for a, n in names.items()} == loading_names()
+
+    # An operator name wins, on every address of the agent that owns it.
+    client_names.set_name(conn, client_names.KEY_TYPE_IP, second, "Desk")
+    client_names.set_name(conn, client_names.KEY_TYPE_IP, agentless, "Deck")
+    names = hold_names()
+    assert names == {PC: "Desk", second: "Desk", PC2: "pc-two", agentless: "Deck"}
+    assert names == loading_names()
 
 
 def test_the_resume_endpoint_overrides_only_while_holding(settings, conn) -> None:

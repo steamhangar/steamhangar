@@ -197,4 +197,28 @@ class LibraryControllerUpdateCheckTest {
         assertTrue(c.updateCheckRunning)
         testScheduler.advanceUntilIdle()
     }
+
+    @Test
+    fun `MUTATION PIN -- games are known only after an answer, and a later failure keeps them (STATE-TRUTH-1-ANDROID)`() = runTest {
+        var fail = true
+        val games = object : GamesRepository {
+            private val answers = CountingGames()
+            override suspend fun list(): List<GameSummary> = if (fail) throw VaultApiError.Network("down") else answers.list()
+            override suspend fun detail(appid: Int): GameDetail = unused()
+        }
+        val c = controller(ScriptedUpdates(), games)
+        assertFalse(c.gamesKnown)
+        assertNull(c.loadError)
+        c.refreshGamesOnce()
+        assertFalse("a failed poll is no answer", c.gamesKnown)
+        assertEquals("down", c.loadError)
+        fail = false
+        c.refreshGamesOnce()
+        assertTrue(c.gamesKnown)
+        assertNull(c.loadError)
+        fail = true
+        c.refreshGamesOnce()
+        assertTrue(c.gamesKnown)
+        assertEquals("the older games survive", listOf(440), c.games.map { it.appid })
+    }
 }

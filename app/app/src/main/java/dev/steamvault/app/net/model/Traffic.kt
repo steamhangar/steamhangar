@@ -231,6 +231,10 @@ data class SeriesPointOut(
      * the web keeps the live point objects). The server's series points have
      * no such field (`null`: the series' `bucket_seconds` applies). */
     val bucket_seconds: Int? = null,
+    /** WP DL-STATS-NITS-1: the seconds [bytes_per_second] of a `live` point
+     * averages over (the running bucket covers less than its length); `null`
+     * on a swept point and from an older server. */
+    val covered_seconds: Int? = null,
 )
 
 @Serializable

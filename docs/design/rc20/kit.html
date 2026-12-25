@@ -148,7 +148,7 @@ code{font:var(--fs-2) var(--mono);background:var(--raised);padding:1px 6px;borde
 .agent span{min-width:0}
 .cf{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3);flex-wrap:wrap;border-top:1px solid var(--line-soft);padding-top:var(--sp-3);font-size:var(--fs-2);color:var(--dim)}
 .cf .acts{display:flex;gap:8px;margin-left:auto}
-@container (max-width:700px){
+@container (width < 806px){
   .ccard{grid-template-columns:1fr;gap:var(--sp-4)}
   .stats{grid-template-columns:repeat(3,1fr)}
 }
@@ -381,7 +381,7 @@ code{font:var(--fs-2) var(--mono);background:var(--raised);padding:1px 6px;borde
       </div>
     </div>
   </div>
-  <p class="note">Zone 1 identity and health, zone 2 activity and numbers, zone 3 recent games. Below 700 px the zones stack; the stats keep three columns down to 400 px. Removing the agent row or the update box removes nothing else.</p>
+  <p class="note">Zone 1 identity and health, zone 2 activity and numbers, zone 3 recent games. Below 806 px the zones stack; the stats keep three columns down to 400 px. Removing the agent row or the update box removes nothing else.</p>
 </section>
 
 <section class="kit">

@@ -160,6 +160,7 @@ import {
   RATING_STEPS,
   applyMetaFilter,
   availableGenres,
+  metaChanged,
   metaFilterActive,
   activeFilterCount,
   normalizeMetaFilter,
@@ -344,6 +345,9 @@ const state = {
   // that (first load, a failed fetch while vault-api restarts) the chips
   // and the subtitle say "loading", never "0".
   gamesKnown: Array.isArray(store.snapshot("games")),
+  // WP STATE-TRUTH-1: the last failed poll's text while no answer is in;
+  // null = still loading.
+  gamesError: null,
   parentOf: new Map(),
   jobs: store.snapshot("jobs") || [],
   query: "",
@@ -670,6 +674,12 @@ async function onCheckUpdates() {
 /** WP WEB-FIX-20.2: the chip count and subtitle while no games answer is in. */
 export const COUNT_LOADING_TEXT = "…";
 export const LIBRARY_LOADING_TEXT = "Loading library…";
+export const LIBRARY_ERROR_TEXT = "Could not load the library";
+
+/** WP STATE-TRUTH-1: what stands in for the games while none are known. */
+function gamesUnknownText() {
+  return state.gamesError ? `${LIBRARY_ERROR_TEXT}: ${state.gamesError}` : LIBRARY_LOADING_TEXT;
+}
 
 function renderChips() {
   const counts = chipCounts(metaFiltered().games, { query: state.query, liveJobsByAppid });
@@ -705,6 +715,22 @@ function renderEmptyState() {
   return p;
 }
 
+/** The games the grid shows now, in order (metadata filter, search, chip,
+ * sort). */
+function gridGames() {
+  // WP STATE-TRUTH-1: no answer yet means no cards either: owned-only rows
+  // would all read "not downloaded" without the vault having said so.
+  return !state.gamesKnown ? [] : sortGames(
+    visibleGames(metaFiltered().games, {
+      query: state.query,
+      filterKey: state.filterKey,
+      liveJobsByAppid,
+    }),
+    currentSort(),
+    liveJobsByAppid,
+  );
+}
+
 // **DOM node count is independent of column count (WP 4e.1 finding, worth
 // pinning here in a comment rather than re-discovering it in Phase 4e's next
 // package).** `renderGrid` below builds one `buildCard(...)` node per VISIBLE
@@ -720,15 +746,8 @@ function renderEmptyState() {
 // exists here regardless of column count — see the coder's WP 4e.1 report
 // for the measured cost of a full rebuild at N=400 (~30ms synchronous).
 function renderGrid() {
-  const list = sortGames(
-    visibleGames(metaFiltered().games, {
-      query: state.query,
-      filterKey: state.filterKey,
-      liveJobsByAppid,
-    }),
-    currentSort(),
-    liveJobsByAppid,
-  );
+  const list = gridGames();
+  // In painted order: applyMetaTick compares against it.
   state.visibleAppids = new Set(list.map((g) => g.appid));
   // `selecting` shows the pick circles (css/kit.css, Library block).
   els.grid.className = ["grid", LAYOUT_CLASS[state.layout], state.selecting ? "selecting" : ""].filter(Boolean).join(" ");
@@ -738,8 +757,8 @@ function renderGrid() {
     if (!state.gamesKnown) {
       const p = document.createElement("p");
       p.className = "empty";
-      p.dataset.role = "library-loading";
-      p.textContent = LIBRARY_LOADING_TEXT;
+      p.dataset.role = state.gamesError ? "library-error" : "library-loading";
+      p.textContent = gamesUnknownText();
       els.grid.appendChild(p);
       return;
     }
@@ -836,7 +855,7 @@ function updateSubtitle() {
   // WP WEB-FEAT-1: "owned" only when the owned list really loaded — see
   // lib/owned-library.js's header for both wordings and the count choice.
   if (!state.gamesKnown) {
-    els.sub.textContent = LIBRARY_LOADING_TEXT;
+    els.sub.textContent = state.gamesError ? `${LIBRARY_ERROR_TEXT}.` : LIBRARY_LOADING_TEXT;
     return;
   }
   els.sub.textContent = librarySubtitle({
@@ -994,77 +1013,58 @@ function renderMetaPanel() {
   const available = metaAvailable(state.rawGames);
   paintFiltersButton();
   if (!available) {
-    const note = el("p", "lib-meta-note", NO_META_TEXT);
+    const note = el("p", "lib-meta-note", state.gamesKnown ? NO_META_TEXT : gamesUnknownText());
     note.dataset.role = "no-meta";
+    els.metaControls = null;
+    // The controls go away: keep the focus off <body>.
+    if (panel.contains(document.activeElement)) els.filtersBtn.focus();
     panel.replaceChildren(note);
     return;
   }
-  // The panel is rebuilt on every change; keep keyboard focus on the same
-  // control (the year inputs fire `change` on blur, so they are left alone).
-  const focused = panel.contains(document.activeElement) ? document.activeElement : null;
-  const focusKey = focused?.dataset?.cat
-    ? `[data-cat="${focused.dataset.cat}"]`
-    : focused?.dataset?.role && !focused.dataset.role.startsWith("year")
-      ? `[data-role="${focused.dataset.role}"]`
-      : null;
-  const f = state.metaFilter;
-  const apply = (patch) => setMetaFilter({ ...f, ...patch });
-  const kids = [];
+  if (!els.metaControls) {
+    els.metaControls = buildMetaControls();
+    panel.replaceChildren(...els.metaControls.nodes);
+  }
+  paintMetaControls(els.metaControls);
+}
+
+/** The filter controls, built once per mount and patched in place by
+ * `paintMetaControls` (DESIGN-FIX-1b). Rebuilding them on every change
+ * dropped the keyboard focus out of a year field, swallowed the tap that
+ * ended typing a year, and would drop a half-typed year on a poll. */
+function buildMetaControls() {
+  const apply = (patch) => setMetaFilter({ ...state.metaFilter, ...patch });
 
   const cats = el("div", "lib-meta-cats");
   cats.setAttribute("role", "group");
   cats.setAttribute("aria-label", FILTER_LABELS.category);
-  for (const o of CATEGORY_OPTIONS) {
+  const catButtons = CATEGORY_OPTIONS.map((o) => {
     const b = el("button", "fchip", o.label);
     b.type = "button";
     b.dataset.cat = o.key;
-    b.setAttribute("aria-pressed", String(f.categories.includes(o.key)));
-    b.addEventListener("click", () =>
-      apply({
-        categories: f.categories.includes(o.key)
-          ? f.categories.filter((k) => k !== o.key)
-          : [...f.categories, o.key],
-      }),
-    );
+    b.addEventListener("click", () => {
+      const on = state.metaFilter.categories;
+      apply({ categories: on.includes(o.key) ? on.filter((k) => k !== o.key) : [...on, o.key] });
+    });
     cats.appendChild(b);
-  }
-  kids.push(cats);
+    return b;
+  });
 
   const genreSel = el("select", "lib-sort-sel");
   genreSel.setAttribute("aria-label", FILTER_LABELS.genre);
   genreSel.dataset.role = "genre";
-  const genres = availableGenres(state.rawGames);
-  const opt0 = el("option", "", FILTER_LABELS.anyGenre);
-  opt0.value = "";
-  genreSel.appendChild(opt0);
-  for (const g of genres) {
-    const o = el("option", "", g.label);
-    o.value = String(g.id);
-    genreSel.appendChild(o);
-  }
-  genreSel.value = f.genres.length === 1 && genres.some((g) => g.id === f.genres[0]) ? String(f.genres[0]) : "";
   genreSel.addEventListener("change", () => apply({ genres: genreSel.value ? [Number(genreSel.value)] : [] }));
-  kids.push(genreSel);
 
   const ratingSel = el("select", "lib-sort-sel");
   ratingSel.setAttribute("aria-label", FILTER_LABELS.rating);
   ratingSel.dataset.role = "rating";
-  const r0 = el("option", "", FILTER_LABELS.anyRating);
-  r0.value = "";
-  ratingSel.appendChild(r0);
-  for (const n of RATING_STEPS) {
-    const o = el("option", "", `${n}%+`);
-    o.value = String(n);
-    ratingSel.appendChild(o);
-  }
-  ratingSel.value = f.minRating !== null && RATING_STEPS.includes(f.minRating) ? String(f.minRating) : "";
+  ratingSel.append(option("", FILTER_LABELS.anyRating), ...RATING_STEPS.map((n) => option(String(n), `${n}%+`)));
   ratingSel.addEventListener("change", () => apply({ minRating: ratingSel.value ? Number(ratingSel.value) : null }));
-  kids.push(ratingSel);
 
-  for (const [field, label] of [
+  const years = [
     ["yearFrom", FILTER_LABELS.yearFrom],
     ["yearTo", FILTER_LABELS.yearTo],
-  ]) {
+  ].map(([field, label]) => {
     const inp = el("input", "lib-meta-year");
     inp.type = "number";
     inp.inputMode = "numeric";
@@ -1073,42 +1073,75 @@ function renderMetaPanel() {
     inp.placeholder = label;
     inp.setAttribute("aria-label", label);
     inp.dataset.role = field;
-    inp.value = f[field] === null ? "" : String(f[field]);
-    inp.addEventListener("change", () => apply({ [field]: inp.value === "" ? null : inp.value }));
-    kids.push(inp);
-  }
+    inp.addEventListener("change", () => {
+      // Without metadata the controls are on their way out (renderMetaPanel):
+      // the blur that causes is not an edit.
+      if (!els.metaControls) return;
+      const typed = inp.value;
+      // Only an emptied field clears the stored year. A partial year (Escape
+      // in the middle of typing) or other bad input (value "") changes nothing.
+      const cleared = typed === "" && !inp.validity?.badInput;
+      if (cleared || normalizeMetaFilter({ [field]: typed })[field] !== null) apply({ [field]: cleared ? null : typed });
+      paintYear(inp, field); // even while focused: show what was kept
+    });
+    return inp;
+  });
 
   const unk = el("label", "lib-meta-unk");
   const cb = el("input");
   cb.type = "checkbox";
   cb.dataset.role = "include-unknown";
-  cb.checked = f.includeUnknown;
   cb.addEventListener("change", () => apply({ includeUnknown: cb.checked }));
   unk.append(cb, document.createTextNode(" " + FILTER_LABELS.includeUnknown));
-  kids.push(unk);
 
-  if (metaFilterActive(f) || f.includeUnknown) {
-    const clear = el("button", "btn sm", FILTER_LABELS.clear);
-    clear.type = "button";
-    clear.dataset.role = "clear-meta";
-    clear.addEventListener("click", () => setMetaFilter({ ...DEFAULT_META_FILTER }));
-    kids.push(clear);
+  const clear = el("button", "btn sm", FILTER_LABELS.clear);
+  clear.type = "button";
+  clear.dataset.role = "clear-meta";
+  clear.addEventListener("click", () => {
+    // The button hides once it has done its job: hand focus to the popover
+    // trigger rather than dropping it to <body>.
+    const hadFocus = document.activeElement === clear;
+    setMetaFilter({ ...DEFAULT_META_FILTER });
+    if (hadFocus) els.filtersBtn.focus();
+  });
+
+  const note = el("p", "lib-meta-note");
+  note.setAttribute("role", "status");
+
+  return { nodes: [cats, genreSel, ratingSel, ...years, unk, clear, note], catButtons, genreSel, genreKey: null, ratingSel, years, cb, clear, note };
+}
+
+function option(value, label) {
+  const o = el("option", "", label);
+  o.value = value;
+  return o;
+}
+
+function paintYear(inp, field) {
+  const v = state.metaFilter[field];
+  inp.value = v === null ? "" : String(v);
+}
+
+function paintMetaControls(c) {
+  const f = state.metaFilter;
+  for (const b of c.catButtons) b.setAttribute("aria-pressed", String(f.categories.includes(b.dataset.cat)));
+  // The chosen genre stays an option when no game carries it any more: the
+  // filter is still in force, and "Any genre" must stay a change away.
+  const genres = availableGenres([...state.rawGames, { meta: { genres: f.genres } }]);
+  const key = JSON.stringify(genres);
+  if (key !== c.genreKey) {
+    c.genreKey = key;
+    c.genreSel.replaceChildren(option("", FILTER_LABELS.anyGenre), ...genres.map((g) => option(String(g.id), g.label)));
   }
-
+  c.genreSel.value = f.genres.length === 1 ? String(f.genres[0]) : "";
+  c.ratingSel.value = f.minRating !== null && RATING_STEPS.includes(f.minRating) ? String(f.minRating) : "";
+  // A year field with the focus may hold a half-typed value.
+  for (const inp of c.years) if (document.activeElement !== inp) paintYear(inp, inp.dataset.role);
+  c.cb.checked = f.includeUnknown;
+  c.clear.hidden = !(metaFilterActive(f) || f.includeUnknown);
   const note = unknownNote(metaFiltered().unknownExcluded);
-  const noteEl = el("p", "lib-meta-note", note);
-  noteEl.setAttribute("role", "status");
-  noteEl.hidden = !note;
-  kids.push(noteEl);
-
-  panel.replaceChildren(...kids);
-  if (focused) {
-    const again = focusKey ? panel.querySelector(focusKey) : null;
-    // The Clear button disappears once it has done its job: hand focus to
-    // the popover trigger rather than dropping it to <body>.
-    if (again) again.focus();
-    else if (focused.dataset?.role === "clear-meta") els.filtersBtn.focus();
-  }
+  c.note.textContent = note;
+  c.note.hidden = !note;
 }
 
 /** Filters button: label stays "Filters", the count is always shown (0
@@ -1630,6 +1663,31 @@ function patchCard(appid) {
   patchCardVolatile(cardEl, game, cardEl.dataset.dk);
 }
 
+/**
+ * WP META-PANEL-STALE-1: metadata that arrives with a poll. No card shows
+ * metadata, so the filter panel and the sort options are patched and the
+ * grid stays, unless an active metadata filter or a rating/year sort now
+ * yields other cards or another order.
+ * @returns {boolean} true when it rendered everything itself
+ */
+function applyMetaTick(diff) {
+  if (!metaChanged(diff)) return false;
+  const filtering = metaFilterActive(state.metaFilter);
+  if (filtering || state.sort.key === SORT_KEY.RATING || state.sort.key === SORT_KEY.YEAR) {
+    const next = gridGames();
+    const painted = [...state.visibleAppids];
+    if (next.length !== painted.length || next.some((g, i) => g.appid !== painted[i])) {
+      fullRender();
+      return true;
+    }
+  }
+  // The chips also count games the current chip or search hides.
+  if (filtering) renderChips();
+  renderSortControl();
+  renderMetaPanel();
+  return false;
+}
+
 /** One `GET /v1/games` tick: patch/rebuild exactly the cards that need it,
  * or fall back to a full render when the plan says so or when a
  * structural transition would also change which cards the current
@@ -1653,6 +1711,7 @@ function applyGamesTick(diff) {
     fullRender();
     return;
   }
+  if (applyMetaTick(diff)) return;
   for (const appid of plan.rebuild) {
     const game = state.games.find((g) => g.appid === appid);
     if (!game || !stillMatchesCurrentView(game)) {
@@ -1689,11 +1748,20 @@ function applyGamesTick(diff) {
 // view is mounted.
 // ---------------------------------------------------------------------
 
-store.subscribe("games", ({ items, diff }) => {
-  if (!Array.isArray(items)) return; // {error} payload — nothing to render
+store.subscribe("games", ({ items, diff, error }) => {
+  if (!Array.isArray(items)) {
+    // {error} payload: games already on screen stay. WP STATE-TRUTH-1: with
+    // none ever received, say so instead of "loading" for good.
+    const text = errorText(error);
+    if (state.gamesKnown || state.gamesError === text) return;
+    state.gamesError = text;
+    fullRender();
+    return;
+  }
   state.vaultGames = items;
   const firstAnswer = !state.gamesKnown;
   state.gamesKnown = true;
+  state.gamesError = null;
   // Re-merge with the owned list the loader already holds — a games tick
   // never re-fetches it (WP WEB-FEAT-1, no relay polling).
   remerge();

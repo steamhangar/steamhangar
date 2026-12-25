@@ -285,7 +285,7 @@ function fullRender() {
   const nowMs = Date.now(); // one clock for every row of this paint
 
   paintSummary();
-  emptyMsg.hidden = state.clients.length > 0;
+  emptyMsg.hidden = !state.loaded || state.clients.length > 0; // WP STATE-TRUTH-1: unknown is not empty
 
   bypassHeading.hidden = bypassing.length === 0;
   bypassBody.replaceChildren(...bypassing.map((c) => buildRow(c, { bypass: true }, nowMs)));

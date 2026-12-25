@@ -2254,8 +2254,9 @@ vault-api restart or a dropped network left a frozen snapshot with
 live-looking Downloads controls and no word about it. Now one app-level
 banner, in the bypass banner's shell slot and styles, says "Lost connection
 to the vault — showing the last data received (last update HH:MM).
-Retrying…" (the suffix is omitted when no poll has succeeded yet in this
-page load).
+Retrying…"; when no poll has succeeded yet in this page load it says "No
+connection to the vault — no data received yet. Retrying…" (WP
+STATE-TRUTH-1).
 
 Threshold (`lib/connection-watch.js`, `LOST_AFTER_MS`): only NETWORK and
 SERVER errors count. The banner shows on a counting failure that arrives at
@@ -2286,8 +2287,8 @@ CSS is a margin between two slots that are both shown (no colour, no
 
 - `connection-banner.test.js`: subscribes to all four resources; one failure
   stays silent; a blip under 20 s stays silent; it shows past 20 s with the
-  exact text and "last update 14:05"; there is no suffix before the first
-  success; any success clears it; AUTH never shows it and does not break a
+  exact text and "last update 14:05"; there is no "last data" claim before
+  the first success; any success clears it; AUTH never shows it and does not break a
   NETWORK streak; demo mode makes no subscription; it announces once per
   transition; the shared wrap stays visible while the bypass slot is shown.
   Wiring pins: app.js calls the factory at top level with the three shell
@@ -4254,6 +4255,12 @@ a new prefill, cached check or GC job stays queued; after 6 job polls the
 hold ends by itself, the paused job resumes and the queue drains; Pause on
 the client-paused job makes it manual, Resume overrides the hold.
 
+### WP CAP503-NAME-1 (rc24): the hold names a device as "Loading now" does
+
+`demo-data-client-hold.test.js`: the demo's hold and its "Loading now" row
+show one name for one address, also after a rename. `client-priority.test.js`:
+a device loading from two addresses is named once.
+
 ### WP CAP503-NITS-1 (rc24): a resume time in the past names no time
 
 `client-priority.test.js`: a `resume_at` up to 30 s in the past
@@ -4279,3 +4286,21 @@ its own note (`same_component`), every other old or differing build is still
 the table. `about-android-twin.test.js`: the three new notes equal
 `strings.xml`. Kotlin twins: `AboutPresentationTest`,
 `AboutCrossFrontendContractTest`, the `AppFeat2WiringTest` call pin.
+
+### WP STATE-TRUTH-1 (rc24): loading and errors are not "empty"
+
+- `downloads-state-truth.test.js` (new): the real `views/downloads.js` against
+  the real store. Active, Queue, History and the subline read "Loading ..."
+  before the first answer, "Could not load ...: <reason>" after HTTP 500 or
+  offline, the empty texts and "0 in history" only after a real empty answer;
+  a failed refresh keeps the rows and the count. A failed History fetch is
+  asked again by a jobs poll, at least 15 s after the last try and never
+  twice at once; until then rows from the store's jobs carry the line "Could
+  not load the full history: ...". A late answer of a left range is dropped.
+- `library-loading-state.test.js`: held, failed, kept and empty answers for
+  the subtitle, the grid and the Filters popover; no owned-only card before
+  the vault answered.
+- `connection-banner.test.js`: the banner text without any received data; the
+  first answer after it does not announce "restored".
+- `clients-sheet-loading.test.js` (new): the PCs sheet does not say "No clients have
+  reported yet." before an answer.

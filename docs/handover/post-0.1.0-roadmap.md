@@ -2206,8 +2206,8 @@ and VERIFY-COLD-1 is prose in the Sunday-test box of the rc19.3 block.
   PASS, findings fixed): the mod trims the errored result row in
   `session.append` and leaves `is_error` alone. Core 2.1.352 itself now
   cuts a failing command to ~10 KB, so only failures over 200 lines are
-  trimmed in practice. Open: **OUTPUT-TRIM-LIVE-2**, the live check after
-  the operator updates the managed copy. Nits left
+  trimmed in practice. **OUTPUT-TRIM-LIVE-2** passed 2026-12-25 (five
+  cases, main session and subagent). Nits left
   (**OUTPUT-TRIM-NITS-2**): when core's cut falls inside a nested suite, a
   later failure may be listed under a suite from before the cut; in
   `trim.ts` the "TAP: what a line is" comment sits above `CORE_CUT` instead
@@ -2348,6 +2348,20 @@ APP-DL-CARD-1, APP-EXPERT-SWITCH-1, CAP-503-FIX-1b (pause reason in the
 Downloads UI, web + app); one goldens round, RC23-RELEASE-NOTES-2, tag. The rc23 release notes get a section for them before the tag.
 ANDROID-TWIN-DETAIL-1 and CORE-LIVE-PARITY-1 stay rc24 candidates.
 
+**Status 2026-12-25 late (Antraege done, wave 2 started):** all three
+Antraege are implemented. rc23 runs in production: images rc23, schema 34,
+the new `jobs` columns are there, no ERROR and no `Read-only file system` in
+the api and runner logs. `GET /v1/client-priority` answers 401 without a
+key, so `holding: false` is not confirmed from the devbox. `gh` reads runs
+and logs, `gh run rerun` is refused. output-trim 0.3.0: OUTPUT-TRIM-LIVE-2
+passed. Open finding **RC23-FIRST-PREFILL-1**: the first prefill on rc23
+(job 354, app 4358690, claimed 8 s after creation) failed with
+SteamPrefill's "Timeout connecting to Steam" after 31 s; the seven earlier
+failed jobs checked had all connected within 1-2 s. No file system error in
+the log, and ~35 min later the runner's network reached the Steam web API and
+three login servers. Probably transient, but no prefill has succeeded on
+rc23 yet: repeat one, and look at the runner if it fails again.
+
 **Status 2026-12-25 evening (rc24 waves 0 and 1 done):** OUTPUT-TRIM-FAIL-1,
 DESIGN-CHECK-1, CAP503-NITS-1, PROXY-VERSION-CHECK-1 (with
 ABOUT-CORE-RETAG-1) and CORE-LIVE-PARITY-1 merged in `wp/rc24-wave1`, every
@@ -2385,10 +2399,121 @@ Decisions (operator, 2026-12-25):
 - **ANDROID-TWIN-DETAIL-1: Weg A**, exact web twins, minus what material3
   1.3.1 cannot do.
 
+Decided (operator, 2026-12-25 evening): STATE-TRUTH-1-ANDROID Weg A,
+ETA-ZERO-1 Weg A (ADR-0016 exception for exactly this value), LIVE-COVERED-1
+Weg B (leave it), META-PANEL-STALE-1 in rc24. Order of wave 3:
+STATE-TRUTH-1-ANDROID, ETA-ZERO-1, META-PANEL-STALE-1 and
+EXPERT-SWITCH-NITS-1 in parallel, then ANDROID-TWIN-DETAIL-1a, then -1b.
+The options were:
+- **STATE-TRUTH-1-ANDROID**: fix the app's false "empty" texts in rc24
+  (Weg A, recommended) or later (Weg B).
+- **ETA-ZERO-1**: `_with_eta` sends `eta_bytes_per_second=0.0` with source
+  `live` for a job that is not running. Weg A (recommended): extend the
+  ADR-0016 exception and send null. Weg B: leave it, clients ignore 0.
+- **LIVE-COVERED-1**: `GET /v1/throughput/live` divides its running 5 s
+  point by the elapsed seconds while the caption says "5 s avg". Weg A: the
+  same `covered_seconds` field there (freeze exception, plus one line in
+  Android's `liveSeries`). Weg B (recommended): leave it, the error lasts
+  at most 5 s.
+
+Findings of DESIGN-FIX-1a, planned into DESIGN-FIX-1b (both older):
+the Filters popover closes after every category chip tap (the panel is
+rebuilt, `lib/disclosure.js` takes the tap for a click outside); with
+Shift+Tab focus can sit under the top bar (`scroll-padding-top`). Not
+planned yet (**DESIGN-NITS-2**): onboarding "Skip" and input targets under
+44 px; focus behind the bulk bar not measured; between ~480 and 592 px
+the Filters popover sits away from its button (`kit.css` ~1084, a lower
+container threshold would fix it). DESIGN-FIX-1a **done 2026-12-25** (review
+PASS, measured in Chromium); the goldens round must record the new shot
+`library-filters-400`.
+DESIGN-FIX-1b **done 2026-12-25** (review PASS, web suite 2374/0, measured
+in Chromium), including the popover and Shift+Tab findings. No mutation
+check of its new tests (denied by the permission check); the reviewer judged
+them by reading. Stale web goldens: `clients-1000`, `clients-1400`,
+`settings-1000`, `settings-1400`, `downloads-1000`, `kit-400`; re-record
+`library-400`, `-1000`, `-1400` and `downloads-delete-400` too (under the
+tolerance). Left over:
+- **META-PANEL-STALE-1 (web, S, older)**: metadata that arrives by a poll
+  does not repaint the Filters popover (`library.js` ~917, ~1652), so it can
+  say "no store metadata" until the view is reopened. **Done 2026-12-25**
+  (review PASS, checked in Chromium). A half-typed year no longer drops the
+  stored one.
+- **SERVER-SWITCH-1 (app, S, older; found by reading 2026-12-25, not
+  reproduced; rc24 wave 3)**: confirming a pairing link while the Library is
+  on screen keeps the old controllers alive (`remember` without a key), so
+  the app goes on polling the old server, mixes its games with the new
+  server's owned list, and sends the new API key to the old address
+  (`MainActivity.kt` ~441 reads the key fresh on each call). **Done
+  2026-12-25** (review PASS): address and key are bound per client and
+  stored in one write; a saved connection generation replaces the screens on
+  a switch. Not checked on a device: rotate with the Library scrolled, then
+  pair with another server. Nit (**SERVER-SWITCH-NITS-1**): the three single
+  setters in `CredentialStore.kt` have no production caller any more.
+- **NOTIFY-SWITCH-1 (app, S, older; found by reading 2026-12-25; version
+  open, proposal: first rc after rc24)**: the notification snapshot survives
+  a server switch and a disconnect (`NotificationPollWorker.kt` ~92-117), so
+  the next background poll compares the new server with the old one and can
+  report finished jobs that are not new. Fix: store the server address with
+  the snapshot and treat another address as "no snapshot".
+- **STATE-TRUTH-NITS-2 (app)**: on a first failure the same error is shown
+  and read out two or three times (banner and texts); the change from
+  loading to error is not announced (no live region).
+- **DESIGN-NITS-3**: the Settings side nav sticks under the top bar
+  (`kit.css` ~697); in the Filters panel, "-" typed into an empty year field
+  stays visible after Tab (no filter is set), and emptying the year as the
+  only filter and then clicking "Clear filters" leaves the focus on the page
+  body (`library.js` ~1076, ~1097); developer wording in
+  `library_owned_no_relay_key` (web and Android) and the missing full stop
+  in Android's `library_owned_failed`.
+
+**Status 2026-12-25 night (rc24 wave 2 merged in `wp/rc24-wave2`):** all
+seven packages after review PASS. The branch goes to `main` only after the
+goldens round. Next: wave 3.
+
+**Status 2026-12-25 late (rc24 waves 3 and 4):** all packages after review
+PASS on `wp/rc24-wave3`; goldens re-recorded (21 Android, 13 web) and looked
+through; `verify full` 659/0; release notes reviewed. Left before the tag: a
+fully green CI run including the app's lint and release tests, merge to
+`main`, `component-versions.py write`, the operator's yes.
+
 Orchestrator defaults, shown to the operator without objection so far:
 DL-STATS-CACHE-1 dropped (lag of at most 30 s); design-check findings of
 size M or larger go to v0.2.0; CI-NIGHTLY-2 waits for the job logs (Antrag
 A-20261225-01); the rc23 rollout does not wait for rc24.
+
+**FINISH-INTERRUPTED-1 (operator request 2026-12-25; first rc after
+rc24).** A download started in Steam (new game or update) and not finished
+because the PC was shut down is completed by SteamHangar at night, or as
+automatic downloads are configured.
+State today (code read on rc24, production read-only 2026-12-25):
+- Updates of known games: the miss trigger (ADR-0008) already enqueues a
+  prefill within one event sweep (default 5 min), day or night, if the depot
+  is mapped to exactly one app. It ignores the schedule window.
+- New games: nothing happens. Their depots are unmapped, so a miss triggers
+  nothing (`event_sweep.py`, "no honest target"), and the agent reports only
+  fully installed games (StateFlags bit 4, `report.go` ~251), so an
+  unfinished one is never a sweep target. Production shows such depots in
+  `depot_miss_stats` with `mapped = 0`.
+- Production has the schedule window off (env wins over Settings); the last
+  nightly sweep was on 2026-10-13. So there is no night run at present.
+- To check: whether a failed miss-triggered prefill is ever retried without
+  a new miss. Job 354 (2026-12-25) was miss-triggered and failed.
+Sketch: the agent also reports unfinished games (the app manifest names the
+app and possibly its depots, to be measured), vault-api keeps a persistent
+"to finish" list fed by the agent and the miss trigger, works it off in the
+schedule window, retries failures with a limit, and removes a game when its
+cache is complete. Respect client priority, the storage limit and ownership.
+Needs an ADR, a schema step, an ADR-0016 exception and an agent release.
+Next: measure what the app manifest of an unfinished download contains,
+write the ADR with the exact exception scope for the operator, then split
+into packages.
+Decided (operator, 2026-12-25, Weg A each):
+- **FINISH-WINDOW-1**: with no schedule window set, finish right away, as
+  updates do today.
+- **FINISH-UPDATES-1**: with a window set, updates of known games still
+  start at once; the window applies to unfinished new games.
+- **FINISH-VERSION-1**: the first rc after rc24.
+Production window: Antrag A-20261225-03 filed (window on, rate cap kept).
 
 **DESIGN-CHECK-1 (done 2026-12-25, audit only):** rc23 demo measured in
 Chromium at 1440/1000/390/320 px, in empty, loading, error and offline
@@ -2429,10 +2554,50 @@ devices, screen readers, 200 % text zoom, Android rendering. Findings:
     any (`library.js` ~738, `connection-watch.js` ~83).
   - **Decided (operator, 2026-12-25): Weg A**, rc24 although it is size M,
     because the page states things that are not true.
+  - **Web done 2026-12-25** (review PASS with re-check, test-web 2355/0).
+    Nits (**STATE-TRUTH-NITS-1**): the PCs sheet keeps "waiting for the
+    first answer" on an error (`clients-sheet.js` ~519); the History retry
+    gap uses `Date.now()`, so a clock set back pauses it
+    (`downloads.js` ~2403).
+  - **STATE-TRUTH-1-ANDROID (open, found by the twin check 2026-12-25)**:
+    the app makes the same false claims: `DownloadsScreen.kt` ~304, ~331,
+    ~452, ~487, ~568; `DownloadsStats.kt` ~246 (a failed fetch counts as a
+    loaded empty list); `LibraryScreen.kt` ~254, ~356, ~707;
+    `ClientsSheet.kt` ~196. Proposal: rc24 wave 3, before
+    ANDROID-TWIN-DETAIL-1a. **Decided: rc24** (operator, 2026-12-25).
+    **Done 2026-12-25** (review PASS, Android CI 1767 tests, red only on the
+    three known goldens).
 - **Android, into ANDROID-TWIN-DETAIL-1:** A-1 section labels still upper
   case and spaced (`ClientCardViews.kt` ~112, `DownloadsStats.kt` ~344,
   ~514; into 1a); A-2 radii 10/11/16 dp instead of 12/8/18 (into 1b); A-3
   cover capsules black 55 % instead of `--bg` 72 % (into 1b).
+  **1a done 2026-12-25** (review PASS; Android CI 51835059253: 1774 tests,
+  red only on 14 stale goldens: `clients_*` 3, `downloads_stats_*` 2,
+  `library_*` 6 at font 1.0, and the three known ones). Also into 1b: the
+  web's 5px above the client card figures (`kit.css` ~268). Left over
+  (**ANDROID-TWIN-NITS-1**, older gaps): the toast keeps 24dp side margin on
+  Library, Downloads and Clients (web 32px) and does not shrink to a short
+  text (web minimum 220px); the Downloads tile notes stay visible on phones
+  (web hides them at 460px and below, `kit.css` ~676); a figure wider than
+  its tile breaks inside the number (font 2.0); the recent-game chips have
+  3x9dp padding and no border (web `.gchip` 6x10px, 1px `--line-soft`); the
+  sheet body padding is 8/16dp (web 10/18px); menus keep Material's 8dp top
+  and bottom padding (web 6px, not possible in material3 1.3.1). Test nits:
+  the loading case at font 2.0 skips the cut check for the speed text too
+  (`TwinDetailLayoutTest`); in `WebSurfaceTwinTest` a variable is still
+  named `at700` and one sum of constants cannot fail.
+  **1b done 2026-12-25** (review PASS; Android CI 51838440869: 1784 tests,
+  red only on 21 stale goldens).
+  **CCARD-FIT-1 (web and app, found in 1b, done 2026-12-25):** on lists of
+  701 to 805px the three-column client card was 806px wide, stuck out and
+  cut off "Remove agent". It now stacks below 806px, and a test derives that
+  width from the CSS.
+  **CCARD-LOADING-1 (web and app, S, open):** at a doubled font size the
+  speed in the three-column loading box leaves about 22px for the game
+  title. Let the speed wrap under the title.
+  **WEB-SHOT-RETRY-1 (CI, S, open):** one web goldens recording failed on
+  one of 22 shots with "chrome opened no page target" (`tools/web-shot.mjs`
+  ~362, run 51839598419). Retry the browser start once per shot.
 
 **Status 2026-12-25 (nightly check):** no commits between rc23 and rc24.
 CI-NIGHTLY-1 is closed: the first nightly with the IPv6 fix (2026-11-22,
@@ -2448,6 +2613,20 @@ unknown because the devbox cannot read job logs (public API 403, no `gh`).
 A local `dev.sh verify full` on 2026-12-25 was 659/0 (301 s). Next: read the
 failing step of all four runs once Antrag A-20261225-01 is done, then fix
 the race or add a retry for the named dependency.
+**Cause found 2026-12-25** (job logs read with `gh`; exactly one FAIL line
+per run, two different causes, both in the suite):
+- 12-17, 12-23, 12-24: "DNS resolution from inside vault-api reaches the
+  real internet" asks one public name (`7-7-7-7.sslip.io`) once and got
+  `gaierror(-3)` after ~16 s. Fix: retry, and a second wildcard-DNS provider.
+- 11-30: 10h "the edge held only 1 of 2 slow requests". The edge had both;
+  its threaded `print()` writes text and newline separately, so two `host`
+  lines merged into one and `grep -c '^host '` counted 1. Fix: one write per
+  log line.
+
+**Done 2026-12-25** (review PASS, `verify full` 659/0): up to four lookups
+over sslip.io and traefik.me, one `os.write()` per fake edge log line. Watch
+the next nightlies. Nit (**CI-NIGHTLY-NITS-1**): `deploy/README.md` ~1717
+still shows a manual one-shot sslip.io lookup.
 
 **Status 2026-11-22 (v0.1.0-rc23 tagged):** release commit 1496d83
 (component versions, all three rebuilt), main CI 44963920810 green,
@@ -2704,12 +2883,24 @@ Follow-up of the rc23 wave 2 reviews (2026-11-21), rc24:
   still uses the real clock (pin `LiveTier(clock=...)` like
   `test_job_size_1`); `_with_eta` reports `eta_bytes_per_second=0.0` with
   source `live` for a non-running preview job whose ring rate is 0
-  (cosmetic, clients ignore 0).
+  (cosmetic, clients ignore 0). **Done 2026-12-25** except the `_with_eta`
+  value (review PASS), which followed as ETA-ZERO-1 (**done 2026-12-25**,
+  review PASS). Nits
+  (**DL-STATS-NITS-2**): no test covers the rounding of `covered_seconds`
+  with a fractional clock; at some narrow widths the caption wraps to a
+  second line while the highest bucket is still running.
 - CAP503-NAME-1 (api + web/app, found in CAP-503-FIX-1b) the hold texts
   name a device by its Clients-page name, else its address
   (`GET /v1/client-priority` sends only Clients-page names), while
   "Loading now" names the same address by its agent name (demo:
   `10.10.0.21` vs `workshop-pc`). Use one name resolution for both.
+  **Done 2026-12-25** (review PASS). The web goldens `downloads-400`,
+  `-1000` and `-1400` are stale since this merge, so `web / goldens` stays
+  red on the rc24 branch until the goldens round, which must come before
+  the merge into `main`. RC24-RELEASE-NOTES-1: say that the hold texts use
+  the "Loading now" name since rc24. Nit (**CAP503-NAME-NITS-1**): an
+  unknown address is "New device" in "Loading now" but the bare address in
+  the hold text; the comment in `routers/jobs.py` ~781 overstates the match.
 - DL-CARD-NITS-1 (app, from APP-DL-CARD-1) candidate APP-DL-CARD-SHOT-1:
   a Roborazzi shot of a running and a held job card at 360dp / font 1.3
   (no Android golden renders the job card); Android Pause stays a
@@ -2719,12 +2910,23 @@ Follow-up of the rc23 wave 2 reviews (2026-11-21), rc24:
   long GC pill ("Garbage collection paused", ~240dp, never wraps on web or
   Android) leaves the job title column ~55dp: the name breaks inside a word
   and the mono meta wraps line by line (pinned as a KNOWN NIT test in
-  `JobCardLayoutTest`; decide whether the pill may wrap or gets capped). Operator: the extra
+  `JobCardLayoutTest`; decide whether the pill may wrap or gets capped).
+  **Done 2026-12-25** (review PASS; Android CI 1735 tests, red only on the
+  three goldens below): short GC labels when the card's title row is under
+  380 px, full word as the accessible name; Delete edge fixed; Android
+  Pause unchanged by decision. APP-DL-CARD-SHOT-1 was already there since
+  rc23 (`ClientsScreenshotTest.downloads_job_card_360dp_font130`). Stale
+  until the goldens round: `downloads_job_card_360dp_font130`,
+  `downloads_job_card_411dp_font100`, `detail_maintenance_360dp_font130`.
+  Gradle stops at the red screenshots, so lint and the release unit tests
+  must be seen green after that round. Nit (**DL-CARD-NITS-2**): copying a
+  narrow web pill copies both labels (`kit.css` ~578). Operator: the extra
   remote branch `wp/app-dl-card-1-ci2` (CI rerun) can be deleted; the
   devbox may not delete remote branches.
 - EXPERT-SWITCH-NITS-1 (app) the 48 dp row-height assert in
   `SettingsExpertSwitchTest` passes without `heightIn` at Robolectric's
   default width (the hint wraps); add a `w800dp` case or a source pin.
+  **Done 2026-12-25** (review PASS, green in CI).
 
 Follow-up of CI-CLOCK-1 (review 2026-11-21):
 - CLOCK-SEAM-1 (freeze) four api handlers still read the wall clock with

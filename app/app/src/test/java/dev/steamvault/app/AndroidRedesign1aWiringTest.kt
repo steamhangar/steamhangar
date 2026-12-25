@@ -116,7 +116,7 @@ class AndroidRedesign1aWiringTest {
         assertCalledFrom(views, "Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive }", "CardFooter")
         assertCalledFrom(views, "stringResource(R.string.clients_remove_agent_button_cd, clientId)", "RemoveAgentButton")
         assertCalledFrom(views, "semantics { contentDescription = label }", "RenameButton")
-        assertCalledFrom(views, "modifier = modifier.semantics { contentDescription = text },", "SectionLabel")
+        assertCalledFrom(views, "Text(text, style = VaultSectionLabelStyle, modifier = modifier)", "SectionLabel")
         val code = stripComments(read(main))
         assertEquals("real and demo Clients pages get the hoisted controller", 2, Regex("""clientsController = clientsControllerState,""").findAll(code).count())
         assertCalledFrom(main, "settingsRepository = remember(client) { VaultSettingsRepository(client) },\n        )", "ClientsDestinationContent")

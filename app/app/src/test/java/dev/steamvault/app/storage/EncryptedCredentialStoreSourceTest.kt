@@ -95,4 +95,19 @@ class EncryptedCredentialStoreSourceTest {
             source.contains("editor.remove(LEGACY_STEAM_WEB_API_KEY_PREF_NAME)"),
         )
     }
+
+    /** WP SERVER-SWITCH-1: one editor, one apply -- never three writes. */
+    @Test
+    fun `MUTATION PIN -- setConnection writes address, kind and key in one transaction`() {
+        val start = source.indexOf("override fun setConnection(")
+        check(start >= 0) { "expected setConnection in EncryptedCredentialStore.kt" }
+        val body = source.substring(start, source.indexOf("override fun getSteamId64(", start))
+        for (key in listOf("PREF_KEY_BASE_URL, baseUrl", "PREF_KEY_PROFILE_KIND, profileKind", "PREF_KEY_API_KEY, apiKey")) {
+            assertTrue("setConnection must store $key -- body:\n$body", body.contains("editor.putString($key)"))
+        }
+        for (call in listOf("prefs.edit()", "editor.apply()")) {
+            assertTrue("setConnection must call $call exactly once -- body:\n$body", body.split(call).size == 2)
+        }
+        assertFalse("setConnection must not use putOrRemove -- body:\n$body", body.contains("putOrRemove"))
+    }
 }

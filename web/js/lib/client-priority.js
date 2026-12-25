@@ -5,7 +5,7 @@
  * vault-api holds the prefill runner while a device loads through the cache
  * and lets it carry on one idle gap (120 s) after the last sighting.
  * `GET /v1/client-priority` says whether it holds right now, for which
- * devices (`clients`, names from the Clients page) and until when
+ * devices (`clients`, named by the server as in "Loading now") and until when
  * (`resume_at`); the job rows say why a job is paused (`pause_reason`:
  * `"client"` or `"manual"`, null = not paused) and whether the operator
  * resumed it during a hold (`client_override`, operator decision 2026-11-21
@@ -79,9 +79,10 @@ export function isHolding(cp) {
 }
 
 /**
- * The devices of the last sighting (the Clients page name, else the
- * address), or `null` when there is none to name: a restored hold, or no
- * device in the answer.
+ * The devices of the last sighting (the server's name for them, else the
+ * address), each named once (a PC loading from two addresses is two rows
+ * with one name), or `null` when there is none to name: a restored hold, or
+ * no device in the answer.
  * @param {object | null | undefined} cp a `GET /v1/client-priority` answer
  * @returns {string | null}
  */
@@ -90,7 +91,7 @@ export function holdDevices(cp) {
   const names = cp.clients
     .map((c) => (c && typeof c.name === "string" && c.name.trim() ? c.name.trim() : c && typeof c.addr === "string" ? c.addr : ""))
     .filter((n) => n);
-  return names.length ? joinDevices(names) : null;
+  return names.length ? joinDevices([...new Set(names)]) : null;
 }
 
 /**

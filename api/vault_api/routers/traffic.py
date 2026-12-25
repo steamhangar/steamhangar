@@ -316,8 +316,10 @@ class JobThroughputOut(BaseModel):
     #: running prefill job, the runner loads one job at a time). ``window``:
     #: the live tier is not available, so the job's own swept figure, and
     #: only once that window starts at or after the job's start (an older
-    #: window would dilute the speed with time before the job). Null with no
-    #: remainder or no undiluted speed. ``ETA = remaining_bytes /
+    #: window would dilute the speed with time before the job). A listed
+    #: ``preview`` job that is not the runner's current one uses its own ring
+    #: speed (``live``). Both null with no remainder, no undiluted speed, or
+    #: when that ring speed is 0 (WP ETA-ZERO-1). ``ETA = remaining_bytes /
     #: eta_bytes_per_second``; clients smooth it over polls.
     eta_bytes_per_second: float | None = None
     eta_speed_source: Literal["live", "window"] | None = None
@@ -468,6 +470,12 @@ class SeriesPointOut(BaseModel):
     #: BYPASS is in neither. Absent before rc21.
     runner_hit_bytes: int = 0
     runner_miss_bytes: int = 0
+    #: WP DL-STATS-NITS-1, additive: the seconds ``bytes_per_second`` of a
+    #: ``live`` point averages over, rounded to whole seconds (at least 1):
+    #: less than ``bucket_seconds`` for the running bucket and for one the
+    #: tailer started in. Null on a ``persisted`` point, whose rate divides by
+    #: the full ``bucket_seconds``.
+    covered_seconds: int | None = None
 
 
 class SeriesOut(BaseModel):
@@ -972,7 +980,8 @@ def _with_eta(
     ever left two (``_running_prefill_job``). For any other job:
     ``ring_jobs`` (WP APP-DL-STATS-1b) are the jobs whose
     ``bytes_per_second`` came from the ring's "current speed" window, never
-    diluted, so a ``preview`` remainder divides by it (source ``live``);
+    diluted, so a ``preview`` remainder divides by it (source ``live``;
+    a speed of 0 gives null for both fields, WP ETA-ZERO-1);
     otherwise (and always for a ``completeness`` remainder, whose MISS speed
     stays swept) the job's swept figure is used only when its window started
     at or after the job did.
@@ -990,8 +999,11 @@ def _with_eta(
             rate = live.runner_bytes_per_second if preview else live.runner_miss_bytes_per_second
             source = "live"
         elif preview and job.job_id in ring_jobs and job.bytes_per_second is not None:
-            rate = job.bytes_per_second
-            source = "live"
+            # WP ETA-ZERO-1: 0 is no speed to divide by, so "no value" (and no
+            # fall-through to the window rule, whose figure is the same 0).
+            if job.bytes_per_second > 0:
+                rate = job.bytes_per_second
+                source = "live"
         else:
             started = parse_utc_iso(job.started_at) if job.started_at else None
             if window_start is not None and started is not None and window_start >= started:
@@ -1316,13 +1328,11 @@ def _loading_sources(
         groups.setdefault(f"agent:{owner}" if owner else f"addr:{addr}", []).append((addr, entry))
     clients: list[LoadingSourceOut] = []
     for key, parts in groups.items():
+        addr = parts[0][0]
+        named = client_names.resolve_source(name_map, owners, addr)
         if key.startswith("agent:"):
-            client_id = key[len("agent:"):]
-            named = client_names.resolve_agent(name_map, owners, client_id)
             clients.append(row("client", key, named.display_name, parts))
         else:
-            addr = parts[0][0]
-            named = client_names.resolve_address(name_map, addr)
             clients.append(
                 row(
                     "client", key, named.display_name, parts,
@@ -1405,6 +1415,7 @@ def _series_point(
             bytes_per_second=rate,
             peak_bytes_per_second=rate,
             source="live",
+            covered_seconds=round(bucket.seconds),
         )
     clients = traffic.subtract(point.totals, runner_part)
     return SeriesPointOut(

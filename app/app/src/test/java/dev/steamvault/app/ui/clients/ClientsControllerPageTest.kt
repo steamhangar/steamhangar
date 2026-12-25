@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -78,5 +79,24 @@ class ClientsControllerPageTest {
         c.requestRemove("b")
         c.confirmRemove()
         assertEquals(mapOf("b" to 31_001L), c.removedAt)
+    }
+
+    @Test
+    fun `MUTATION PIN -- clients are loaded only after an answer, and a later failure keeps them (STATE-TRUTH-1-ANDROID)`() = runTest {
+        val repo = FakeClientsRepository(listOf(pc("a")))
+        repo.listError = VaultApiError.Network("down")
+        val c = ClientsController(repo, Strings)
+        assertFalse(c.loaded)
+        c.refreshOnce()
+        assertFalse("a failed poll is no answer", c.loaded)
+        assertEquals("down", c.loadError)
+        repo.listError = null
+        c.refreshOnce()
+        assertTrue(c.loaded)
+        assertNull(c.loadError)
+        repo.listError = VaultApiError.Network("down")
+        c.refreshOnce()
+        assertTrue(c.loaded)
+        assertEquals("the older rows survive", listOf("a"), c.clients.map { it.client_id })
     }
 }

@@ -315,7 +315,7 @@ private fun ClientsBody(
     }
 }
 
-/** "DEVICES" with the range chips on the right (kit `.tool`); the chips
+/** "Devices" with the range chips on the right (kit `.tool`); the chips
  * wrap under the label where the row is too narrow. No statistics (feed
  * disabled, old server): no range selector either. */
 @OptIn(ExperimentalLayoutApi::class)

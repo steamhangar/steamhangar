@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -23,6 +24,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,6 +82,8 @@ class JobCardLayoutTest {
         clientNote: String? = null,
         pausingNote: String? = null,
         refWord: String = "",
+        refPillShown: String = model.statusWord,
+        cardWidth: Dp = CARD_WIDTH,
     ) {
         composeRule.setContent {
             val base = LocalDensity.current
@@ -86,7 +91,7 @@ class JobCardLayoutTest {
                 SteamVaultTheme {
                     px = with(LocalDensity.current) { 1.dp.toPx() }
                     Column {
-                        Box(Modifier.width(CARD_WIDTH).testTag(CARD)) {
+                        Box(Modifier.width(cardWidth).testTag(CARD)) {
                             JobCard(
                                 model = model,
                                 speedLine = speedLine,
@@ -111,7 +116,7 @@ class JobCardLayoutTest {
                             )
                         }
                         Box(Modifier.wrapContentWidth(unbounded = true).testTag(REF_PILL)) {
-                            StatusPill(HeroStatus(model.kind, model.statusWord))
+                            StatusPill(HeroStatus(model.kind, model.statusWord), shown = refPillShown)
                         }
                     }
                 }
@@ -138,8 +143,23 @@ class JobCardLayoutTest {
         nodesUnder(tag) { it.config.getOrNull(SemanticsProperties.ContentDescription) == listOf(word) }.single().boundsInRoot
 
     /** The one Text node under [tag] that reads [text]. */
-    private fun textBounds(tag: String, text: String): Rect =
-        nodesUnder(tag) { n -> n.config.getOrNull(SemanticsProperties.Text)?.map { it.text } == listOf(text) }.single().boundsInRoot
+    private fun textBounds(tag: String, text: String): Rect = textNode(tag, text).boundsInRoot
+
+    private fun textNode(tag: String, text: String): SemanticsNode =
+        nodesUnder(tag) { n -> n.config.getOrNull(SemanticsProperties.Text)?.map { it.text } == listOf(text) }.single()
+
+    /** The lines of the card's [text] that end inside a word. */
+    private fun brokenWords(text: String): List<String> {
+        val results = mutableListOf<TextLayoutResult>()
+        val action = textNode(CARD, text).config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        composeRule.runOnUiThread { action?.invoke(results) }
+        val layout = results.single()
+        return (0 until layout.lineCount - 1).mapNotNull { line ->
+            val end = layout.getLineEnd(line)
+            val inside = !text[end - 1].isWhitespace() && !text[end].isWhitespace()
+            if (inside) text.substring(layout.getLineStart(line), end) else null
+        }
+    }
 
     @Test
     fun `MUTATION TARGET -- a long name wraps beside the pill, the long hold note and the buttons stay in the card`() {
@@ -191,38 +211,41 @@ class JobCardLayoutTest {
         assertTrue("the title block (name + meta) is not one traversal group: ${groups.map { g -> g.children.size }}", title != null)
     }
 
+    /**
+     * WP DL-CARD-NITS-1 (decision GC-PILL; was a KNOWN NIT of APP-DL-CARD-1):
+     * with the full word the pill took about 240dp and left the name about
+     * 55dp, so it broke inside "Wrenfield". The narrow card shows "GC paused",
+     * and TalkBack still reads the full word.
+     */
     @Test
-    fun `a GC hold's long pill leaves the name a usable column inside the card`() {
-        show(GC_HELD, refWord = GC_NAME_WORD)
+    fun `MUTATION TARGET -- a narrow GC hold shows the short label and breaks no word of the name or meta`() {
+        show(GC_HELD, refWord = GC_NAME_WORD, refPillShown = GC_SHORT)
         val card = bounds(CARD)
         val pill = pillBounds(CARD, GC_WORD)
         val ref = pillBounds(REF_PILL, GC_WORD)
-        assertEquals("the GC pill was squeezed", ref.width, pill.width, 0.5f)
+        assertEquals("the pill is not the one-line \"$GC_SHORT\" pill", ref.width, pill.width, 0.5f)
+        assertEquals("the pill wrapped", ref.height, pill.height, 0.5f)
         assertTrue("the GC pill leaves the card", pill.right <= card.right - 16 * px + 0.5f)
         val name = textBounds(CARD, GC_NAME)
         assertTrue("the name runs under the pill", name.right <= pill.left + 0.5f)
-        assertTrue("the name column is under 40dp (${name.width / px} dp)", name.width >= 40 * px)
         assertTrue("the name leaves the card", name.left >= card.left + 16 * px - 0.5f)
-    }
-
-    /**
-     * KNOWN NIT (APP-DL-CARD-1 review N3, kept for web parity): at 360dp /
-     * font 1.3 the "Garbage collection paused" pill (about 240dp) leaves the
-     * name about 55dp, less than "Wrenfield" needs, so the name breaks inside
-     * the word (the web `.nm{ overflow-wrap:anywhere }` does the same at a
-     * narrow column). The mono meta ("job #… · appid …") wraps line by line
-     * in the same ~55dp column. This test records that state; when a fix lands (pill
-     * under the name, or a shorter word), flip it to `>=`.
-     */
-    @Test
-    fun `KNOWN NIT -- next to the GC pill the name breaks inside a word at 360dp and font 1_3`() {
-        show(GC_HELD, refWord = GC_NAME_WORD)
-        val name = textBounds(CARD, GC_NAME)
         val word = bounds(REF_WORD)
         assertTrue(
-            "the name column (${name.width / px} dp) now fits \"$GC_NAME_WORD\" (${word.width / px} dp): the nit is fixed, flip this test",
-            name.width < word.width,
+            "the name column (${name.width / px} dp) does not fit \"$GC_NAME_WORD\" (${word.width / px} dp)",
+            name.width >= word.width - 0.5f,
         )
+        assertEquals("the name breaks inside a word", emptyList<String>(), brokenWords(GC_NAME))
+        assertEquals("the meta breaks inside a word", emptyList<String>(), brokenWords(GC_META))
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp")
+    fun `a wide GC hold shows the full word`() {
+        show(GC_HELD, refPillShown = GC_WORD, cardWidth = 576.dp)
+        val pill = pillBounds(CARD, GC_WORD)
+        val ref = pillBounds(REF_PILL, GC_WORD)
+        assertEquals("the pill is not the full \"$GC_WORD\" pill", ref.width, pill.width, 0.5f)
+        assertEquals("the pill wrapped", ref.height, pill.height, 0.5f)
     }
 
     @Test
@@ -267,7 +290,9 @@ class JobCardLayoutTest {
         const val META = "job #266 · appid 4010030"
         const val GC_NAME = "Wrenfield Static"
         const val GC_NAME_WORD = "Wrenfield"
+        const val GC_META = "job #268 · appid 4010030"
         const val GC_WORD = "Garbage collection paused"
+        const val GC_SHORT = "GC paused"
 
         /** The card's title style (DownloadsScreen.kt `jobCardTitleStyle`, web `.nm` --fs-4). */
         @androidx.compose.runtime.Composable

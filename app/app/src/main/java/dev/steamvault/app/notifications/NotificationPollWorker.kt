@@ -5,9 +5,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import dev.steamvault.app.net.VaultApiClient
+import dev.steamvault.app.net.buildVaultApiClient
 import dev.steamvault.app.net.error.VaultApiError
-import dev.steamvault.app.net.profile.buildConnectivityProfile
 import dev.steamvault.app.storage.EncryptedCredentialStore
 import kotlinx.coroutines.CancellationException
 
@@ -46,8 +45,8 @@ import kotlinx.coroutines.CancellationException
  *
  * ## Fail-soft rules
  *
- * - No vault-api connection configured (`buildConnectivityProfile` returns
- *   `null`) or no API key stored -- succeed silently (brief: "no connection
+ * - No vault-api connection configured or no API key stored
+ *   (`buildVaultApiClient` returns `null`) -- succeed silently (brief: "no connection
  *   ⇒ succeed silently"). Nothing to poll; not a worker failure.
  * - The fetch call throws [VaultApiError] (network down, auth failure,
  *   server error, unparsable response) -- succeed WITHOUT persisting a new
@@ -89,11 +88,7 @@ class NotificationPollWorker(
     override suspend fun doWork(): Result {
         return try {
             val credentialStore = EncryptedCredentialStore(applicationContext)
-            val profile = buildConnectivityProfile(credentialStore) ?: return Result.success()
-            val apiKey = credentialStore.getApiKey()
-            if (apiKey.isNullOrBlank()) return Result.success()
-
-            val client = VaultApiClient(profile, apiKeyProvider = { credentialStore.getApiKey().orEmpty() })
+            val client = buildVaultApiClient(credentialStore) ?: return Result.success()
             val snapshotStore = SharedPreferencesNotificationSnapshotStore(applicationContext)
 
             val (jobs, games, clients) = try {

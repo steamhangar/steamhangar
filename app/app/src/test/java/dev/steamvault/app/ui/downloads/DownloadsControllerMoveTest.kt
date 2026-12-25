@@ -8,11 +8,16 @@ import dev.steamvault.app.net.model.JobDetail
 import dev.steamvault.app.net.model.JobMoveOut
 import dev.steamvault.app.net.model.JobSummary
 import dev.steamvault.app.net.model.PrefillJobRef
+import dev.steamvault.app.polling.PollingIntervals
 import dev.steamvault.app.repo.GamesRepository
 import dev.steamvault.app.repo.JobsRepository
 import dev.steamvault.app.ui.downloads.logic.QueueMove
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -65,6 +70,7 @@ private class MoveStrings : DownloadsStrings {
 }
 
 /** WP D20: the controller half of reordering the queue. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class DownloadsControllerMoveTest {
     private fun order(c: DownloadsController) = c.jobs.sortedBy { it.queue_position }.map { it.id }
 
@@ -107,6 +113,27 @@ class DownloadsControllerMoveTest {
         assertEquals(listOf(1, 3, 2), order(c))
         gate.complete(Unit)
         advanceUntilIdle()
+    }
+
+    @Test
+    fun `MUTATION PIN -- a poll skipped for a move in flight is no answer (STATE-TRUTH-1-ANDROID)`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val c = DownloadsController(MoveJobs(gate), NoGamesRepo(), MoveStrings())
+        c.refreshJobsOnce()
+        c.moveQueued(this, 3, QueueMove.UP)
+        runCurrent()
+        assertTrue("precondition: the move is out", c.moveInFlight)
+        var answers = 0
+        val poll = launch { c.pollJobsForever(onAnswer = { answers++ }) }
+        runCurrent()
+        assertEquals(0, answers)
+        gate.complete(Unit)
+        runCurrent()
+        assertFalse(c.moveInFlight)
+        advanceTimeBy(PollingIntervals.JOBS_SLOW_MS)
+        runCurrent()
+        assertTrue("the next real poll counts", answers > 0)
+        poll.cancel()
     }
 
     @Test

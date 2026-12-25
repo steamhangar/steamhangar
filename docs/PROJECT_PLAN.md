@@ -499,21 +499,34 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       then the rollout Antrag follows
     - rc24 (operator cut 2026-12-25; waves and decisions in the roadmap,
       "rc24 cut"):
-      - [x] OUTPUT-TRIM-FAIL-1 (live check open, see the roadmap)
+      - [x] OUTPUT-TRIM-FAIL-1 (live check passed 2026-12-25)
       - [x] DESIGN-CHECK-1
       - [x] CAP503-NITS-1
       - [x] PROXY-VERSION-CHECK-1 (with ABOUT-CORE-RETAG-1)
       - [x] CORE-LIVE-PARITY-1
-      - [ ] DESIGN-FIX-1a (layout, touch, focus)
-      - [ ] DESIGN-FIX-1b (colours, texts)
-      - [ ] STATE-TRUTH-1 (loading and error are not "empty")
-      - [ ] DL-STATS-NITS-1
-      - [ ] CAP503-NAME-1
-      - [ ] DL-CARD-NITS-1 (with APP-DL-CARD-SHOT-1)
-      - [ ] ANDROID-TWIN-DETAIL-1a
-      - [ ] ANDROID-TWIN-DETAIL-1b
-      - [ ] EXPERT-SWITCH-NITS-1
-      - [ ] goldens round, RC24-RELEASE-NOTES-1, tag
+      - [x] CI-NIGHTLY-2 (two flaky checks in verify-stack)
+      - [ ] RC23-FIRST-PREFILL-1 (a prefill succeeds on rc23)
+      - [x] DESIGN-FIX-1a (layout, touch, focus)
+      - [x] DESIGN-FIX-1b (colours, texts)
+      - [x] STATE-TRUTH-1 (web; loading and error are not "empty"; the
+        app follows as STATE-TRUTH-1-ANDROID)
+      - [x] DL-STATS-NITS-1 (the ETA value is ETA-ZERO-1 below)
+      - [x] CAP503-NAME-1
+      - [x] DL-CARD-NITS-1 (with APP-DL-CARD-SHOT-1)
+      - [x] STATE-TRUTH-1-ANDROID
+      - [x] ETA-ZERO-1 (ADR-0016 exception)
+      - [x] SERVER-SWITCH-1 (app: old server polled with the new key)
+      - [x] META-PANEL-STALE-1
+      - [x] ANDROID-TWIN-DETAIL-1a
+      - [x] ANDROID-TWIN-DETAIL-1b
+      - [x] CCARD-FIT-1 (web: client card wider than its list)
+      - [x] EXPERT-SWITCH-NITS-1
+      - [x] goldens round, RC24-RELEASE-NOTES-1
+      - [ ] tag (operator's yes)
+    - first rc after rc24 (operator decision 2026-12-25, details in the
+      roadmap):
+      - [ ] FINISH-INTERRUPTED-1 (finish a Steam download that a PC started
+        and did not complete, at night or as automatic downloads are set)
     - v0.2.0 rename: D18 incl. logo, LAUNCHER-PREP-1
     - v0.3.0 privacy: D22 then LIBRARY-META-1d
     - v0.4.0 agents and devices: Weg B for agents with the installer (D6

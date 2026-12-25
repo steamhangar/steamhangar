@@ -77,8 +77,10 @@ export function formatClockHHMM(ms) {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** @param {number | null} lastSuccessMs */
+/** WP STATE-TRUTH-1: without any success in this page life there is no
+ * "last data" to show and no connection that was lost.
+ * @param {number | null} lastSuccessMs */
 export function connectionLostText(lastSuccessMs) {
-  const when = typeof lastSuccessMs === "number" ? ` (last update ${formatClockHHMM(lastSuccessMs)})` : "";
-  return `Lost connection to the vault — showing the last data received${when}. Retrying…`;
+  if (typeof lastSuccessMs !== "number") return "No connection to the vault — no data received yet. Retrying…";
+  return `Lost connection to the vault — showing the last data received (last update ${formatClockHHMM(lastSuccessMs)}). Retrying…`;
 }

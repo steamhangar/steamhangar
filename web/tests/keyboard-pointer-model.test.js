@@ -49,7 +49,7 @@
  *    universal selector so every focusable element gets it for free, no real
  *    interactive class suppresses it outright (the ONE real exception —
  *    `.search input`/`.inp input`'s `outline:none` — is a deliberate,
- *    documented substitution via `:focus-within` on the wrapper, not a
+ *    documented substitution: the wrapper draws the ring, not a
  *    removed indicator, and is asserted as exactly that), and the three
  *    known overflow-clipped containers (`.segs button`, `.hrow > button`,
  *    `.depotwrap.sh .depot`) each carry their own `outline-offset:-2px`
@@ -304,6 +304,7 @@ const ORDER_DEPENDENT_PAIRS = [
   { hover: ".btn:hover", state: ".btn:disabled" },
   { hover: ".btn:hover", state: '.btn[aria-disabled="true"]' },
   { hover: ".notif:hover", state: ".notif.unread" },
+  { hover: ".tab:hover", state: '.tab[aria-selected="true"]' },
 ];
 
 for (const { hover, state } of ORDER_DEPENDENT_PAIRS) {
@@ -414,10 +415,10 @@ test("real cross-section: no rule for a representative set of interactive classe
 // The one real, deliberate exception — documented so it cannot be mistaken
 // for an oversight the cross-section pin above should have caught (it is
 // intentionally NOT in FOCUS_CROSS_SECTION: these two are text inputs whose
-// wrapper substitutes a `:focus-within` border-color change for the ring,
-// same visible "something changed" contract, just styled differently — see
-// css/app.css's ".search"/".inp" sections, WP 4a.3/4a.6, both pre-existing).
-test("documented exception: .search input / .inp input suppress outline but their wrapper shows :focus-within instead", () => {
+// wrapper draws the 2px ring for them, plus a `:focus-within` border-color
+// change — see css/app.css's ".search"/".inp" sections, WP 4a.3/4a.6; the
+// wrapper ring is WP DESIGN-FIX-1a and pinned in css-design-fix-1a.test.js).
+test("documented exception: .search input / .inp input suppress their own outline, the wrapper shows the focus instead", () => {
   // Both selectors are comma-list members of a combined rule in the real
   // CSS (`.search input{...}` standalone, `input.inp, .inp input{...}`
   // together) — extractRulesWithMediaContext splits comma lists into one

@@ -346,7 +346,7 @@ class TrafficApiTest {
             MockResponse().setBody(
                 """{"event_feed":$okFeed,"range":"1h","tier":"1m","bucket_seconds":60,"range_start":"2026-10-14T11:01:00Z",
                 "points":[{"t":"2026-10-14T11:01:00Z","bytes_served":1000,"hit_bytes":200,"miss_bytes":100,"requests":3,"runner_bytes":700,
-                  "bytes_per_second":16.7,"peak_bytes_per_second":16.7,"source":"live","runner_hit_bytes":400,"runner_miss_bytes":300},
+                  "bytes_per_second":16.7,"peak_bytes_per_second":16.7,"source":"live","runner_hit_bytes":400,"runner_miss_bytes":300,"covered_seconds":42},
                   {"t":"2026-10-14T11:02:00Z","bytes_served":0,"hit_bytes":0,"miss_bytes":0,"requests":0,"runner_bytes":0,
                   "bytes_per_second":0.0,"peak_bytes_per_second":0.0}]}""",
             ),
@@ -357,6 +357,9 @@ class TrafficApiTest {
         // A server before rc21: the split is absent, not zero.
         assertNull(s.points.last().runner_hit_bytes)
         assertNull(s.points.last().runner_miss_bytes)
+        // WP DL-STATS-NITS-1: absent on an older server.
+        assertEquals(42, s.points.first().covered_seconds)
+        assertNull(s.points.last().covered_seconds)
     }
 
     @Test

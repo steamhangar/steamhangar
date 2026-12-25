@@ -87,7 +87,7 @@ class AndroidDl1WiringTest {
         assertCalledFrom(stats, "val hero = heroFigures(throughput, rateCap, poll.unsupported)", "DownloadsStatsHeader")
         assertCalledFrom(stats, "if (hero.status != null) StatusPill(hero.status)", "HeroLive")
         assertCalledFrom(stats, "StatusIcon(kind = status.kind, size = StatusIconSize.SMALL)", "StatusPill")
-        assertCalledFrom(stats, "Text(status.text,", "StatusPill")
+        assertCalledFrom(stats, "Text(shown,", "StatusPill")
         assertCalledFrom(stats, "clearAndSetSemantics { contentDescription = status.text }", "StatusPill")
     }
 

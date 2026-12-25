@@ -35,7 +35,7 @@ class DemoClientPriorityTest {
         assertTrue(cp.holding)
         assertFalse(cp.restored)
         assertEquals("10.0.0.42", cp.clients.single().addr)
-        assertNull("no name is set for that address in the demo", cp.clients.single().name)
+        assertEquals("named as in Loading now", "demo-livingroom-pc", cp.clients.single().name)
         assertEquals(Instant.parse(cp.last_client_at).plusSeconds(120L), Instant.parse(cp.resume_at))
         assertEquals(listOf(900_102), cp.paused_job_ids)
         assertEquals(listOf(900_101), cp.override_job_ids)
@@ -47,9 +47,26 @@ class DemoClientPriorityTest {
         assertEquals("queued", gc.status)
         assertEquals("gc", gc.type)
         val notes = clientPriorityNotes(partitionJobs(jobs), state.clientPriority(), Instant.now(), utc)
-        assertTrue(notes.hold.getValue(900_102).startsWith("Paused to give 10.0.0.42 the full speed"))
-        assertEquals("Runs alongside 10.0.0.42 by your choice.", notes.alongside.getValue(900_101))
-        assertTrue(notes.queue!!.startsWith("Queued downloads wait to give 10.0.0.42"))
+        assertTrue(notes.hold.getValue(900_102).startsWith("Paused to give demo-livingroom-pc the full speed"))
+        assertEquals("Runs alongside demo-livingroom-pc by your choice.", notes.alongside.getValue(900_101))
+        assertTrue(notes.queue!!.startsWith("Queued downloads wait to give demo-livingroom-pc"))
+    }
+
+    @Test
+    fun `MUTATION PIN -- the hold and Loading now name the device the same, also after a rename`() {
+        val state = held()
+        fun loadingNow() = demoLoadingSources(100_000_000.0, 20_000_000.0, state.trafficSnapshot())
+            .single { it.addresses == listOf("10.0.0.42") }.name
+        fun holdName() = state.clientPriority().clients.single().name
+        assertEquals("demo-livingroom-pc", loadingNow())
+        assertEquals("demo-livingroom-pc", holdName())
+        state.setClientName("10.0.0.42", "Living room")
+        assertEquals("Living room", loadingNow())
+        assertEquals("Living room", holdName())
+        state.clearClientName("10.0.0.42")
+        // Without the agent only the address is left: no name, the text shows the address.
+        state.removeClient("demo-livingroom-pc")
+        assertNull(holdName())
     }
 
     @Test
@@ -101,7 +118,7 @@ class DemoClientPriorityTest {
         assertNull(resumed.pause_reason)
         assertTrue(resumed.client_override)
         assertEquals(
-            ClientPriorityWording.OVERRIDE_SEEN.replace("{devices}", "10.0.0.42"),
+            ClientPriorityWording.OVERRIDE_SEEN.replace("{devices}", "demo-livingroom-pc"),
             clientPriorityNotes(partitionJobs(listOf(resumed)), state.clientPriority(), Instant.now(), utc).alongside[900_102],
         )
     }

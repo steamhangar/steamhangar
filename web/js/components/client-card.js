@@ -14,7 +14,7 @@
  * Renders `lib/clients-page.js`'s `clientCardModel` and nothing else: no
  * figure or wording is computed here. The kit styles (`.kit .ccard …` in
  * css/kit.css) apply because the Clients view root carries `kit`; the
- * zones stack below a 700px container width (`@container`, not a viewport
+ * zones stack below an 806px container width (`@container`, not a viewport
  * breakpoint). The card keeps the `clcard` class and the `data-role` hooks
  * of the pre-CLIENTS-4 card, so the view's focus restore and the wiring
  * tests address the same nodes.

@@ -520,8 +520,8 @@ class DemoState private constructor(
      * WP CAP-503-FIX-1b: `GET /v1/client-priority` in demo mode (web demo
      * twin). While the hold lasts: holding, a device -- the online demo
      * agent's address -- seen just now, resuming one idle gap (120 s) later,
-     * named like the real route (the Clients page name, `null` when none is
-     * set). After it: not holding, the last sighting one idle gap before the
+     * named like the real route (as in "Loading now": the Clients page name,
+     * else the agent's). After it: not holding, the last sighting one idle gap before the
      * end. Without [withClientHold]: never held.
      */
     @Synchronized
@@ -537,7 +537,7 @@ class DemoState private constructor(
             resume_at = if (held) now.plusSeconds(120L).toString() else null,
             idle_gap_seconds = 120,
             clients = if (held) {
-                listOf(ClientLoadOut(addr = DEMO_HOLD_ADDR, name = clientNames[DEMO_HOLD_ADDR], miss_bytes_per_second = 9_400_000.0))
+                listOf(ClientLoadOut(addr = DEMO_HOLD_ADDR, name = demoDeviceName(DEMO_HOLD_ADDR, clients, clientNames), miss_bytes_per_second = 9_400_000.0))
             } else {
                 emptyList()
             },

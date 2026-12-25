@@ -125,7 +125,12 @@ at the end, under a dated heading, one entry each with the WP that proved it.
 ## 2026-10-09/10 — rc13 night run (CORE-FIX-4d, WEB-FEAT-6, DEPS-1, HYG-1, WEB-FIX-10, AGENT-FIX-3)
 - verify-stack step 10h (global cap, live) still flakes under load
   despite 93542a1 (1 of 2 slow requests held after 15 s); a rerun was
-  green. Open follow-up.
+  green. Cause found 2026-12-25 (CI-NIGHTLY-2), very likely the same: with
+  `PYTHONUNBUFFERED=1` (set in `api/Dockerfile`) a threaded `print()` writes
+  text and newline separately, so log lines merge and `grep -c '^host '`
+  undercounts. Log from threads with one `os.write()` per line.
+- sslip.io and nip.io share their name servers, so one is no fallback for
+  the other; verify-stack uses traefik.me as the second provider.
 
 ## 2026-10-13/14 — rc15/rc16 (D9, D10, UPD-5, UPD-6, D15a-c)
 - Behind Docker published ports (userland proxy / NAT) vault-api sees the

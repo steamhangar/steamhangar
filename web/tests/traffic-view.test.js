@@ -229,6 +229,24 @@ test("graph label and start caption", () => {
   assert.equal(seriesStartText({ range: "all", points: [{ t: "2026-09-01T00:00:00Z" }] }), "since 2026-09-01");
 });
 
+test("WP DL-STATS-NITS-1: the graph's 'highest' names the covered seconds of a partly covered bucket", () => {
+  const series = (covered) => ({
+    range: "24h",
+    bucket_seconds: 300,
+    points: [{ bytes_per_second: 1 }, { bytes_per_second: 9, ...(covered === undefined ? {} : { covered_seconds: covered }) }],
+  });
+  assert.equal(highestBucketSeconds(series(287)), 287);
+  assert.equal(highestSuffix(series(287)), " (4 min 47 s avg)");
+  assert.equal(highestPeriodText(series(287)), "The highest point is an average over 4 minutes 47 seconds.");
+  assert.equal(highestSuffix(series(42)), " (42 s avg)");
+  assert.equal(highestPeriodText(series(61)), "The highest point is an average over 1 minute 1 second.");
+  // A fully covered bucket, a swept point (null), an older server (absent), a bad value: the bucket length.
+  for (const covered of [300, null, undefined, 0]) assert.equal(highestSuffix(series(covered)), " (5 min avg)");
+  // Only the highest point's own period counts.
+  const older = { range: "24h", bucket_seconds: 300, points: [{ bytes_per_second: 9 }, { bytes_per_second: 1, covered_seconds: 42 }] };
+  assert.equal(highestSuffix(older), " (5 min avg)");
+});
+
 test("WP APP-DL-STATS-1: the graph's 'highest' names the period its point averages; the note says why it can top the limit", () => {
   assert.deepEqual([5, 15, 60, 300, 3600, 86400].map(bucketShort), ["5 s", "15 s", "1 min", "5 min", "1 h", "1 day"]);
   assert.equal(bucketShort(0), "");

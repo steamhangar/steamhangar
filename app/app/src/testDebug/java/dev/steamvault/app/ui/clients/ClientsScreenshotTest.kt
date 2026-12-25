@@ -120,7 +120,7 @@ class ClientsScreenshotTest {
     /** WP APP-DL-CARD-1 (operator report 2026-11-01): the Downloads job card,
      * the reported surface -- a held card with a long name and the long
      * CAP-503 hold note, a running card that pauses for a device (speed line,
-     * client note, stop note), and a held GC card with its long pill. */
+     * client note, stop note), and a held GC card with its short pill label (WP DL-CARD-NITS-1). */
     @Test
     fun downloads_job_card_360dp_font130() =
         shoot("downloads_job_card_360dp_font130", widthDp = 360, heightDp = 1200, fontScale = 1.3f, page = Page.JOB_CARDS)
@@ -210,7 +210,7 @@ class ClientsScreenshotTest {
         // WP ANDROID-REDESIGN-1a: the agent rows joined the cards (one card per
         // device): tiles, the outdated pill and box, health row, Remove agent.
         // Displayed, not only composed: the page opens at the top, tiles first.
-        composeRule.onNode(hasText("CONNECTED"), useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNode(hasText("Connected"), useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNode(hasText("Agent outdated"), useUnmergedTree = true).assertExists()
         composeRule.onNode(hasText("Agent version differs from the server"), useUnmergedTree = true).assertExists()
         composeRule.onNode(hasText("1 outdated"), useUnmergedTree = true).assertExists()

@@ -29,7 +29,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 
-from vault_api import cache_completeness, client_names, deletion, tool_apps
+from vault_api import agent_reports, cache_completeness, client_names, deletion, tool_apps
 from vault_api import jobs as jobs_queue
 from vault_api.client_priority import ClientPriority
 from vault_api.auth import require_api_key
@@ -778,9 +778,10 @@ class ClientLoadOut(BaseModel):
     """One device loading from the internet through the cache."""
 
     addr: str
-    #: The name set for this address on the Clients page, if any. The
-    #: Downloads page's ``loading_sources`` rows (``/v1/throughput/live``)
-    #: carry the full device row for the same window.
+    #: The device's name exactly as "Loading now" shows it
+    #: (``client_names.resolve_source``): the name set on the Clients page,
+    #: else the PC name of the agent that owns the address; ``null`` when
+    #: only the address is known. Two addresses of one agent share a name.
     name: str | None = None
     #: Its MISS bytes per second in the live "now" window.
     miss_bytes_per_second: float
@@ -838,6 +839,11 @@ def get_client_priority(
         paused = jobs_queue.client_paused_ids(conn)
         overrides = jobs_queue.client_override_ids(conn)
         names = client_names.ip_names(conn) if state.clients else {}
+        owners = agent_reports.address_owners(conn) if state.clients else {}
+
+    def device_name(addr: str) -> str | None:
+        shown = client_names.resolve_source(names, owners, addr).display_name
+        return None if shown == addr else shown
 
     def iso(moment: datetime | None) -> str | None:
         return None if moment is None else jobs_queue.to_utc_iso(moment)
@@ -852,7 +858,7 @@ def get_client_priority(
         clients=[
             ClientLoadOut(
                 addr=c.addr,
-                name=client_names.resolve_address(names, c.addr).name,
+                name=device_name(c.addr),
                 miss_bytes_per_second=c.miss_bytes_per_second,
             )
             for c in state.clients

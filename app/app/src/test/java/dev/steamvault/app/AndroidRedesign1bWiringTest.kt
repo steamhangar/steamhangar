@@ -129,7 +129,8 @@ class AndroidRedesign1bWiringTest {
 
     @Test
     fun `MUTATION PIN -- the toolbar holds search, chips, sort, layout, Filters and Select`() {
-        assertCalledFrom(library, "FilterChipsRow(counts = counts, selectedKey = controller.filterKey, onSelect = { controller.filterKey = it })", "LibraryScreen")
+        assertCalledFrom(library, "FilterChipsRow(\n                    counts = counts,\n                    known = controller.gamesKnown,", "LibraryScreen")
+        assertCalledFrom(library, "onSelect = { controller.filterKey = it },", "LibraryScreen")
         assertCalledFrom(library, "        chips()", "LibraryToolbar")
         assertCalledFrom(library, "leadingIcon = { SearchGlyph() },", "LibraryToolbar")
         assertCalledFrom(library, "SortRow(", "LibraryToolbar")

@@ -232,3 +232,8 @@ at the end, under a dated heading, one entry each with the WP that proved it.
   semantics node; pin it with an unmerged-tree count of `Role.Switch`
   nodes, and pin a `heightIn` minimum at a width where the text does not
   wrap, or the assert passes without it (APP-EXPERT-SWITCH-1).
+- `TextLayoutResult.hasVisualOverflow` read through semantics is true for
+  uncut plain-String text narrower than its slot: Compose rebuilds that
+  layout at the offered width. To test for a cut, compare line edges, the
+  last line's bottom and the last drawn character with the node size
+  (`assertNotCut` in `TwinDetailLayoutTest`, ANDROID-TWIN-DETAIL-1a).

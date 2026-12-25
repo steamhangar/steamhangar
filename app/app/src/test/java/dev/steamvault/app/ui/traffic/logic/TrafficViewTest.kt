@@ -253,6 +253,31 @@ class TrafficViewTest {
         assertNull(graphGeometryToShow(flat, "24h", false, 300f, 60f))
     }
 
+    /** WP DL-STATS-NITS-1 (web traffic-view.test.js, same cases): a partly
+     * covered newest bucket is named by the seconds it covers. */
+    @Test
+    fun `WP DL-STATS-NITS-1 -- the highest caption names the covered seconds of a partly covered bucket`() {
+        fun series(covered: Int?) = SeriesOut(
+            range = "24h",
+            bucket_seconds = 300,
+            points = listOf(point("a", 1.0), point("b", 9.0).copy(covered_seconds = covered)),
+        )
+        assertEquals(287, highestBucketSeconds(series(287)))
+        assertEquals(" (4 min 47 s avg)", highestSuffix(series(287)))
+        assertEquals("The highest point is an average over 4 minutes 47 seconds.", highestPeriodText(series(287)))
+        assertEquals(" (42 s avg)", highestSuffix(series(42)))
+        assertEquals("The highest point is an average over 1 minute 1 second.", highestPeriodText(series(61)))
+        // A fully covered bucket, a swept point or an older server (null), a bad value: the bucket length.
+        for (covered in listOf(300, null, 0)) assertEquals(" (5 min avg)", highestSuffix(series(covered)))
+        // Only the highest point's own period counts.
+        val older = SeriesOut(
+            range = "24h",
+            bucket_seconds = 300,
+            points = listOf(point("a", 9.0), point("b", 1.0).copy(covered_seconds = 42)),
+        )
+        assertEquals(" (5 min avg)", highestSuffix(older))
+    }
+
     /** WP APP-DL-STATS-1 (web traffic-view.test.js, same cases): the "highest"
      * caption names its point's period; the note explains it next to the limit. */
     @Test
