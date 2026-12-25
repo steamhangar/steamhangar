@@ -188,6 +188,24 @@ export function jobStatusWord(job) {
   return table[job.status] || job.status;
 }
 
+/**
+ * WP DL-CARD-NITS-1 (decision GC-PILL): the short label the job card's pill
+ * shows instead of a long garbage-collection word while the card is narrow
+ * (kit.css `@container jobtitle`); the full word stays the accessible name.
+ * Keyed by the full word. The card only ever shows the running and the
+ * paused one. Android twin: `JOB_SHORT_WORD` in JobPartition.kt, pinned by
+ * PauseGcWebTwinTest.
+ */
+export const JOB_SHORT_WORD = Object.freeze({
+  "Garbage collection queued": "GC queued",
+  "Collecting garbage": "GC running",
+  "Garbage collection paused": "GC paused",
+  "Garbage collected": "GC done",
+  "Garbage collection failed": "GC failed",
+  "Garbage collection cancelled": "GC cancelled",
+  "GC dry run (nothing deleted)": "GC dry run",
+});
+
 /** The words for the two derived kinds (WP WEB-FEAT-6). Literal copies of
  * components/status-icon.js's STATUS_LABEL values — that module builds
  * DOM, this one stays pure; web/tests/update-verify.test.js pins them

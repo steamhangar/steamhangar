@@ -44,6 +44,17 @@ class PauseGcWebTwinTest {
     }
 
     @Test
+    fun `job-partition js has the same short pill labels`() {
+        val js = web("lib/job-partition.js")
+        val table = Regex("""export const JOB_SHORT_WORD = Object\.freeze\(\{(.*?)\}\);""", RegexOption.DOT_MATCHES_ALL).find(js)
+            ?: error("GRAMMAR DRIFT: no 'export const JOB_SHORT_WORD = Object.freeze({...});' in job-partition.js -- widen this regex")
+        val webWords = Regex("\"([^\"]+)\": \"([^\"]+)\"").findAll(table.groupValues[1]).associate { it.groupValues[1] to it.groupValues[2] }
+        assertEquals("VALUE DRIFT: update JOB_SHORT_WORD in JobPartition.kt", webWords, JOB_SHORT_WORD)
+        assertEquals("GC paused", JOB_SHORT_WORD[jobStatusWordOfPausedGc()])
+        assertEquals("GC dry run", JOB_SHORT_WORD[GC_DRY_RUN_DONE_WORD])
+    }
+
+    @Test
     fun `gc-flow js paused text equals the detail sheet string`() {
         val text = androidString("detail_gc_paused")
         assertEquals("GC paused — resume it on the Downloads page.", text)

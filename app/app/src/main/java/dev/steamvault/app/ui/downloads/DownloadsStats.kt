@@ -408,9 +408,12 @@ internal fun partsText(parts: List<HeroPart>): AnnotatedString = buildAnnotatedS
  * ("Cached" for Serving) would contradict it. WP APP-DL-CARD-1: the job
  * card's pill too (web `createPill` on both), so the card and the
  * Throughput card share one pill.
+ *
+ * @param shown the visible label when it is shorter than the word
+ *   (WP DL-CARD-NITS-1); TalkBack always reads [HeroStatus.text].
  */
 @Composable
-internal fun StatusPill(status: HeroStatus) {
+internal fun StatusPill(status: HeroStatus, shown: String = status.text) {
     // WP PILL-TONE-1: one tone per state, the disc's (toneFor), no local copy.
     val tone = toneFor(status.kind)
     Row(
@@ -421,7 +424,7 @@ internal fun StatusPill(status: HeroStatus) {
             .clearAndSetSemantics { contentDescription = status.text },
     ) {
         StatusIcon(kind = status.kind, size = StatusIconSize.SMALL)
-        Text(status.text, style = MaterialTheme.typography.labelMedium, color = pillTextColor(tone), modifier = Modifier.padding(start = 6.dp))
+        Text(shown, style = MaterialTheme.typography.labelMedium, color = pillTextColor(tone), modifier = Modifier.padding(start = 6.dp))
     }
 }
 

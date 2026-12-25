@@ -143,6 +143,26 @@ class JobCardDesignTwinTest {
     }
 
     @Test
+    fun `the pill's short label follows the web's 380px title row, the font scale counted in`() {
+        assertTrue("kit.css: the title row is no longer the `jobtitle` container", kitCss.contains(".kit .job .t{ container:jobtitle / inline-size; }"))
+        assertTrue(
+            "kit.css no longer switches the pill label at `@container jobtitle (width < 380px)` -- update JOB_PILL_FULL_MIN",
+            kitCss.contains("@container jobtitle (width < ${JOB_PILL_FULL_MIN.value.toInt()}px){"),
+        )
+        assertTrue("a 360dp phone at font 1.3", jobPillUsesShort(304.dp, 1.3f))
+        assertTrue("a 411dp phone at font 1.0", jobPillUsesShort(355.dp, 1f))
+        assertTrue(jobPillUsesShort(379.dp, 1f))
+        assertFalse("from 380dp the full word fits", jobPillUsesShort(380.dp, 1f))
+        assertTrue("the same row at font 1.3 is narrow again", jobPillUsesShort(480.dp, 1.3f))
+        assertFalse(jobPillUsesShort(500.dp, 1.3f))
+    }
+
+    @Test
+    fun `the detail sheet's Delete has the same danger edge`() {
+        assertCalledFrom("$base/ui/detail/GameDetailSheet.kt", "border = vaultDangerButtonBorder(enabled = true),", "LoadedDetailBody")
+    }
+
+    @Test
     fun `Cancel's edge is the web danger button mix`() {
         assertTrue(
             "kit.css `.kit .btn.danger` no longer mixes --danger 45 % into --line",
@@ -164,7 +184,8 @@ class JobCardDesignTwinTest {
 
     @Test
     fun `MUTATION PIN -- the card draws the shared pill, the bold figures and the web spacing`() {
-        assertCalledFrom(screen, "StatusPill(HeroStatus(model.kind, model.statusWord))", "JobCard")
+        assertCalledFrom(screen, "StatusPill(HeroStatus(model.kind, model.statusWord), shown = pillLabel)", "JobCard")
+        assertCalledFrom(screen, "val short = jobPillUsesShort(maxWidth, LocalDensity.current.fontScale)", "JobCard")
         assertCalledFrom(screen, "text = partsText(jobFigureParts(speedLine.text)),", "JobCard")
         assertCalledFrom(screen, "Modifier.padding(horizontal = JOB_CARD_PADDING_H, vertical = JOB_CARD_PADDING_V),", "JobCard")
         assertCalledFrom(screen, "verticalArrangement = Arrangement.spacedBy(JOB_CARD_GAP),", "JobCard")
@@ -174,7 +195,7 @@ class JobCardDesignTwinTest {
         assertCalledFrom(screen, "Text(model.name, style = jobCardTitleStyle())", "JobCard")
         assertCalledFrom(screen, "MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium)", "jobCardTitleStyle")
         // Meta and figures in Dim (web `.meta` / `.m2{ color:var(--dim) }`).
-        assertCalledFrom(screen, "style = JobCardMetaStyle,\n                        color = VaultColors.Dim,", "JobCard")
+        assertCalledFrom(screen, "style = JobCardMetaStyle,\n                            color = VaultColors.Dim,", "JobCard")
         assertCalledFrom(screen, "style = JobCardFigureStyle,\n                    color = VaultColors.Dim,", "JobCard")
         val code = stripComments(read(screen))
         val start = code.indexOf("internal fun JobCard(")

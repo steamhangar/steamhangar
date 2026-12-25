@@ -19,6 +19,7 @@ const dom = createFakeDom();
 globalThis.document = dom.document;
 
 const { createJobCard, fillJobSpeed } = await import("../js/components/job-row.js");
+const { JOB_SHORT_WORD, jobStatusWord } = await import("../js/lib/job-partition.js");
 const { jobFigureParts, jobSpeedText, JOB_FIGURE_PATTERN, VERIFY_SPEED_TEXT } = await import("../js/lib/traffic-view.js");
 
 const read = (...p) => readFileSync(new URL(`../${p.join("/")}`, import.meta.url), "utf8");
@@ -135,6 +136,44 @@ test("kit.css: the card spacing is on the scale, the name is a card title, figur
   assert.match(bold || "", /color:var\(--text\); font-weight:500;/);
   // The notes keep their rule (the long held note wraps beside it).
   assert.match(ruleBody(kitCss, ".kit .job .holdnote, .kit .job .stopnote") || "", /border-left:2px solid var\(--line\); padding-left:var\(--sp-2\);/);
+});
+
+test("GC pill: the short label is there but aria-hidden, the full word is the accessible name", () => {
+  const pillOf = (word) =>
+    createJobCard({ job: { id: 8, appid: 80, status: "paused" }, title: "Eight", kind: "paused", word, held: true }).querySelector('[data-role="job-pill"]');
+  for (const [word, short] of [["Garbage collection paused", "GC paused"], ["Collecting garbage", "GC running"]]) {
+    const pill = pillOf(word);
+    const full = pill.querySelector(".pfull");
+    assert.equal(full.textContent, word);
+    assert.equal(full.getAttribute("aria-hidden"), null, "the full word must stay readable");
+    assert.equal(pill.querySelector(".pshort").textContent, short);
+    assert.equal(pill.querySelector(".pshort").getAttribute("aria-hidden"), "true", "else it is read twice");
+    assert.equal(pill.querySelectorAll(".sr-only").length, 0, "no icon fallback word beside the text");
+  }
+  const plain = pillOf("Paused");
+  assert.equal(plain.textContent, "Paused");
+  assert.equal(plain.querySelectorAll(".pshort").length, 0, "a word without a short label is plain text");
+});
+
+test("GC pill: every garbage-collection word has a short label", () => {
+  const gc = (status, extra = {}) => jobStatusWord({ type: "gc", status, ...extra });
+  const words = ["queued", "running", "paused", "done", "error", "cancelled"].map((s) => gc(s));
+  words.push(gc("done", { gc_execute: false }));
+  assert.deepEqual(words.map((w) => JOB_SHORT_WORD[w]), ["GC queued", "GC running", "GC paused", "GC done", "GC failed", "GC cancelled", "GC dry run"]);
+  assert.equal(Object.keys(JOB_SHORT_WORD).length, words.length, "no entry for a word nobody writes");
+});
+
+test("kit.css: the short label shows under 380px of the title row, the full word is only hidden visually", () => {
+  assert.equal(ruleBody(kitCss, ".kit .job .pill .pshort"), " display:none; ", "hidden by default");
+  assert.match(kitCss, /\.kit \.job \.t\{ container:jobtitle \/ inline-size; \}/);
+  const at = kitCss.indexOf("@container jobtitle (width < 380px){");
+  assert.ok(at >= 0, "the width rule (Android twin JOB_PILL_FULL_MIN)");
+  const block = kitCss.slice(at, kitCss.indexOf("\n}\n", at));
+  assert.match(block, /\.pshort\{ display:inline; \}/);
+  const full = /\.pfull\{([^}]*)\}/.exec(block);
+  assert.ok(full, ".pfull rule");
+  assert.match(full[1], /position:absolute;[^]*clip:rect\(0,0,0,0\);/);
+  assert.doesNotMatch(full[1], /display:none|visibility/, "display:none would drop the accessible name");
 });
 
 test("MUTATION PIN: the Downloads view writes the speed line through fillJobSpeed", () => {

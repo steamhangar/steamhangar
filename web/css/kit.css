@@ -567,6 +567,22 @@
 .kit .job.held{ border-color:var(--line-soft); }
 .kit .job .t{ display:flex; justify-content:space-between; gap:var(--sp-3); align-items:center; }
 .kit .job .t > div{ min-width:0; }
+/* WP DL-CARD-NITS-1 (decision GC-PILL): the pill stays on one line. When the
+   title row is under 380px (the longest pill, "Garbage collection paused"
+   ~182px, the 12px gap and the one-line meta ~178px need 372px), a pill
+   with a short label shows that ("GC paused"); the full word stays in the
+   a11y tree (like .sr-only). The row is its own container, because the
+   desktop columns are narrow too. Android twin: JOB_PILL_FULL_MIN. */
+.kit .job .t{ container:jobtitle / inline-size; }
+.kit .job .pill .pshort{ display:none; }
+@container jobtitle (width < 380px){
+  .kit .job .pill{ position:relative; }
+  .kit .job .pill .pshort{ display:inline; }
+  .kit .job .pill .pfull{
+    position:absolute; width:1px; height:1px; padding:0;
+    overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0;
+  }
+}
 .kit .job .nm{ font-size:var(--fs-4); font-weight:500; overflow-wrap:anywhere; }
 .kit .job .meta{ font:var(--fs-1) var(--mono); color:var(--dim); }
 .kit .bar{ height:6px; border-radius:999px; background:var(--raised-2); overflow:hidden; }
