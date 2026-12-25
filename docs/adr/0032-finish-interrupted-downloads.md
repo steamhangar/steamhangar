@@ -156,6 +156,7 @@ An app counts when both hold:
    last report or from the start of vault-api, whichever is later. A clock jump
    or a pause of the server (suspended host, frozen container) counts as a new
    start: during it no report could arrive, or the age of one is unknown.
+   Gaps of up to 2 minutes beyond the usual minute between ticks are ignored.
 
 A reboot or a short sleep ends within the 25 minutes. While the PC is online
 it finishes its own download.
@@ -182,6 +183,8 @@ it finishes its own download.
 - A renamed PC leaves its old id behind. The old id counts as offline until its
   last report is 7 days old or the client is deleted, so a game it listed can
   be started although the PC is on. Client priority still protects the PC.
+- A freeze of the process in the middle of a tick looks like a long tick and is
+  not noticed, so PCs can count as offline right after it.
 - A new game started less than one report interval (10 minutes) before the
   shutdown is not reported and not finished. Follow-up **FINISH-GAP-1**.
   Updates of cached games are not affected (miss trigger).
@@ -369,7 +372,7 @@ not touch that cooldown.
    is loaded: "finishing" it would load the whole game. The nightly sweep
    loads installed games anyway when a window is set. See FINISH-UNCACHED-1.
    This needs a disk walk, so it is the last check, made right before
-   queueing.
+   queueing. While the cache directory cannot be read, the row waits instead.
 3. **New game (bit 4 clear):** no window is set, or the window is open.
 4. **Cap:** the list has started fewer than **3** games for PCs in the last 24
    hours. Retries of a started game do not count. A game that leaves the list
@@ -378,8 +381,15 @@ not touch that cooldown.
 5. **Space:** free space minus `bytes_total` is at least **10 GiB**. If the
    size or the free space (`sizes.free_disk_bytes`) is unknown, a new game
    waits and an update may start, as it does today through the miss trigger.
+   If several PCs list the game, the largest stated size counts, and one PC's
+   known size covers another's missing one.
 
-A row held back by 4 or 5 waits without using up an attempt; one log line says
+**FINISH-MIXED-1 (open):** if one PC lists the game as new and another as an
+update, the row waits; only unfinished entries are compared, those of online
+PCs and of the old id of a renamed PC (up to 7 days) included, and a `miss` row
+for the same game is still retried.
+
+A row held back by 4, 5, an unreadable cache or FINISH-MIXED-1 waits without using up an attempt; one log line says
 so when it starts to wait. Updates go first, then the oldest row. The job goes
 through `jobs.enqueue_prefill`, unchanged.
 
