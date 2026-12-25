@@ -2562,6 +2562,11 @@ decision was taken from are in git history (`03f5b19`).
     Add a live offline rig for them to `.github/scripts/verify-core-nginx.sh`
     (local fake upstream that answers 502 then 200, gzip on request, and a
     Range-honouring 206, in the pinned image), so CI proves them again.
+    **Done 2026-12-25** (rc24, review PASS): `core-live-parity-rig.sh`,
+    six checks plus nine seeded config mutants per run, about 5 s; no
+    product bug found. Nits left (**CORE-RIG-NITS-1**): assert that the
+    second gzip request is a HIT; the header comment should name the event
+    log and the hooks left out; give the `wait` after `kill -QUIT` a limit.
 - **UPDATE-TONE-1 + UPDATE-WORD-1** (D-1): orange and "Update available"
   everywhere (pill, vocabulary, Android twin); folds into PILL-TONE-1,
   which is no longer blocked.

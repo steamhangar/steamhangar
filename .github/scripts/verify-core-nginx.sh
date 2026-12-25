@@ -56,6 +56,7 @@ for f in "$dockerfile" \
          "$core_dir/docker/27-vault-upstream-rate.sh" \
          "$script_dir/tls-sni-probe.sh" \
          "$script_dir/tls-preflight-tamper.cases" \
+         "$script_dir/core-live-parity-rig.sh" \
          "$core_dir/docker/golden/vault-upstream-rate.conf" \
          "$core_dir/docker/28-vault-upstream-pool.sh" \
          "$core_dir/docker/golden/vault-upstream-pool.conf" \
@@ -1958,6 +1959,27 @@ docker run --rm --network none "${CORE_CAP_ARGS[@]}" \
         exit $status
     '
 
+# --- WP CORE-LIVE-PARITY-1: six cache-path behaviours, LIVE (offline) ---------
+# core-live-parity-rig.sh drives the rendered config against a local fake
+# upstream (a second nginx in the same container): Range stripped upstream, a
+# retried "502, 200" stored, gzip never stored raw, ?nocache=1 typed BYPASS,
+# no event line for the heartbeat, a hostile URI kept as one 9-field line.
+# It then replays the traffic against seeded mutants of the config and fails
+# unless each one turns exactly its own check red. One --rm container with
+# --network none: no network is created and nothing outlives a failed run.
+echo "--- cache path and event log against a fake upstream (WP CORE-LIVE-PARITY-1, live, loopback) ---"
+docker run --rm --network none "${CORE_CAP_ARGS[@]}" \
+    -v "$core_dir/docker:/workspace/core-docker:ro" \
+    -v "$script_dir:/workspace/ci:ro" \
+    -e NGINX_ENVSUBST_TEMPLATE_DIR=/etc/nginx/templates \
+    -e NGINX_ENVSUBST_OUTPUT_DIR=/etc/nginx \
+    -e NGINX_ENVSUBST_FILTER='^VAULT_' \
+    -e VAULT_RESOLVER="1.1.1.1" \
+    -e VAULT_BUILD_VERSION="0.1.0-rc9" \
+    -e VAULT_BUILD_COMMIT="0123456789abcdef0123456789abcdef01234567" \
+    --entrypoint sh \
+    "$IMAGE" /workspace/ci/core-live-parity-rig.sh /workspace/core-docker
+
 # --- D16c: core settings at boot, in the pinned image ----------------------
 # The real stock entrypoint with 15-vault-settings.envsh (sourced), the
 # library and 47-: a settings file as vault-api writes it reaches the
@@ -2061,4 +2083,8 @@ echo "OK: rendered core/docker/nginx.conf.template passes 'nginx -t' and the" \
      "an open probe stop the boot, and no root process follows a name a" \
      "real uid-101 attacker swaps (race rigs); the event log rotates by" \
      "rename at its threshold into one old file, nginx reopens, and the" \
-     "rotation hook refuses bad values and starts only for a server start."
+     "rotation hook refuses bad values and starts only for a server start;" \
+     "against a local fake upstream the cache path strips Range and" \
+     "Accept-Encoding, stores a retried 502-then-200, types ?nocache=1 BYPASS," \
+     "logs no heartbeat and keeps a hostile URI on one 9-field line, and each" \
+     "of these checks catches its seeded config mutants."

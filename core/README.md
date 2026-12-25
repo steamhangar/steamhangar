@@ -81,23 +81,43 @@ Where each of its 15 groups lives now:
 |---|---|
 | 1 heartbeat | verify-stack 5b; verify-core-nginx guard probe; 2g heartbeat block |
 | 2 MISS -> store -> HIT, byte-identical | verify-stack 5e (real CDN, sha256 of MISS, HIT and the stored file) |
-| 3 Range stripped upstream | 2g `@miss` list (`Range ""`); no live test |
+| 3 Range stripped upstream | live parity rig `range`; 2g `@miss` list (`Range ""`) |
 | 4 `?nocache=1` bypass | verify-stack 5f; 2g nocache map |
 | 5 Host allowlist reject | verify-stack 5d; verify-core-nginx SEC-FIX-1 Host matrix; 2g allowlist maps |
 | 6 Host pass-through to its own edge | verify-stack 10c/10d (legacy per-name mode) and 10g (edge mode, the default) |
-| 7 retried `502, 200` still stored | 2g store-guard map; no live test |
-| 8 gzip not stored raw | 2g `@miss` list (`Accept-Encoding ""`); no live test |
+| 7 retried `502, 200` still stored | live parity rig `retry`; 2g store-guard map |
+| 8 gzip not stored raw | live parity rig `gzip`; 2g `@miss` list (`Accept-Encoding ""`) |
 | 9 temp files not web-reachable | verify-stack 5c; 2g `/tmp/` block, `proxy_temp_path` pin |
 | 10 event log MISS line | verify-stack 5i (9 fields, v1, MISS, 200) |
-| 11 nocache typed BYPASS | 2g event-status map; no live test |
-| 12 heartbeat writes no event line | 2g heartbeat block, server-level directive list and total `access_log` count (no event log it could inherit); no live test |
-| 13 hostile URI stays one 9-field line | 1b literal tabs, 2g `escape=default` and the `(?s)` URI map; vault-api's sweeper defends the parse too |
+| 11 nocache typed BYPASS | live parity rig `nocache`; 2g event-status map |
+| 12 heartbeat writes no event line | live parity rig `heartbeat`; 2g heartbeat block, server-level directive list and total `access_log` count (no event log it could inherit) |
+| 13 hostile URI stays one 9-field line | live parity rig `hostile`; 1b literal tabs, 2g `escape=default` and the `(?s)` URI map; vault-api's sweeper defends the parse too |
 | 14 event log off: no file, `nginx -t` green | verify-core-nginx "cache-event log OFF" render; the shipped stack runs with it off |
 | 15 rate-cap prerequisites of the native binary | not applicable to the image; verify-core-nginx's live offline rate rig evaluates `$vault_upstream_rate` in the pinned image |
 
-The "no live test" rows were proven once on the native rig and are now
-held by exact config pins only; a live offline rig for them is roadmap
-item CORE-LIVE-PARITY-1.
+The live parity rig is `.github/scripts/core-live-parity-rig.sh` (WP
+CORE-LIVE-PARITY-1), run by `verify-core-nginx.sh` in one container of the
+pinned image without a network. The real entrypoint chain renders the
+template in edge mode; the rig then replaces the edge group's one `server`
+line in the pool include with two loopback ports of a fake upstream (a
+second nginx: 502 then 200, a real 206 for `Range`, gzip on request).
+`nginx.conf` itself runs as rendered. After the shipped config passed, the
+rig replays the traffic once per seeded mutant and fails unless each mutant
+turns exactly its own check red:
+
+| Check | Config change that turns it red (seeded in every run) |
+|---|---|
+| `range` | `proxy_set_header Range "";` removed from `@miss` |
+| `retry` | `"~, 200$"` removed from the store-guard map; `http_502` removed from `proxy_next_upstream` |
+| `gzip` | `proxy_set_header Accept-Encoding "";` removed from `@miss` |
+| `nocache` | `"MISS:1" BYPASS` removed from the event-status map; the forced-miss entry removed from the nocache map |
+| `heartbeat` | a `vault_event` log at server level, which the heartbeat inherits |
+| `hostile` | `escape=none` in the `vault_event` format; `(?s)` removed from the event URI map |
+
+A mutant names its config line literally. Rewording such a line makes the rig
+stop with "update the mutant", so change both together. The rig does not cover
+name resolution of the edge (verify-stack section 10 does) or a retry across
+several A records of one name.
 
 ## Store guard: what nginx does on its own, and what the map actually adds
 
@@ -145,7 +165,8 @@ map (bare `200` plus `"~, 200$"`, matching "last attempt in the list was
 test 7, NGINX-DUP-1) encoded this exact regression against a checked-in
 two-backend fixture, not just the real CDN (which cannot be made to fail on
 demand). Today `core/tests/test-template-invariants.sh` step 2g pins the map
-as an exact directive list; a live rig is roadmap item CORE-LIVE-PARITY-1.
+as an exact directive list, and the live parity rig ("Testing") replays the
+502-then-200 case and checks the stored file.
 
 **2. Redirect bodies (301/302).** Own follow-up finding, not yet
 independently reproduced against a real Steam CDN redirect (none was
@@ -529,7 +550,9 @@ WP 3.10 test group): a request whose path contains `%09%22%0A%C3%A9`
 (encoded tab, quote, newline, and a non-ASCII UTF-8 character) produced an
 event-log line that split into exactly 9 tab-separated fields with field 1
 == `v1`. Since NGINX-DUP-1 `core/tests/test-template-invariants.sh` holds
-the config side (`escape=default`, the literal tabs, the `(?s)` URI map).
+the config side (`escape=default`, the literal tabs, the `(?s)` URI map),
+and the live parity rig ("Testing") repeats the request in CI and compares
+the logged path exactly; bytes from `0x80` up are escaped too (`\xC3\xA9`).
 
 ### Cache-status truth: not `$upstream_status`, not `$upstream_cache_status`
 

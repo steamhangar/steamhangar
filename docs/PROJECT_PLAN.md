@@ -503,7 +503,7 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       - [ ] DESIGN-CHECK-1
       - [ ] CAP503-NITS-1
       - [ ] PROXY-VERSION-CHECK-1 (with ABOUT-CORE-RETAG-1)
-      - [ ] CORE-LIVE-PARITY-1
+      - [x] CORE-LIVE-PARITY-1
       - [ ] DL-STATS-NITS-1
       - [ ] CAP503-NAME-1
       - [ ] DL-CARD-NITS-1 (with APP-DL-CARD-SHOT-1)
