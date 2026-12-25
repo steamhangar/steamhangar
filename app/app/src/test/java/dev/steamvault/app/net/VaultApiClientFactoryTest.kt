@@ -8,6 +8,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
@@ -33,9 +34,7 @@ class VaultApiClientFactoryTest {
     }
 
     private fun CredentialStore.connect(server: MockWebServer, key: String) {
-        setBaseUrl(server.url("/").toString().trimEnd('/'))
-        setProfileKind(ProfileKind.SYSTEM_VPN)
-        setApiKey(key)
+        setConnection(server.url("/").toString().trimEnd('/'), ProfileKind.SYSTEM_VPN, key)
     }
 
     @Test
@@ -77,5 +76,23 @@ class VaultApiClientFactoryTest {
             }
         }
         assertNull(buildVaultApiClient(store))
+    }
+
+    @Test
+    fun `serverAddressOf names one server the same way and holds no credentials (NOTIFY-SWITCH-1)`() {
+        assertEquals("http://10.0.0.50:8080/", serverAddressOf("http://10.0.0.50:8080"))
+        assertEquals("http://10.0.0.50:8080/", serverAddressOf("http://10.0.0.50:8080/"))
+        assertEquals("https://vault.example.org/", serverAddressOf("https://user:secret@Vault.Example.org:443/x?key=secret#y"))
+        assertNotEquals(serverAddressOf("http://10.0.0.50:8080"), serverAddressOf("http://10.0.0.50:8081"))
+    }
+
+    @Test
+    fun `storedServerAddress follows the stored connection (NOTIFY-SWITCH-1)`() {
+        val store = InMemoryCredentialStore()
+        assertNull(storedServerAddress(store))
+        store.connect(old, "old-key")
+        assertEquals(checkNotNull(buildVaultApiClient(store)).serverAddress, storedServerAddress(store))
+        store.clear()
+        assertNull(storedServerAddress(store))
     }
 }

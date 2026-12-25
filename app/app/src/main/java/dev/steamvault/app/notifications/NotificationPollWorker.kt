@@ -6,14 +6,13 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import dev.steamvault.app.net.buildVaultApiClient
-import dev.steamvault.app.net.error.VaultApiError
 import dev.steamvault.app.storage.EncryptedCredentialStore
 import kotlinx.coroutines.CancellationException
 
 /**
  * The WorkManager `CoroutineWorker` that actually runs a notification poll
  * (WP 4b.8 brief). Deliberately thin glue -- every real DECISION is made by
- * already-unit-tested pure code ([NotificationPollLogic.evaluate],
+ * already-unit-tested code ([runNotificationPoll], [NotificationPollLogic.evaluate],
  * [NotificationRouting]); this class's own job is wiring Android/network/
  * storage objects together in the right order, which is why it is NOT unit
  * tested itself (device/WorkManager-runtime territory, same
@@ -48,7 +47,7 @@ import kotlinx.coroutines.CancellationException
  * - No vault-api connection configured or no API key stored
  *   (`buildVaultApiClient` returns `null`) -- succeed silently (brief: "no connection
  *   ⇒ succeed silently"). Nothing to poll; not a worker failure.
- * - The fetch call throws [VaultApiError] (network down, auth failure,
+ * - The fetch call throws `VaultApiError` (network down, auth failure,
  *   server error, unparsable response) -- succeed WITHOUT persisting a new
  *   snapshot, leaving the old one in place so the next successful run diffs
  *   against a still-valid baseline instead of a partial/absent one. Not
@@ -63,11 +62,11 @@ import kotlinx.coroutines.CancellationException
  *   Activity-driven, and a Keystore failure mode that only manifests off
  *   the main thread / outside an Activity context is exactly the kind of
  *   thing that cannot be ruled out without a real device. Before this fix,
- *   only [VaultApiError] was caught -- any other exception (a Keystore
+ *   only `VaultApiError` was caught -- any other exception (a Keystore
  *   throw, a `NotificationManager` failure, anything unexpected in the
  *   notify/persist steps) would propagate out of [doWork] uncaught. The
- *   specific [VaultApiError] catch stays as documentation of the EXPECTED
- *   failure path (and to return early without attempting notify/persist at
+ *   specific `VaultApiError` catch (in [runNotificationPoll]) stays as
+ *   documentation of the EXPECTED failure path (and to return early without attempting notify/persist at
  *   all); the outer catch-all is the net underneath it for anything
  *   unexpected, per the reviewer's explicit preference for degrading this
  *   background poll to a silent no-op rather than letting it fail loudly.
@@ -89,33 +88,23 @@ class NotificationPollWorker(
         return try {
             val credentialStore = EncryptedCredentialStore(applicationContext)
             val client = buildVaultApiClient(credentialStore) ?: return Result.success()
-            val snapshotStore = SharedPreferencesNotificationSnapshotStore(applicationContext)
-
-            val (jobs, games, clients) = try {
-                Triple(client.jobs(), client.games(), client.clients())
-            } catch (_: VaultApiError) {
-                return Result.success()
-            }
-
-            val prevSnapshot = snapshotStore.load()
-            val result = NotificationPollLogic.evaluate(prevSnapshot, jobs, games, clients)
-
-            // Process-lifecycle check (WP 4b.8 brief: "a process-lifecycle
-            // check is enough") -- see AndroidNotificationPoster's kdoc for
-            // the full foreground-suppression rule this implements.
-            val foregroundActive =
-                ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
             NotificationChannels.ensureChannels(applicationContext)
-            val poster: NotificationPoster = AndroidNotificationPoster(
-                applicationContext,
-                AndroidNotificationStrings(applicationContext.resources),
+            runNotificationPoll(
+                client = client,
+                credentialStore = credentialStore,
+                snapshotStore = SharedPreferencesNotificationSnapshotStore(applicationContext),
+                poster = AndroidNotificationPoster(
+                    applicationContext,
+                    AndroidNotificationStrings(applicationContext.resources),
+                ),
+                // Process-lifecycle check (WP 4b.8 brief: "a process-lifecycle
+                // check is enough") -- see AndroidNotificationPoster's kdoc for
+                // the full foreground-suppression rule this implements.
+                isForeground = {
+                    ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                },
             )
-            for (event in result.events) poster.post(event, foregroundActive)
-
-            // Persist AFTER the notify step, unconditionally -- see this
-            // class's kdoc "Order of operations".
-            snapshotStore.save(result.snapshotToPersist)
 
             Result.success()
         } catch (e: CancellationException) {

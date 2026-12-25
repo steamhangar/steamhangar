@@ -115,6 +115,9 @@ class SettingsController(
     /** WP ANDROID-RC21-1-TWINS: `GET /v1/cache/summary` for the Expert
      * panel's storage balance card; `null` = no card. */
     private val cacheRepository: CacheRepository? = null,
+    /** WP NOTIFY-SWITCH-1: drops what the background poll keeps and shows
+     * for the server; [disconnect] calls it after clearing the credentials. */
+    private val forgetServer: () -> Unit = {},
 ) {
     var loading by mutableStateOf(true)
         private set
@@ -575,6 +578,7 @@ class SettingsController(
     /** See this class's kdoc for exactly what "forget this vault" clears and why. */
     fun disconnect() {
         credentialStore.clear()
+        forgetServer()
     }
 }
 

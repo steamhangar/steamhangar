@@ -31,6 +31,7 @@ class NotificationSnapshotSerializationTest {
             clients = listOf(
                 ClientSnapshotEntry(clientId = "workshop-pc", bypassSuspected = true),
             ),
+            server = "http://10.0.0.50:8080/",
         )
 
         val json = Json.encodeToString(original)
@@ -60,6 +61,15 @@ class NotificationSnapshotSerializationTest {
         val decoded = Json.decodeFromString(NotificationSnapshot.serializer(), Json.encodeToString(original))
         assertNull(decoded.games[0].name)
         assertEquals("", decoded.games[1].name)
+    }
+
+    @Test
+    fun `a snapshot stored before rc24 1 still decodes, without a server (NOTIFY-SWITCH-1)`() {
+        val decoded = decodeSnapshotOrNull(
+            """{"jobs":[{"id":1,"appid":42,"type":"prefill","status":"running"}]}""",
+        )
+        assertEquals(NotificationSnapshot(jobs = listOf(JobSnapshotEntry(1, 42, "prefill", "running"))), decoded)
+        assertNull(decoded?.server)
     }
 
     @Test

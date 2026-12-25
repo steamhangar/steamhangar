@@ -47,6 +47,7 @@ import dev.steamvault.app.net.pairing.PairingRequest
 import dev.steamvault.app.net.pairing.routeIncomingLink
 import dev.steamvault.app.net.steam.PendingLoginState
 import dev.steamvault.app.notifications.NotificationRouting
+import dev.steamvault.app.notifications.forgetNotifiedServer
 import dev.steamvault.app.repo.OffCardInfoRepository
 import dev.steamvault.app.repo.SteamIdentityRepository
 import dev.steamvault.app.repo.SteamIdentityRepositoryImpl
@@ -458,6 +459,7 @@ class MainActivity : ComponentActivity() {
                 VaultAboutRepository(it),
                 settingsViewPreferences,
                 VaultCacheRepository(it),
+                forgetServer = { forgetNotifiedServer(applicationContext) },
             )
         }
         ownedLibraryState = client?.let { OwnedLibraryController(VaultSettingsRepository(it), VaultSteamRelayRepository(it)) }

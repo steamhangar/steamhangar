@@ -117,10 +117,17 @@ class AndroidNotificationPoster(
 
         NotificationManagerCompat.from(context).notify(notificationId, notification)
     }
+
+    override fun cancelAll() {
+        NotificationManagerCompat.from(context).cancelAll()
+    }
 }
 
 /** Seam for [NotificationPollWorker] -- see [AndroidNotificationPoster]'s kdoc
  * for the one production implementation and why it is not unit tested. */
 interface NotificationPoster {
     fun post(event: NotificationEvent, foregroundActive: Boolean)
+
+    /** Takes down everything this app has shown (WP NOTIFY-SWITCH-1). */
+    fun cancelAll()
 }

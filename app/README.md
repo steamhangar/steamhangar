@@ -1596,6 +1596,7 @@ app/app/src/main/java/dev/steamvault/app/
     ├── NotificationDiffer.kt            # the pure differ (web notifications.js port)
     ├── NotificationSnapshotStore.kt     # SharedPreferences persistence (interface + impl)
     ├── NotificationPollLogic.kt         # pure evaluate() — the worker's testable core
+    ├── NotificationPollRun.kt           # one poll: fetch, compare, post, persist; server switch rules
     ├── NotificationRouting.kt           # event -> channel/destination/id mapping
     ├── NotificationChannels.kt          # NotificationChannel creation
     ├── NotificationStrings.kt           # title/body text (Resources-backed interface)
@@ -1649,8 +1650,8 @@ to `null` (treated as "never saved") rather than crashing the worker.
 
 ### Idempotency: notify, THEN persist (`NotificationPollLogic.kt`, `NotificationPollWorker.kt`)
 
-`NotificationPollWorker.doWork()` fetches once, calls the pure
-`NotificationPollLogic.evaluate(prevSnapshot, jobs, games, clients)`, posts
+`runNotificationPoll` (called by the worker) fetches once, calls the pure
+`NotificationPollLogic.evaluate(prevSnapshot, server, jobs, games, clients)`, posts
 the resulting events, and ONLY THEN persists the new snapshot — in that
 order, never reversed. A crash between fetch and persist re-derives the
 identical event set on the next run (a possible harmless re-post of the
@@ -1670,6 +1671,17 @@ poll. The fetch call throwing `VaultApiError` (network down, auth failure,
 server error, unparsable body) → `Result.success()` WITHOUT persisting, so
 the next successful run still diffs against a valid baseline instead of a
 partial one.
+
+### One snapshot, one server (`NotificationPollRun.kt`)
+
+The snapshot stores the address of the server it was read from. A snapshot
+of another server, or one without an address (written before rc24.1), counts
+as "no snapshot": the first poll records the state and reports nothing. The
+first poll of another server and Settings' Disconnect also take down the
+notifications already shown; Disconnect clears the snapshot. A poll that is
+still running during a switch or a disconnect checks the stored address
+after the fetch and again after the save, so it leaves nothing of the old
+server behind.
 
 ### Foreground suppression (`NotificationPoster.kt`, `NotificationPollWorker.kt`)
 

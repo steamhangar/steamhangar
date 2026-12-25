@@ -27,7 +27,7 @@ private const val PREF_KEY_STEAM_PERSONA_NAME = "steam_persona_name"
  * `SharedPreferences` file (app/README.md's WP 4b.1 note: `allowBackup` is
  * already `false` for exactly this class of secret). This class's ONE
  * guarantee is therefore narrow and absolute: every read/write of
- * [getApiKey]/[setApiKey] (and the two companion values) goes through
+ * [getApiKey]/[setConnection] (and the two companion values) goes through
  * `prefs`, which is `EncryptedSharedPreferences.create(...)`'s return
  * value — this file never calls the plain `Context.getSharedPreferences`
  * itself, not even as a fallback.
@@ -74,13 +74,8 @@ class EncryptedCredentialStore(context: Context) : CredentialStore {
     }
 
     override fun getApiKey(): String? = prefs.getString(PREF_KEY_API_KEY, null)
-    override fun setApiKey(key: String?) = putOrRemove(PREF_KEY_API_KEY, key)
-
     override fun getBaseUrl(): String? = prefs.getString(PREF_KEY_BASE_URL, null)
-    override fun setBaseUrl(url: String?) = putOrRemove(PREF_KEY_BASE_URL, url)
-
     override fun getProfileKind(): String? = prefs.getString(PREF_KEY_PROFILE_KIND, null)
-    override fun setProfileKind(kind: String?) = putOrRemove(PREF_KEY_PROFILE_KIND, kind)
 
     override fun setConnection(baseUrl: String, profileKind: String, apiKey: String) {
         val editor = prefs.edit()
