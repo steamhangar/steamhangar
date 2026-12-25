@@ -344,6 +344,9 @@ val VaultTileShape: Shape = RoundedCornerShape(12.dp)
 /** Tile padding, web `.kit .tile{ padding:14px var(--sp-4) }`: 14 vertical, 16 horizontal (px = dp). */
 val VaultTilePadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
 
+/** Gap between a tile's key, value and note, web `.kit .tile{ gap:var(--sp-1) }` (4px). */
+val VaultTileGap: Dp = 4.dp
+
 /**
  * Clients card padding, web `.kit .ccard{ padding:18px var(--sp-5) }` (18
  * vertical, 20 horizontal), and 14 on every side while the card list is at

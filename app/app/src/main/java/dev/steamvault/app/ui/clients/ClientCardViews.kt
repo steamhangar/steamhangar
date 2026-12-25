@@ -49,12 +49,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.steamvault.app.R
@@ -80,8 +80,15 @@ import dev.steamvault.app.ui.status.pillGroundColor
 import dev.steamvault.app.ui.status.pillTextColor
 import dev.steamvault.app.ui.status.toneFor
 import dev.steamvault.app.ui.theme.VaultColors
+import dev.steamvault.app.ui.theme.VaultSectionLabelStyle
+import dev.steamvault.app.ui.theme.VaultStatValueStyle
+import dev.steamvault.app.ui.theme.VaultTileGap
+import dev.steamvault.app.ui.theme.VaultTileKeyStyle
+import dev.steamvault.app.ui.theme.VaultTileNoteStyle
 import dev.steamvault.app.ui.theme.VaultTilePadding
 import dev.steamvault.app.ui.theme.VaultTileShape
+import dev.steamvault.app.ui.theme.VaultTileUnitStyle
+import dev.steamvault.app.ui.theme.VaultTileValueStyle
 import dev.steamvault.app.ui.theme.vaultClientCardBorder
 import dev.steamvault.app.ui.theme.vaultClientCardPadding
 import dev.steamvault.app.ui.theme.vaultClientCardZoneGap
@@ -105,16 +112,10 @@ private val CardShape = RoundedCornerShape(18.dp) // web `.kit .ccard{ border-ra
 private val BoxShape = RoundedCornerShape(10.dp)
 private val SmallButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
 
-/** Uppercase section label (kit `.sec` / `.k`). */
+/** Section label (web `.kit .sec`), sentence case as written. */
 @Composable
 internal fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text.uppercase(),
-        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp, fontWeight = FontWeight.Medium),
-        color = VaultColors.Dim2,
-        // TalkBack reads the original casing (web: CSS uppercase), review N1.
-        modifier = modifier.semantics { contentDescription = text },
-    )
+    Text(text, style = VaultSectionLabelStyle, modifier = modifier)
 }
 
 /**
@@ -380,23 +381,23 @@ private fun StatGrid(stats: List<CardStat>) {
 @Composable
 private fun StatCell(stat: CardStat, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {
-        SectionLabel(stat.label)
-        FigureText(stat.value, stat.unit, 17.sp)
+        Text(stat.label, style = VaultTileKeyStyle)
+        FigureText(stat.value, stat.unit, VaultStatValueStyle)
         stat.meter?.let { Meter(it, Modifier.padding(top = 7.dp)) }
     }
 }
 
 /** `value<small>unit</small>`. */
 @Composable
-private fun FigureText(value: String, unit: String, size: TextUnit) {
+private fun FigureText(value: String, unit: String, style: TextStyle) {
     Text(
         buildAnnotatedString {
             append(value)
             if (unit.isNotEmpty()) {
-                withStyle(SpanStyle(fontSize = size * 0.72f, color = VaultColors.Dim, fontWeight = FontWeight.Normal)) { append(" $unit") }
+                withStyle(VaultTileUnitStyle) { append(" $unit") }
             }
         },
-        style = MaterialTheme.typography.titleMedium.copy(fontSize = size, fontWeight = FontWeight.Medium),
+        style = style,
         color = VaultColors.Text,
     )
 }
@@ -555,15 +556,16 @@ private fun TileView(tile: SummaryTile, modifier: Modifier = Modifier) {
             .border(1.dp, vaultTileBorderColor(tile.hi), VaultTileShape)
             .padding(VaultTilePadding)
             .semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(VaultTileGap),
     ) {
-        SectionLabel(tile.label)
-        FigureText(tile.value, tile.unit, 22.sp)
+        Text(tile.label, style = VaultTileKeyStyle)
+        FigureText(tile.value, tile.unit, VaultTileValueStyle)
         tile.meter?.let { Meter(it, Modifier.padding(top = 6.dp)) }
         val outdated = tile.outdated
         if (outdated != null && outdated > 0) {
-            Box(Modifier.padding(top = 4.dp)) { StatusPill(CardPill(outdatedAgentsPillText(outdated), PillLook.RUNNING), stale = true) }
+            StatusPill(CardPill(outdatedAgentsPillText(outdated), PillLook.RUNNING), stale = true)
         } else {
-            Text(tile.detail, style = MaterialTheme.typography.bodySmall, color = VaultColors.Dim, modifier = Modifier.padding(top = 1.dp))
+            Text(tile.detail, style = VaultTileNoteStyle)
         }
     }
 }

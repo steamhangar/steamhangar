@@ -237,14 +237,19 @@ class ControlColorsPinTest {
         for (arg in listOf("containerColor = VaultColors.StatusRun", "contentColor = VaultColors.StatusIconInk")) {
             assertTrue("BottomNavBar.kt Badge lacks `$arg` (web `.nav-pip`, ANDROID-SHEET-BG-1)", badges.single().args.contains(arg))
         }
-        // The count is the Badge's trailing content lambda, up to the BadgedBox's own icon.
-        val badgeStart = nav.indexOf("Badge(containerColor")
-        val badgeEnd = nav.indexOf("{ icon() }", badgeStart)
-        assertTrue("BottomNavBar.kt: expected `Badge(containerColor ...` before `{ icon() }`", badgeStart >= 0 && badgeEnd > badgeStart)
-        val badge = nav.substring(badgeStart, badgeEnd)
-        for (arg in listOf("pendingJobsCount.coerceAtMost(99).toString()", "fontFamily = FontFamily.Monospace", "fontWeight = FontWeight.Bold")) {
-            assertTrue("BottomNavBar.kt pip text lacks `$arg` (web `.nav-pip` mono 700)", badge.contains(arg))
+        // The Badge and its count live in NavPip (the last function of the file).
+        assertTrue("BottomNavBar.kt: the Downloads item draws `BadgedBox(badge = { NavPip(pendingJobsCount) })`", nav.contains("BadgedBox(badge = { NavPip(pendingJobsCount) })"))
+        val pipStart = nav.indexOf("internal fun NavPip(")
+        assertTrue("BottomNavBar.kt has no `internal fun NavPip(`", pipStart >= 0)
+        val pip = nav.substring(pipStart)
+        for (arg in listOf("count.coerceAtMost(99).toString()", "fontSize = 11.sp", "fontFamily = FontFamily.Monospace", "fontWeight = FontWeight.Bold")) {
+            assertTrue("BottomNavBar.kt pip text lacks `$arg` (web `.nav-pip` mono 700 at --fs-1)", pip.contains(arg))
         }
+        // ANDROID-TWIN-DETAIL-1a: 15px, as a minimum so a large font grows the pip.
+        assertTrue(
+            "BottomNavBar.kt Badge lacks `modifier = modifier.sizeIn(minWidth = 15.dp, minHeight = 15.dp)` (web `.nav-pip` 15px)",
+            badges.single().args.contains("modifier = modifier.sizeIn(minWidth = 15.dp, minHeight = 15.dp)"),
+        )
         // Web `.kit .ccard` / `.ccard.warn` (components/client-card.js adds warn on outdated or bypass).
         val views = stripComments(File("src/main/java/dev/steamvault/app/ui/clients/ClientCardViews.kt").readText(Charsets.UTF_8))
         assertTrue(
@@ -321,8 +326,8 @@ class ControlColorsPinTest {
         )
         // SNACKBAR-LIVE-1: every toast is a polite live region (TalkBack reads it), set once here.
         assertTrue(
-            "VaultSnackbar: the Snackbar modifier needs `.semantics { liveRegion = LiveRegionMode.Polite }`",
-            Regex("""modifier = modifier\s*\.semantics \{ liveRegion = LiveRegionMode\.Polite \}""").containsMatchIn(toast),
+            "VaultSnackbar: the Surface modifier needs `.fillMaxWidth().wrapContentWidth().widthIn(max = VaultToastMaxWidth)`, then `.semantics { liveRegion = LiveRegionMode.Polite }`",
+            Regex("""modifier = modifier\s*\.fillMaxWidth\(\)\s*\.wrapContentWidth\(\)\s*\.widthIn\(max = VaultToastMaxWidth\)\s*\.semantics \{ liveRegion = LiveRegionMode\.Polite \}""").containsMatchIn(toast),
         )
         val snackbarCalls = calls("VaultSnackbar")
         // Five call sites (Detail, Downloads, Library, two Clients notices); the declaration matches too.
@@ -334,6 +339,11 @@ class ControlColorsPinTest {
             )
         }
         assertTrue("VaultSnackbar: `.toast-key` 3px", toast.contains(".width(3.dp)") && toast.contains(".fillMaxHeight()"))
+        // ANDROID-TWIN-DETAIL-1a: web `.toast` padding, gap and text; the ground stays the inverse slots.
+        for (literal in listOf(
+            "color = MaterialTheme.colorScheme.inverseSurface,", "contentColor = MaterialTheme.colorScheme.inverseOnSurface,",
+            ".padding(VaultToastPadding)", ".width(VaultToastGap)", "style = VaultToastTextStyle,",
+        )) assertTrue("VaultSnackbar.kt lacks `$literal` (web `.toast`)", toast.contains(literal))
         assertTrue("VaultSnackbar: key accent, stale on warn", toast.contains("if (warn) VaultColors.StatusStale else VaultColors.Accent"))
         val code = stripComments(File("src/main/java/dev/steamvault/app/ui/theme/ControlColors.kt").readText(Charsets.UTF_8))
         for (literal in listOf(
@@ -349,6 +359,52 @@ class ControlColorsPinTest {
         val downloads = stripComments(File("src/main/java/dev/steamvault/app/ui/downloads/DownloadsScreen.kt").readText(Charsets.UTF_8))
         val hint = downloads.substring(downloads.indexOf("private fun FailureHintBlock("))
         assertTrue("FailureHintBlock: the command box is `.vaultCommandBox()` (web `.kit .hpanel .cmd`)", hint.substringBefore("\nprivate fun ").contains(".vaultCommandBox()"))
+    }
+
+    @Test
+    fun `section labels and figure tiles draw the web type roles, never upper case`() {
+        // ANDROID-TWIN-DETAIL-1a. The values of the styles are pinned in WebSurfaceTwinTest.
+        fun body(path: String, function: String): String {
+            val source = stripComments(File("src/main/java/dev/steamvault/app/ui/$path").readText(Charsets.UTF_8))
+            val start = Regex("""(?:private|internal) fun $function\(""").find(source)?.range?.first ?: error("$path has no `fun $function(`")
+            val next = Regex("""\n(?:private |internal )?fun """).find(source, start + 1)?.range?.first ?: source.length
+            return source.substring(start, next)
+        }
+        val clients = "clients/ClientCardViews.kt"
+        val stats = "downloads/DownloadsStats.kt"
+        val gap = "verticalArrangement = Arrangement.spacedBy(VaultTileGap),"
+        val expected = listOf(
+            Triple(clients, "SectionLabel", listOf("style = VaultSectionLabelStyle,")),
+            Triple(clients, "StatCell", listOf("Text(stat.label, style = VaultTileKeyStyle)", "FigureText(stat.value, stat.unit, VaultStatValueStyle)")),
+            Triple(clients, "FigureText", listOf("withStyle(VaultTileUnitStyle)", "style = style,")),
+            Triple(
+                clients, "TileView",
+                listOf("Text(tile.label, style = VaultTileKeyStyle)", "FigureText(tile.value, tile.unit, VaultTileValueStyle)", "Text(tile.detail, style = VaultTileNoteStyle)", gap),
+            ),
+            Triple(stats, "SectionLabel", listOf("style = VaultSectionLabelStyle,", "heading()")),
+            Triple(
+                stats, "HeroTileView",
+                listOf("Text(tile.label, style = VaultTileKeyStyle)", "withStyle(VaultTileUnitStyle)", "style = VaultTileValueStyle,", "Text(tile.caption, style = VaultTileNoteStyle)", gap),
+            ),
+            Triple(
+                "settings/SettingsScreen.kt", "StorageBalanceCard",
+                listOf("Text(tile.label, style = VaultTileKeyStyle)", "withStyle(VaultTileUnitStyle)", "style = VaultTileValueStyle,", "Text(tile.note, style = VaultTileNoteStyle)", gap),
+            ),
+        )
+        for ((path, function, literals) in expected) {
+            val code = body(path, function)
+            for (literal in literals) assertTrue("$path $function lacks `$literal` (web `.kit .tile` / `.kit .sec`)", code.contains(literal))
+        }
+        assertTrue("HeroTileView: `maxLines` cuts the figure at a large font", !body(stats, "HeroTileView").contains("maxLines"))
+        // DESIGN.md "Case": no label is upper-cased or tracked out (`uppercaseChar` capitalises a sentence and stays allowed).
+        val root = File("src/main/java/dev/steamvault/app/ui")
+        val spaced = Regex("""\.uppercase\(|letterSpacing\s*=\s*0*\.?0*[1-9]""")
+        val files = root.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        assertTrue("expected the ui sources at ${root.absolutePath}", files.size >= 20)
+        val offenders = files.filter { spaced.containsMatchIn(stripComments(it.readText(Charsets.UTF_8))) }.map { it.name }
+        assertEquals("upper-cased or letter-spaced labels (DESIGN.md \"Case\")", emptyList<String>(), offenders)
+        assertTrue("the scan must catch the old label", spaced.containsMatchIn("text.uppercase()") && spaced.containsMatchIn("letterSpacing = 0.8.sp"))
+        assertTrue("the scan must allow no tracking", !spaced.containsMatchIn("letterSpacing = 0.sp"))
     }
 
     @Test

@@ -210,7 +210,7 @@ class ClientsScreenshotTest {
         // WP ANDROID-REDESIGN-1a: the agent rows joined the cards (one card per
         // device): tiles, the outdated pill and box, health row, Remove agent.
         // Displayed, not only composed: the page opens at the top, tiles first.
-        composeRule.onNode(hasText("CONNECTED"), useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNode(hasText("Connected"), useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNode(hasText("Agent outdated"), useUnmergedTree = true).assertExists()
         composeRule.onNode(hasText("Agent version differs from the server"), useUnmergedTree = true).assertExists()
         composeRule.onNode(hasText("1 outdated"), useUnmergedTree = true).assertExists()

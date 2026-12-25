@@ -1,5 +1,6 @@
 package dev.steamvault.app.ui.nav
 
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.NavigationBar
@@ -14,6 +15,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.steamvault.app.R
 import dev.steamvault.app.ui.theme.VaultColors
 import dev.steamvault.app.ui.theme.VaultNavBarContainer
@@ -65,18 +68,7 @@ fun BottomNavBar(current: Destination, pendingJobsCount: Int = 0, onSelect: (Des
                         }
                     }
                     if (showPip) {
-                        // WP ANDROID-SHEET-BG-1: web `.nav-pip` (--run, sic ink, mono 700).
-                        BadgedBox(
-                            badge = {
-                                Badge(containerColor = VaultColors.StatusRun, contentColor = VaultColors.StatusIconInk) {
-                                    Text(
-                                        pendingJobsCount.coerceAtMost(99).toString(),
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            },
-                        ) { icon() }
+                        BadgedBox(badge = { NavPip(pendingJobsCount) }) { icon() }
                     } else {
                         icon()
                     }
@@ -95,5 +87,29 @@ fun BottomNavBar(current: Destination, pendingJobsCount: Int = 0, onSelect: (Des
                 },
             )
         }
+    }
+}
+
+/**
+ * The Downloads count, web `.nav-pip`: --run fill, sic ink, mono 700 at
+ * --fs-1 (WP ANDROID-SHEET-BG-1), 15px high and at least 15px wide (WP
+ * ANDROID-TWIN-DETAIL-1a). material3's Badge sets its 16dp minimum with
+ * `defaultMinSize`, which gives way to an incoming minimum, so the `sizeIn`
+ * gets below it; as a minimum it lets the pip grow with a large font
+ * instead of cutting the digit. The Badge's own side padding is the web's 4px.
+ */
+@Composable
+internal fun NavPip(count: Int, modifier: Modifier = Modifier) {
+    Badge(
+        containerColor = VaultColors.StatusRun,
+        contentColor = VaultColors.StatusIconInk,
+        modifier = modifier.sizeIn(minWidth = 15.dp, minHeight = 15.dp),
+    ) {
+        Text(
+            count.coerceAtMost(99).toString(),
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+        )
     }
 }

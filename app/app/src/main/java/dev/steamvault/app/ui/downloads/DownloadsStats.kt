@@ -67,6 +67,12 @@ import dev.steamvault.app.ui.status.pillGroundColor
 import dev.steamvault.app.ui.status.pillTextColor
 import dev.steamvault.app.ui.status.toneFor
 import dev.steamvault.app.ui.theme.VaultColors
+import dev.steamvault.app.ui.theme.VaultSectionLabelStyle
+import dev.steamvault.app.ui.theme.VaultTileGap
+import dev.steamvault.app.ui.theme.VaultTileKeyStyle
+import dev.steamvault.app.ui.theme.VaultTileNoteStyle
+import dev.steamvault.app.ui.theme.VaultTileUnitStyle
+import dev.steamvault.app.ui.theme.VaultTileValueStyle
 import dev.steamvault.app.ui.traffic.RangeChips
 import dev.steamvault.app.ui.traffic.TrafficPoll
 import dev.steamvault.app.ui.traffic.logic.DEFAULT_STATS_RANGE
@@ -375,17 +381,10 @@ fun DownloadsStatsHeader(
     }
 }
 
-/** The kit's uppercase section label (web `.sec`), a heading for TalkBack. */
+/** The kit's section label (web `.sec`), sentence case as written, a heading for TalkBack. */
 @Composable
 internal fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Medium,
-        letterSpacing = 0.9.sp,
-        color = VaultColors.Dim,
-        modifier = modifier.semantics { heading() },
-    )
+    Text(text, style = VaultSectionLabelStyle, modifier = modifier.semantics { heading() })
 }
 
 /**
@@ -549,26 +548,18 @@ private fun HeroTileView(tile: HeroTile, modifier: Modifier = Modifier) {
             .background(VaultColors.Raised, RoundedCornerShape(12.dp))
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .clearAndSetSemantics { contentDescription = tile.description },
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(VaultTileGap),
     ) {
-        Text(
-            tile.label.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            letterSpacing = 0.8.sp,
-            color = VaultColors.Dim,
-        )
+        Text(tile.label, style = VaultTileKeyStyle)
         Text(
             buildAnnotatedString {
                 append(tile.figure.value)
                 if (tile.figure.unit.isNotEmpty()) {
-                    withStyle(SpanStyle(fontSize = 12.sp, color = VaultColors.Dim, fontWeight = FontWeight.Normal)) {
-                        append(" " + tile.figure.unit)
-                    }
+                    withStyle(VaultTileUnitStyle) { append(" " + tile.figure.unit) }
                 }
             },
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
+            // No maxLines: at a large font the unit wraps under the figure instead of being cut.
+            style = VaultTileValueStyle,
         )
         val meter = tile.meter
         if (meter != null) {
@@ -576,7 +567,7 @@ private fun HeroTileView(tile: HeroTile, modifier: Modifier = Modifier) {
                 Box(Modifier.fillMaxWidth(meter).height(4.dp).background(VaultColors.StatusOk, RoundedCornerShape(2.dp)))
             }
         } else if (tile.caption != null) {
-            Text(tile.caption, style = MaterialTheme.typography.labelSmall, color = VaultColors.Dim)
+            Text(tile.caption, style = VaultTileNoteStyle)
         }
     }
 }
