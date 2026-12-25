@@ -65,6 +65,8 @@ EXPECTED_TABLES = {
     "depot_preview_state",
     # v33 (WP D19-1c): store details for the game card.
     "store_details",
+    # v35 (WP FINISH-API-1b): prefills to complete (vault_api/finish_list.py).
+    "finish_list",
 }
 
 

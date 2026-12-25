@@ -390,6 +390,7 @@ on every process start — uses `CREATE TABLE IF NOT EXISTS` and only seeds
 | `client_cache_stats` | `client_addr`, `window_at`, `requests`, `hits`, `misses`, `bypasses`, `errors`, `bytes_served`, `last_seen`, PK `(client_addr, window_at)` | **v9**, WP 3.11. One row per client address per sweep window (plan §5/§6 "per-client hit stats"). `requests = hits + misses + bypasses + errors` by construction; the three cache counters and `bytes_served` include **2xx responses only** (event-log field 9). Retention: `VAULT_CLIENT_STATS_KEEP` windows per address |
 | `depot_miss_stats` | `depotid` (PK), `miss_count`, `mapped`, `first_seen`, `last_seen`   | **v9**, WP 3.11. Which depots are being MISSed, and whether a mapping existed at the last sighting. ADR-0008's "misses on unmapped depots are counted but trigger nothing" is what this table counts. Bounded to `event_sweep.MAX_DEPOT_MISS_ROWS` (500) least-recently-seen-first |
 | `miss_trigger_state` | `appid` (PK), `last_triggered_at`, `trigger_count`                | **v9**, WP 3.11. The miss trigger's per-app cooldown, persisted so a restart cannot become "re-trigger everything that misses next" |
+| `finish_list` | `appid` (PK), `source`, `state`, `added_at`, `closed_at`, `attempts`, `next_try_at`, `job_id`, `first_started_at` | **v35**, WP FINISH-API-1b (ADR-0032). Prefills vault-api completes on its own: one row per miss-triggered prefill until it succeeded, ended for good or was given up. `next_try_at` set = the last failure is counted, earliest retry. `first_started_at` is reserved for the PC part of the ADR. See "Retry of failed miss-triggered prefills". Plain `CREATE TABLE IF NOT EXISTS`, no data step |
 | `client_bypass_state` | `client_id` (PK), `bypass_suspected`, `updated_at`               | **v10**, WP 3.13. One row per client holding the LAST computed `bypass_suspected` verdict, so the cache-event sweep can fire `client.bypass_suspected`/`client.bypass_resolved` only on the TRANSITION (either direction), never on the steady state. Only populated when `VAULT_WEBHOOK_URL` is set and at least one of the two events is enabled — see "Webhooks" below |
 | `steam_relay_key` | `id` (PK, `CHECK (id = 1)`), `api_key`, `updated_at`               | **v12**, WP 4a.6r. Single-row: the opt-in Steam Web API relay's one revocable, read-scoped Web API key (ADR-0004 addendum), entered by the operator in the web UI and set via `PUT /v1/steam/key`. Never a password. See "Steam Web API relay" below |
 | `settings` | `key` (PK), `value`, `updated_at` | **v13**, settings-API work package (ADR-0009). One row per OVERRIDDEN key only — a key with no row falls through to its env value or built-in default. `value` is TEXT in the same string grammar the corresponding `VAULT_*` env var uses. See "Persisted settings" below |
@@ -4788,6 +4789,27 @@ architecture would quietly never run anywhere. `VAULT_MISS_TRIGGER_COOLDOWN_MINU
 is the explicit off switch for operators who want statistics without enqueues;
 `0` means **OFF**, not "no cooldown", because "no cooldown" is precisely the
 storm shape the setting exists to prevent and is therefore not selectable.
+
+### Retry of failed miss-triggered prefills (WP FINISH-API-1b, ADR-0032)
+
+A miss-triggered prefill that fails is tried again **without a new miss**:
+15 minutes, 1 hour, 4 hours and 12 hours after each failure. That is at most
+**five jobs per trigger**, the first one included; then vault-api gives up and
+logs one warning. A later miss triggers again as before and starts a new count.
+
+- The retries run day or night: like the miss trigger they ignore the schedule
+  window. They may run inside the trigger's cooldown and do not change it.
+- One retry is queued at a time, only while no other watched job is queued,
+  running or paused for client priority. A job paused by hand does not block
+  the retries of other games.
+- A manual Retry or a sweep job for the same game is taken over and counts.
+  `done` and `not_owned` end the row; so does a cancel.
+- A job lost to a restart counts as failed. So does one whose row was deleted
+  from the history before its outcome was read.
+- Each retry is a normal prefill job, so client priority applies, and up to
+  five failed jobs (and `job.error` webhooks, if set) can appear for one game.
+- On exactly when the miss trigger is on: `VAULT_MISS_TRIGGER_COOLDOWN_MINUTES=0`
+  turns both off. The rows are kept and continue when it is turned on again.
 
 ### Bypass detection — fail toward NOT accusing
 

@@ -165,6 +165,7 @@ from datetime import datetime, timedelta, timezone
 from vault_api import (
     agent_reports,
     deletion,
+    finish_list,
     jobs,
     runner_identity,
     tool_apps,
@@ -1277,12 +1278,14 @@ def run_miss_trigger(
             continue
 
         triggered += 1
-        _job, created = jobs.enqueue_prefill(conn, appid)
+        job, created = jobs.enqueue_prefill(conn, appid)
         # Cooldown first-class, committed immediately after the enqueue: see
         # the module docstring's idempotence section. Recorded even when the
         # enqueue folded into an existing job (a race with guard 2), because
         # the app demonstrably has a job either way.
         record_trigger(conn, appid, now_iso)
+        # WP FINISH-API-1b: watched, so a failure is retried without a new miss.
+        finish_list.note_miss_job(conn, appid, int(job["id"]), now)  # type: ignore[call-overload]
         if created:
             enqueued.append(appid)
         else:  # pragma: no cover - needs a job created between guard 2 and here

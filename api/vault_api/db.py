@@ -338,7 +338,15 @@ import time
 #: different order, the v24 lesson). No data step. A v34 file is refused by
 #: older code (the downgrade guard), so a rollback to a v33 build needs the
 #: SQLite dump ``update.sh`` takes before upgrading.
-SCHEMA_VERSION = 34
+#: v35 (WP FINISH-API-1b, ADR-0032): added ``finish_list`` (one row per app
+#: whose prefill vault-api completes on its own: retries of failed
+#: miss-triggered prefills). One brand-new table, plain ``CREATE TABLE IF NOT
+#: EXISTS`` in ``_DDL`` that runs on EVERY start, so the step needs no
+#: ``ALTER`` and no data step: an upgraded file starts with an empty list, so
+#: failures from before the upgrade are not retried. A v35 file is refused by
+#: older code (the downgrade guard), so a rollback to a v34 build needs the
+#: database backup taken before the upgrade.
+SCHEMA_VERSION = 35
 
 _DDL = """
 CREATE TABLE IF NOT EXISTS schema_version (
@@ -724,6 +732,24 @@ CREATE TABLE IF NOT EXISTS miss_trigger_state (
     appid             INTEGER PRIMARY KEY,
     last_triggered_at TEXT NOT NULL,
     trigger_count     INTEGER NOT NULL DEFAULT 0
+);
+
+-- v35 (WP FINISH-API-1b, ADR-0032): vault_api/finish_list.py. No CHECK on
+-- source/state: the PC part of the ADR adds values without a new schema step.
+-- next_try_at is also the exactly-once marker: NULL = the outcome of job_id is
+-- not counted yet, set = it failed, was counted, and this is the earliest
+-- retry. first_started_at is used by the PC part only (its daily cap).
+-- job_id is no foreign key: deleting the history deletes jobs, not this row.
+CREATE TABLE IF NOT EXISTS finish_list (
+    appid            INTEGER PRIMARY KEY,
+    source           TEXT NOT NULL,
+    state            TEXT NOT NULL,
+    added_at         TEXT NOT NULL,
+    closed_at        TEXT,
+    attempts         INTEGER NOT NULL DEFAULT 0,
+    next_try_at      TEXT,
+    job_id           INTEGER,
+    first_started_at TEXT
 );
 
 -- GET /v1/clients aggregates a client's statistics across every address it has

@@ -117,6 +117,7 @@ from vault_api import (
     cache_completeness,
     deletion,
     event_sweep,
+    finish_list,
     jobs,
     library_meta,
     oracle,
@@ -1423,6 +1424,18 @@ class PrefillScheduler:
                 "the transaction that commits a batch's effects, so nothing "
                 "was half-applied and no line was consumed -- the next sweep "
                 "re-reads from the last committed offset.",
+                self._tick_seconds,
+            )
+
+        # WP FINISH-API-1b (ADR-0032): retry failed miss-triggered prefills.
+        # After the event sweep, which feeds the list; own try like the others.
+        try:
+            finish_list.tick(conn, effective, now)
+        except Exception:
+            logger.exception(
+                "Finish list failed (ADR-0032). The thread survives and retries "
+                "in %.0fs; every step is its own transaction, so a failed job "
+                "is still counted only once.",
                 self._tick_seconds,
             )
 
