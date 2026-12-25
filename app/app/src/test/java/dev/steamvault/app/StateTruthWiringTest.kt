@@ -55,7 +55,7 @@ class StateTruthWiringTest {
             "emptyJobsText(\"the queue\", stringResource(R.string.downloads_queue_empty), controller.jobsKnown, controller.loadError)",
             "Queue",
         )
-        assertHas(screen, "partialHistoryText(historyFilter.loaded, historyFilter.error, controller.loadError)?.let { note ->", "partial History line")
+        assertHas(screen, "partialHistoryText(historyFilter.loaded, historyFilter.error)?.let { note ->", "partial History line")
         assertHas(screen, "controller.pollJobsForever(onAnswer = { historyFilter.retryIfDue(scope) })", "History retry")
         assertHas(screen, "historyFilter.clear() controller.refreshJobsOnce() historyFilter.load()", "deleted rows are forgotten first")
     }
@@ -83,11 +83,25 @@ class StateTruthWiringTest {
     @Test
     fun `MUTATION PIN -- a load error is stated once and is a polite live region`() {
         val polite = "semantics { liveRegion = LiveRegionMode.Polite }"
+        // The `Text( ... )` call around the string, by its brackets.
         fun errorText(path: String, string: String): String {
             val source = squash(code(path))
-            val at = source.indexOf("stringResource(R.string.$string")
+            val at = source.indexOf("stringResource(R.string.$string,")
             assertTrue("$path no longer shows R.string.$string", at >= 0)
-            return source.substring(at, minOf(source.length, at + 330))
+            val start = source.lastIndexOf(" Text(", at)
+            assertTrue("$path: no Text call before R.string.$string", start >= 0)
+            var depth = 0
+            for (i in start until source.length) {
+                if (source[i] == '(') depth++
+                if (source[i] == ')') {
+                    depth--
+                    if (depth == 0) {
+                        assertTrue("$path: R.string.$string is not inside a Text call", i > at)
+                        return source.substring(start, i + 1)
+                    }
+                }
+            }
+            error("$path: the Text call of R.string.$string has no end")
         }
         for ((path, string) in listOf(
             "downloads/DownloadsScreen.kt" to "downloads_load_error",

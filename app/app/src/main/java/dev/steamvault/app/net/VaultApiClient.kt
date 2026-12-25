@@ -449,7 +449,7 @@ class VaultApiClient(
         val response = try {
             withContext(Dispatchers.IO) { client.newCall(request).execute() }
         } catch (e: IOException) {
-            throw VaultApiError.Network("$method $label failed: ${e.message ?: "network error"}", cause = e)
+            throw VaultApiError.network(method, label, e)
         }
         response.use { resp ->
             val text = resp.body?.string().orEmpty()
@@ -497,7 +497,7 @@ class VaultApiClient(
         val response = try {
             withContext(Dispatchers.IO) { client.newCall(request).execute() }
         } catch (e: IOException) {
-            throw VaultApiError.Network("$method $path failed: ${e.message ?: "network error"}", cause = e)
+            throw VaultApiError.network(method, path, e)
         }
 
         response.use { resp ->

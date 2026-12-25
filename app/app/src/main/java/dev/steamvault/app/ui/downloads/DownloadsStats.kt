@@ -64,7 +64,6 @@ import dev.steamvault.app.ui.downloads.logic.HISTORY_FIRST_PAGE
 import dev.steamvault.app.ui.downloads.logic.HISTORY_RETRY_MS
 import dev.steamvault.app.ui.downloads.logic.NOT_LOADED_TEXT
 import dev.steamvault.app.ui.downloads.logic.nextShown
-import dev.steamvault.app.ui.downloads.logic.sameCause
 import dev.steamvault.app.ui.status.StatusIcon
 import dev.steamvault.app.ui.status.StatusIconSize
 import dev.steamvault.app.ui.status.pillGroundColor
@@ -299,6 +298,14 @@ class HistoryFilter(
         }
     }
 
+    /** The first jobs answer after a failure is in: a failure from before it
+     * says nothing any more, so without an answer this loads afresh. */
+    fun restart(scope: CoroutineScope) {
+        if (loaded) return
+        clear()
+        scope.launch { load() }
+    }
+
     /** Called after every jobs poll the server answered: asks again after a
      * failed fetch, at most every [HISTORY_RETRY_MS], never two at once. */
     fun retryIfDue(scope: CoroutineScope) {
@@ -340,10 +347,11 @@ class HistoryFilter(
  * the four totals 2x2 ([HERO_TILES]). Figures and words come from
  * [heroFigures]; nothing in here is focusable but the chips.
  *
- * @param pageError the error the page's banner shows and announces: without
- *   figures for the same reason, the note only says so (STATE-TRUTH-NITS-2).
- * @param pagePending the page has neither an answer nor an error yet: a first
- *   failure here waits for it, so that the cause is not announced twice.
+ * @param pageFailed the first jobs poll failed and the page's banner states
+ *   and announces the cause: without figures the note only says that they are
+ *   not loaded, whatever this poll's own error says (STATE-TRUTH-NITS-2).
+ * @param pagePending the first jobs poll has not ended: a first failure here
+ *   waits for it, so that the cause is not announced twice.
  */
 @Composable
 fun DownloadsStatsHeader(
@@ -352,12 +360,12 @@ fun DownloadsStatsHeader(
     rateCap: String? = null,
     onRangeChosen: (String) -> Unit = {},
     nowMs: () -> Long = System::currentTimeMillis,
-    pageError: String? = null,
+    pageFailed: Boolean = false,
     pagePending: Boolean = false,
 ) {
     val answer = poll.data
     val throughput = answer?.throughput
-    val inBanner = throughput == null && !poll.unsupported && sameCause(poll.error, pageError)
+    val inBanner = pageFailed && throughput == null && !poll.unsupported && poll.error != null
     val error = poll.error.takeUnless { pagePending && throughput == null }
     val note = if (inBanner) {
         NOT_LOADED_TEXT

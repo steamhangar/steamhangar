@@ -52,6 +52,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -240,6 +241,12 @@ fun DownloadsScreen(
         }
     }
     LaunchedEffect(historyFilter) { historyFilter.load() }
+    SideEffect {
+        controller.onRecovered = {
+            statsPoll.restart(scope)
+            historyFilter.restart(scope)
+        }
+    }
     val historyDelete = remember(historyRepository) { historyRepository?.let { HistoryDeleteFlow(it) } }
 
     val gamesByAppid = remember(controller.games) { controller.games.associateBy { it.appid } }
@@ -463,7 +470,7 @@ private fun DownloadsBody(
             DownloadsStatsHeader(
                 statsPoll, scope, rateCap,
                 onRangeChosen = { ranges.statistics = it },
-                pageError = controller.loadError,
+                pageFailed = controller.firstLoadFailed,
                 pagePending = !controller.jobsKnown && controller.loadError == null,
             )
         }
@@ -592,9 +599,9 @@ private fun DownloadsBody(
             )
         }
         if (historyModels.isEmpty()) {
-            item(key = "history-empty") { EmptyLine(emptyHistoryBoxText(historyFilter.range, historyFilter.loaded, historyFilter.error, controller.loadError)) }
+            item(key = "history-empty") { EmptyLine(emptyHistoryBoxText(historyFilter.range, historyFilter.loaded, historyFilter.error, controller.firstLoadFailed)) }
         } else {
-            partialHistoryText(historyFilter.loaded, historyFilter.error, controller.loadError)?.let { note ->
+            partialHistoryText(historyFilter.loaded, historyFilter.error)?.let { note ->
                 item(key = "history-partial") { EmptyLine(note) }
             }
             itemsIndexed(historyModels, key = { _, m -> "history-${m.jobId}" }) { index, model ->

@@ -55,12 +55,16 @@ class TrafficPoll<T : Any>(
     var noFigures by mutableStateOf(false)
         private set
 
+    /** Raised by [restart]: a fetch from before it is dropped. */
+    private var gen = 0
+
     suspend fun refreshOnce() {
         if (unsupported) return
         val asked = range
+        val mine = gen
         try {
             val answer = fetch(asked)
-            if (asked != range) return
+            if (asked != range || mine != gen) return
             data = answer
             error = null
             noFigures = !hasFigures(answer)
@@ -68,7 +72,7 @@ class TrafficPoll<T : Any>(
             unsupported = true
             noFigures = true
         } catch (e: VaultApiError) {
-            if (asked != range) return
+            if (asked != range || mine != gen) return
             error = errorText(e)
         }
     }
@@ -105,6 +109,16 @@ class TrafficPoll<T : Any>(
         if (!isValidRange(newRange) || newRange == range) return
         range = newRange
         data = null
+        error = null
+        scope.launch { refreshOnce() }
+    }
+
+    /** The server answers again after it did not (WP STATE-TRUTH-NITS-2): a
+     * failure from before that says nothing any more, so without an answer
+     * this is loading again. */
+    fun restart(scope: CoroutineScope) {
+        if (unsupported || data != null) return
+        gen++
         error = null
         scope.launch { refreshOnce() }
     }

@@ -1,9 +1,7 @@
 package dev.steamvault.app.ui.downloads.logic
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** WP STATE-TRUTH-1-ANDROID: loading, an error without data and really
@@ -20,31 +18,20 @@ class DownloadsLoadStateTest {
 
     @Test
     fun `History -- loading, error without data, empty, and data known survives an error`() {
-        assertEquals("Loading history…", emptyHistoryBoxText("all", loaded = false, error = null, banner = null))
-        assertEquals("Could not load history: boom", emptyHistoryBoxText("all", loaded = false, error = "boom", banner = null))
-        assertEquals("another cause", "Could not load history: boom", emptyHistoryBoxText("all", loaded = false, error = "boom", banner = "bang"))
-        assertEquals("the banner has the cause", "Not loaded.", emptyHistoryBoxText("all", loaded = false, error = "boom", banner = "boom"))
-        assertEquals("Nothing finished yet.", emptyHistoryBoxText("all", loaded = true, error = null, banner = null))
-        assertEquals("Nothing finished in the last 7 days.", emptyHistoryBoxText("7d", loaded = true, error = "boom", banner = "boom"))
+        assertEquals("Loading history…", emptyHistoryBoxText("all", loaded = false, error = null, pageFailed = false))
+        assertEquals("still loading", "Loading history…", emptyHistoryBoxText("all", loaded = false, error = null, pageFailed = true))
+        assertEquals("Could not load history: boom", emptyHistoryBoxText("all", loaded = false, error = "boom", pageFailed = false))
+        assertEquals("the banner has the cause", "Not loaded.", emptyHistoryBoxText("all", loaded = false, error = "boom", pageFailed = true))
+        assertEquals("Nothing finished yet.", emptyHistoryBoxText("all", loaded = true, error = null, pageFailed = false))
+        assertEquals("Nothing finished in the last 7 days.", emptyHistoryBoxText("7d", loaded = true, error = "boom", pageFailed = true))
     }
 
     @Test
     fun `the partial line shows only while the range's own rows are missing after an error`() {
-        assertEquals("Could not load the full history: boom", partialHistoryText(loaded = false, error = "boom", banner = null))
-        assertEquals("Could not load the full history.", partialHistoryText(loaded = false, error = "boom", banner = "boom"))
-        assertNull("still loading", partialHistoryText(loaded = false, error = null, banner = null))
-        assertNull("older full rows are on screen", partialHistoryText(loaded = true, error = "boom", banner = null))
-        assertNull(partialHistoryText(loaded = true, error = null, banner = null))
-    }
-
-    @Test
-    fun `the same cause is recognised on another route, another cause is not`() {
-        assertTrue(sameCause("GET /v1/jobs failed: timeout", "GET /v1/throughput failed: timeout"))
-        assertTrue(sameCause("GET /v1/jobs failed (500)", "GET /v1/throughput failed (500)"))
-        assertFalse(sameCause("GET /v1/jobs failed (500)", "GET /v1/jobs failed (401)"))
-        assertFalse(sameCause("GET /v1/jobs failed (500)", "database is locked"))
-        assertFalse("no error is not a cause", sameCause(null, null))
-        assertFalse(sameCause("boom", null))
+        assertEquals("Could not load the full history: boom", partialHistoryText(loaded = false, error = "boom"))
+        assertNull("still loading", partialHistoryText(loaded = false, error = null))
+        assertNull("older full rows are on screen", partialHistoryText(loaded = true, error = "boom"))
+        assertNull(partialHistoryText(loaded = true, error = null))
     }
 
     @Test

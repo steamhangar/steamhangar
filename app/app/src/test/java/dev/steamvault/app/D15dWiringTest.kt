@@ -132,14 +132,16 @@ class D15dWiringTest {
         assertCalledFrom(downloads, "filterJobsByRange(historyJobs, historyFilter.range)", "DownloadsScreen")
         assertCalledFrom(downloads, "DownloadsStatsHeader(\n                statsPoll, scope, rateCap,\n                onRangeChosen = { ranges.statistics = it },\n", "DownloadsBody")
         // WP STATE-TRUTH-NITS-2: one cause, stated by the banner.
-        assertCalledFrom(downloads, "pageError = controller.loadError,\n                pagePending = !controller.jobsKnown && controller.loadError == null,", "DownloadsBody")
+        assertCalledFrom(downloads, "pageFailed = controller.firstLoadFailed,\n                pagePending = !controller.jobsKnown && controller.loadError == null,", "DownloadsBody")
+        assertCalledFrom(stats, "val inBanner = pageFailed && throughput == null && !poll.unsupported && poll.error != null", "DownloadsStatsHeader")
+        assertCalledFrom(downloads, "controller.onRecovered = {\n            statsPoll.restart(scope)\n            historyFilter.restart(scope)\n", "DownloadsScreen")
         assertCalledFrom(stats, "poll.error.takeUnless { pagePending && throughput == null }", "DownloadsStatsHeader")
         // WP RATE-TILE: the cap line reads the controller's settings and schedule, loaded once per visit.
         assertCalledFrom(downloads, "rateCapLine(controller.settings, controller.schedule, System.currentTimeMillis())", "DownloadsBody")
         assertCalledFrom(downloads, "controller.loadRateCap()", "DownloadsScreen")
         assertCalledFrom(downloads, "speedLine = speedLines[model.jobId]", "DownloadsBody")
         assertCalledFrom(downloads, "historyFilter.selectRange(scope, it)", "DownloadsBody")
-        assertCalledFrom(downloads, "emptyHistoryBoxText(historyFilter.range, historyFilter.loaded, historyFilter.error, controller.loadError)", "DownloadsBody")
+        assertCalledFrom(downloads, "emptyHistoryBoxText(historyFilter.range, historyFilter.loaded, historyFilter.error, controller.firstLoadFailed)", "DownloadsBody")
         assertCalledFrom(downloads, "if (speedLine != null) {", "JobCard")
         // WP ANDROID-RC21-1-TWINS (JOB-SIZE-1): the EMA starts afresh with
         // every screen start, a Verifying card gets no ETA, and the web's
