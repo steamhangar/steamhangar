@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.steamvault.app.R
@@ -76,6 +78,7 @@ import dev.steamvault.app.ui.theme.VaultTileUnitStyle
 import dev.steamvault.app.ui.theme.VaultTileValueStyle
 import dev.steamvault.app.ui.traffic.RangeChips
 import dev.steamvault.app.ui.traffic.TrafficPoll
+import dev.steamvault.app.ui.theme.vaultFittingFigure
 import dev.steamvault.app.ui.traffic.logic.DEFAULT_STATS_RANGE
 import dev.steamvault.app.ui.traffic.logic.EtaSmoother
 import dev.steamvault.app.ui.traffic.logic.FeedState
@@ -127,6 +130,17 @@ import kotlinx.coroutines.launch
 private val HeroShape = RoundedCornerShape(VaultRadiusL)
 
 /** One answer of the statistics poll: header figures and graph, same range. */
+private val HeroSidePadding = 16.dp
+private val HeroTileGap = 8.dp
+private val HeroTileSidePadding = 14.dp
+
+/**
+ * Whether the hero's tiles show their notes: web `@container
+ * (max-width:460px){ .kit .hero .tile .n{ display:none; } }`, so not on a
+ * phone. [listWidth] is the page's content width, which the hero card fills.
+ * TalkBack reads the note with the figure either way.
+ */
+internal fun heroTileNotesShown(listWidth: Dp): Boolean = listWidth > 460.dp
 data class StatsAnswer(val throughput: ThroughputOut, val series: SeriesOut)
 
 /** The header's poll, default range live (web `traffic.range`, WP
@@ -351,7 +365,7 @@ fun DownloadsStatsHeader(
             .fillMaxWidth()
             .background(VaultColors.Surface, HeroShape)
             .border(1.dp, VaultColors.LineSoft, HeroShape)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = HeroSidePadding, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         SectionLabel(HERO_LABEL)
@@ -532,25 +546,30 @@ private fun HeroMiniLine(items: List<HeroMini>) {
 /** The four totals, 2x2 (web `.hero .tiles` at one column). */
 @Composable
 private fun HeroTiles(tiles: List<HeroTile>) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (pair in tiles.chunked(2)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                for (tile in pair) HeroTileView(tile, Modifier.weight(1f).fillMaxHeight())
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val notes = heroTileNotesShown(maxWidth + HeroSidePadding * 2)
+        val room = (maxWidth - HeroTileGap) / 2 - HeroTileSidePadding * 2
+        Column(verticalArrangement = Arrangement.spacedBy(HeroTileGap)) {
+            for (pair in tiles.chunked(2)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(HeroTileGap), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                    for (tile in pair) HeroTileView(tile, notes, room, Modifier.weight(1f).fillMaxHeight())
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
             }
         }
     }
 }
 
 /** One kit tile (`.hero .tile`): label, value with its small unit, then the
- * caption or, on the hit rate, the meter. TalkBack reads the figure's
+ * caption (if [notes]) or, on the hit rate, the meter. [room] is the width
+ * the figure has. TalkBack reads the figure's
  * [tileDescription] ("Hit rate: 83%, clients only, ..."). */
 @Composable
-private fun HeroTileView(tile: HeroTile, modifier: Modifier = Modifier) {
+private fun HeroTileView(tile: HeroTile, notes: Boolean, room: Dp, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .background(VaultColors.Raised, RoundedCornerShape(12.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .padding(horizontal = HeroTileSidePadding, vertical = 12.dp)
             .clearAndSetSemantics { contentDescription = tile.description },
         verticalArrangement = Arrangement.spacedBy(VaultTileGap),
     ) {
@@ -563,14 +582,14 @@ private fun HeroTileView(tile: HeroTile, modifier: Modifier = Modifier) {
                 }
             },
             // No maxLines: at a large font the unit wraps under the figure instead of being cut.
-            style = VaultTileValueStyle,
+            style = vaultFittingFigure(tile.figure.value, VaultTileValueStyle, room),
         )
         val meter = tile.meter
         if (meter != null) {
             Box(Modifier.fillMaxWidth().padding(top = 2.dp).height(4.dp).background(VaultColors.Raised2, RoundedCornerShape(2.dp))) {
                 Box(Modifier.fillMaxWidth(meter).height(4.dp).background(VaultColors.StatusOk, RoundedCornerShape(2.dp)))
             }
-        } else if (tile.caption != null) {
+        } else if (notes && tile.caption != null) {
             Text(tile.caption, style = VaultTileNoteStyle)
         }
     }

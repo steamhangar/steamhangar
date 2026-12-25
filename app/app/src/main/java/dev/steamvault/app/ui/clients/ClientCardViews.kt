@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.steamvault.app.R
@@ -103,6 +104,7 @@ import dev.steamvault.app.ui.theme.vaultClientCardBorder
 import dev.steamvault.app.ui.theme.vaultClientCardColumns
 import dev.steamvault.app.ui.theme.vaultClientCardPadding
 import dev.steamvault.app.ui.theme.vaultClientCardZoneGap
+import dev.steamvault.app.ui.theme.vaultFittingFigure
 import dev.steamvault.app.ui.theme.vaultTileBorderColor
 
 /*
@@ -125,6 +127,8 @@ private val BoxShape = RoundedCornerShape(VaultRadiusM) // web `.kit .ccard .upd
 private val IconTileShape = RoundedCornerShape(VaultRadiusS) // web `.kit .ccard .ico`
 private val ChipRadius = 999.dp // web `.kit .gchip`, the dashed `.more` too
 private val ChipShape = RoundedCornerShape(percent = 50)
+/** web `.kit .gchip{ padding:6px 10px }`. */
+private val ChipPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
 private val SmallButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
 
 /** Section label (web `.kit .sec`), sentence case as written. */
@@ -426,7 +430,7 @@ private fun LoadingBox(now: NowBox.Loading) {
 private fun Modifier.dashedBorder(radius: Dp = VaultRadiusM, color: Color = VaultColors.Line): Modifier = drawBehind {
     val w = 1.dp.toPx()
     drawRoundRect(
-        color = VaultColors.Line,
+        color = color,
         topLeft = Offset(w / 2, w / 2),
         size = Size(size.width - w, size.height - w),
         cornerRadius = CornerRadius(minOf(radius.toPx(), size.minDimension / 2)),
@@ -437,23 +441,27 @@ private fun Modifier.dashedBorder(radius: Dp = VaultRadiusM, color: Color = Vaul
 /** Zone 2's three figures in one row (web `.stats`); the hit rate has a meter. */
 @Composable
 private fun StatGrid(stats: List<CardStat>) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(VaultClientCardStatGap)) {
-        for (stat in stats) StatCell(stat, Modifier.weight(1f))
+    if (stats.isEmpty()) return
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val room = (maxWidth - VaultClientCardStatGap * (stats.size - 1)) / stats.size
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(VaultClientCardStatGap)) {
+            for (stat in stats) StatCell(stat, room, Modifier.weight(1f))
+        }
     }
 }
 
 @Composable
-private fun StatCell(stat: CardStat, modifier: Modifier = Modifier) {
+private fun StatCell(stat: CardStat, room: Dp, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {
         Text(stat.label, style = VaultTileKeyStyle)
-        FigureText(stat.value, stat.unit, VaultStatValueStyle, Modifier.padding(top = VaultStatValueTopGap))
+        FigureText(stat.value, stat.unit, VaultStatValueStyle, room, Modifier.padding(top = VaultStatValueTopGap))
         stat.meter?.let { Meter(it, Modifier.padding(top = VaultMeterTopGap)) }
     }
 }
 
-/** `value<small>unit</small>`. */
+/** `value<small>unit</small>` in [room]; a number wider than that shrinks ([vaultFittingFigure]). */
 @Composable
-private fun FigureText(value: String, unit: String, style: TextStyle, modifier: Modifier = Modifier) {
+private fun FigureText(value: String, unit: String, style: TextStyle, room: Dp, modifier: Modifier = Modifier) {
     Text(
         buildAnnotatedString {
             append(value)
@@ -461,7 +469,7 @@ private fun FigureText(value: String, unit: String, style: TextStyle, modifier: 
                 withStyle(VaultTileUnitStyle) { append(" $unit") }
             }
         },
-        style = style,
+        style = vaultFittingFigure(value, style, room),
         color = VaultColors.Text,
         modifier = modifier,
     )
@@ -496,7 +504,7 @@ private fun RecentZone(model: ClientCardView) {
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = VaultColors.Text,
-                        modifier = Modifier.clip(ChipShape).background(VaultColors.Raised).padding(horizontal = 9.dp, vertical = 3.dp),
+                        modifier = Modifier.clip(ChipShape).background(VaultColors.Raised).border(1.dp, VaultColors.LineSoft, ChipShape).padding(ChipPadding),
                     )
                 }
                 if (recent.more > 0) {
@@ -504,7 +512,7 @@ private fun RecentZone(model: ClientCardView) {
                         moreChipText(recent.more),
                         style = MaterialTheme.typography.bodySmall,
                         color = VaultColors.Dim,
-                        modifier = Modifier.dashedBorder(ChipRadius).padding(horizontal = 9.dp, vertical = 3.dp),
+                        modifier = Modifier.dashedBorder(ChipRadius, VaultColors.LineSoft).padding(ChipPadding),
                     )
                 }
             }
@@ -600,10 +608,11 @@ private fun RemoveAgentButton(clientId: String, onRemove: () -> Unit) {
 internal fun SummaryTiles(tiles: List<SummaryTile>) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val perRow = if (maxWidth >= 600.dp) 4 else 2
+        val room = (maxWidth - 10.dp * (perRow - 1)) / perRow - VaultTilePadding.calculateLeftPadding(LayoutDirection.Ltr) * 2
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             for (row in tiles.chunked(perRow)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    for (tile in row) TileView(tile, Modifier.weight(1f))
+                    for (tile in row) TileView(tile, room, Modifier.weight(1f))
                     repeat(perRow - row.size) { Box(Modifier.weight(1f)) }
                 }
             }
@@ -612,7 +621,7 @@ internal fun SummaryTiles(tiles: List<SummaryTile>) {
 }
 
 @Composable
-private fun TileView(tile: SummaryTile, modifier: Modifier = Modifier) {
+private fun TileView(tile: SummaryTile, room: Dp, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             // WP ANDROID-SHEET-BG-1: web `.kit .tile` / `.kit .tile.hi` (stale 55 % into Line).
@@ -624,7 +633,7 @@ private fun TileView(tile: SummaryTile, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(VaultTileGap),
     ) {
         Text(tile.label, style = VaultTileKeyStyle)
-        FigureText(tile.value, tile.unit, VaultTileValueStyle)
+        FigureText(tile.value, tile.unit, VaultTileValueStyle, room)
         tile.meter?.let { Meter(it, Modifier.padding(top = VaultMeterTopGap)) }
         val outdated = tile.outdated
         if (outdated != null && outdated > 0) {

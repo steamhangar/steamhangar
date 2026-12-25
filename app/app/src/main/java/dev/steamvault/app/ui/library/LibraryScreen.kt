@@ -119,6 +119,7 @@ import dev.steamvault.app.ui.theme.VaultMenuShape
 import dev.steamvault.app.ui.theme.VaultSnackbar
 import dev.steamvault.app.ui.theme.vaultFieldButtonBorder
 import dev.steamvault.app.ui.theme.vaultFilterChipBorder
+import dev.steamvault.app.ui.theme.VaultToastMargin
 import dev.steamvault.app.ui.theme.vaultFilterChipColors
 import dev.steamvault.app.ui.theme.vaultMenuBorder
 import dev.steamvault.app.ui.theme.vaultMenuItem
@@ -306,7 +307,7 @@ fun LibraryScreen(
                 // swaps the 3px key line from --accent to --stale, like the web's
                 // `.toast.warn .toast-key` (theme.css); never Material's baseline
                 // errorContainer red. VaultSnackbar draws both (ANDROID-SHEET-BG-1).
-                VaultSnackbar(toastState.message, modifier = Modifier.padding(12.dp), warn = toastState.warn)
+                VaultSnackbar(toastState.message, modifier = Modifier.padding(VaultToastMargin), warn = toastState.warn)
             }
         },
         bottomBar = {

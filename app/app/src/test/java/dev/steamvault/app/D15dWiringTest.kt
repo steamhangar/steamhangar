@@ -171,7 +171,9 @@ class D15dWiringTest {
         assertCalledFrom(stats, "HeroTiles(hero.tiles)", "DownloadsStatsHeader")
         assertCalledFrom(stats, "ThroughputGraph(series = answer?.series, selectedRange = poll.range, unsupported = poll.unsupported, nowMs = nowMs)", "DownloadsStatsHeader")
         assertCalledFrom(stats, "heroFigures(throughput, rateCap, poll.unsupported)", "DownloadsStatsHeader")
-        assertCalledFrom(stats, "HeroTileView(tile, Modifier.weight(1f).fillMaxHeight())", "HeroTiles")
+        assertCalledFrom(stats, "val notes = heroTileNotesShown(maxWidth + HeroSidePadding * 2)", "HeroTiles")
+        assertCalledFrom(stats, "if (notes && tile.caption != null) {", "HeroTileView")
+        assertCalledFrom(stats, "HeroTileView(tile, notes, room, Modifier.weight(1f).fillMaxHeight())", "HeroTiles")
         assertCalledFrom(stats, "clearAndSetSemantics { contentDescription = tile.description }", "HeroTileView")
         // WP GRAPH-ZOOM: the graph draws the trimmed series, and its caption follows it.
         assertCalledFrom(stats, "series?.let { it.copy(points = trimSeries(it.points)) } ?: return", "ThroughputGraph")

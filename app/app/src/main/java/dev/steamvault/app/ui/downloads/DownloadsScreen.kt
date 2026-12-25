@@ -85,6 +85,7 @@ import dev.steamvault.app.ui.status.StatusKind
 import dev.steamvault.app.ui.theme.VaultSnackbar
 import dev.steamvault.app.ui.theme.vaultCommandBox
 import dev.steamvault.app.ui.theme.vaultJobCardBorder
+import dev.steamvault.app.ui.theme.VaultToastMargin
 import dev.steamvault.app.ui.theme.vaultJobCardColors
 import dev.steamvault.app.ui.theme.vaultPanelCardBorder
 import dev.steamvault.app.ui.theme.vaultPanelCardColors
@@ -355,7 +356,7 @@ fun DownloadsScreen(
                     delay(controller.toastMs)
                     controller.dismissToast()
                 }
-                VaultSnackbar(message, modifier = Modifier.padding(12.dp))
+                VaultSnackbar(message, modifier = Modifier.padding(VaultToastMargin))
             }
         },
     ) { innerPadding ->

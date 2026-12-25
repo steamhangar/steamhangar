@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -46,8 +47,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -140,6 +143,7 @@ import dev.steamvault.app.ui.theme.VaultSheetDragHandle
 import dev.steamvault.app.ui.theme.VaultSheetShape
 import dev.steamvault.app.ui.theme.VaultSnackbar
 import dev.steamvault.app.ui.theme.vaultDangerButtonBorder
+import dev.steamvault.app.ui.theme.vaultDetailSheetPadding
 import dev.steamvault.app.ui.theme.vaultDialogBorder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -347,60 +351,63 @@ internal fun GameDetailSheetBody(
     // already a non-scrolling ColumnScope (see that call site's kdoc).
     // This function stays exactly what it was before demo mode touched it:
     // one scrolling Column.
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .padding(bottom = 24.dp),
-    ) {
-        // WP UPD-6 review fix: the row whose update flag the header shows --
-        // the group row (OR over its members, like the Library card) or the
-        // game's own row (web `currentUpdateRow`).
-        val updateRow = remember(games, appid) {
-            groupGames(games).rows.firstOrNull { it.appid == appid } ?: games.firstOrNull { it.appid == appid }
-        }
-        // WP CACHE-COMPLETE-1c: a game with content packages shows the
-        // group's completeness figure in the header (like its card).
-        val isGroup = remember(games, appid) { groupGames(games).packagesByParent.containsKey(appid) }
-        DetailHeader(appid = appid, name = name, detail = controller.detail, jobs = jobs, isGroup = isGroup, updateRow = updateRow)
-        Spacer(Modifier.height(12.dp))
-        // WP ANDROID-REDESIGN-1b (web LIBRARY-2 tabs): Overview / Depots /
-        // Maintenance; every open starts on Overview (web resets `activeTab`
-        // in open()), a rotation keeps the choice.
-        var tab by rememberSaveable(appid) { mutableStateOf(initialTab) }
-
-        when {
-            controller.notTracked -> NotTrackedBody(controller = controller, scope = scope)
-            controller.loadError != null -> Text(
-                text = stringResource(R.string.detail_load_error, controller.loadError ?: ""),
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            controller.detail == null -> Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(modifier = Modifier.padding(end = 8.dp))
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val sheetWidth = maxWidth
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(vaultDetailSheetPadding(sheetWidth)),
+        ) {
+            // WP UPD-6 review fix: the row whose update flag the header shows --
+            // the group row (OR over its members, like the Library card) or the
+            // game's own row (web `currentUpdateRow`).
+            val updateRow = remember(games, appid) {
+                groupGames(games).rows.firstOrNull { it.appid == appid } ?: games.firstOrNull { it.appid == appid }
             }
-            else -> LoadedDetailBody(
-                controller = controller,
-                appid = appid,
-                title = name,
-                detail = controller.detail!!,
-                games = games,
-                jobs = jobs,
-                scope = scope,
-                onLibraryChanged = onLibraryChanged,
-                tab = tab,
-                onTab = { tab = it },
-            )
-        }
+            // WP CACHE-COMPLETE-1c: a game with content packages shows the
+            // group's completeness figure in the header (like its card).
+            val isGroup = remember(games, appid) { groupGames(games).packagesByParent.containsKey(appid) }
+            DetailHeader(appid = appid, name = name, detail = controller.detail, jobs = jobs, isGroup = isGroup, updateRow = updateRow)
+            Spacer(Modifier.height(12.dp))
+            // WP ANDROID-REDESIGN-1b (web LIBRARY-2 tabs): Overview / Depots /
+            // Maintenance; every open starts on Overview (web resets `activeTab`
+            // in open()), a rotation keeps the choice.
+            var tab by rememberSaveable(appid) { mutableStateOf(initialTab) }
 
-        controller.toast?.let { message ->
-            LaunchedEffect(message) {
-                delay(2500)
-                controller.dismissToast()
+            when {
+                controller.notTracked -> NotTrackedBody(controller = controller, scope = scope)
+                controller.loadError != null -> Text(
+                    text = stringResource(R.string.detail_load_error, controller.loadError ?: ""),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                controller.detail == null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.padding(end = 8.dp))
+                }
+                else -> LoadedDetailBody(
+                    controller = controller,
+                    appid = appid,
+                    title = name,
+                    detail = controller.detail!!,
+                    games = games,
+                    jobs = jobs,
+                    scope = scope,
+                    onLibraryChanged = onLibraryChanged,
+                    tab = tab,
+                    onTab = { tab = it },
+                )
             }
-            Spacer(Modifier.height(8.dp))
-            VaultSnackbar(message)
+
+            controller.toast?.let { message ->
+                LaunchedEffect(message) {
+                    delay(2500)
+                    controller.dismissToast()
+                }
+                Spacer(Modifier.height(8.dp))
+                VaultSnackbar(message)
+            }
         }
     }
 }

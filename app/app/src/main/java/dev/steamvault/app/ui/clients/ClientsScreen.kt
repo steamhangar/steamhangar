@@ -67,6 +67,7 @@ import dev.steamvault.app.ui.clients.logic.summaryTiles
 import dev.steamvault.app.ui.demo.DemoModeBanner
 import dev.steamvault.app.ui.theme.VaultColors
 import dev.steamvault.app.ui.theme.VaultSnackbar
+import dev.steamvault.app.ui.theme.VaultToastMargin
 import dev.steamvault.app.ui.traffic.RangeChips
 import dev.steamvault.app.ui.traffic.TrafficPoll
 import dev.steamvault.app.ui.traffic.TrafficRanges
@@ -417,7 +418,7 @@ private fun RenameNotice(flow: ClientRenameFlow) {
         delay(NOTICE_MS)
         flow.notice = null
     }
-    VaultSnackbar(message, modifier = Modifier.padding(12.dp))
+    VaultSnackbar(message, modifier = Modifier.padding(VaultToastMargin))
 }
 
 /** WP ANDROID-REDESIGN-1a: the card Remove's success note (web: the toast). */
@@ -428,5 +429,5 @@ private fun RemoveNotice(controller: ClientsController) {
         delay(NOTICE_MS)
         controller.clearRemoveNotice()
     }
-    VaultSnackbar(message, modifier = Modifier.padding(12.dp))
+    VaultSnackbar(message, modifier = Modifier.padding(VaultToastMargin))
 }

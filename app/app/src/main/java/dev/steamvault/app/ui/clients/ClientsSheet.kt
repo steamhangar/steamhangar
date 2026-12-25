@@ -41,6 +41,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.steamvault.app.R
 import dev.steamvault.app.ui.theme.VaultDialogShape
 import dev.steamvault.app.ui.theme.VaultScrim
+import dev.steamvault.app.ui.theme.VaultSheetBodyPadding
 import dev.steamvault.app.ui.theme.VaultSheetDragHandle
 import dev.steamvault.app.ui.theme.VaultSheetShape
 import dev.steamvault.app.ui.theme.vaultDialogBorder
@@ -162,8 +163,7 @@ private fun ClientsSheetBody(controller: ClientsController) {
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .padding(bottom = 24.dp),
+            .padding(VaultSheetBodyPadding),
     ) {
         Text(
             text = stringResource(R.string.clients_sheet_title),

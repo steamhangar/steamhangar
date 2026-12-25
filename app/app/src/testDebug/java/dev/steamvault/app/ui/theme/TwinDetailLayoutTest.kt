@@ -68,9 +68,9 @@ import org.robolectric.annotation.GraphicsMode
  * from web/css (pinned in `WebSurfaceTwinTest`); this proves material3
  * really draws them (its Badge minimum is 16dp, its Snackbar padding 16dp)
  * and that a large font grows the boxes instead of cutting the text. A
- * figure breaks between number and unit; only a number that is wider than
- * its tile on its own (four digits and a decimal at font 2.0, 360dp) breaks
- * inside, because the alternative is to cut it.
+ * figure breaks between number and unit only; a number that is wider than
+ * its tile on its own (four digits and a decimal at font 2.0, 360dp) shrinks
+ * until it fits (ANDROID-TWIN-NITS-1, [vaultFittingFigure]).
  *
  * WP ANDROID-TWIN-DETAIL-1b adds the sheet grip and the Clients card on both
  * sides of its 806dp threshold.
@@ -112,6 +112,10 @@ class TwinDetailLayoutTest {
 
     private fun textNode(tag: String, text: String): SemanticsNode =
         composeRule.onNode(hasText(text) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true).fetchSemanticsNode()
+
+    /** The visible toast inside the width [tag] was offered. */
+    private fun toastBox(tag: String): SemanticsNode =
+        composeRule.onNode(hasTestTag(TOAST_BOX_TAG) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true).fetchSemanticsNode()
 
     private fun layoutOf(node: SemanticsNode): TextLayoutResult {
         val results = mutableListOf<TextLayoutResult>()
@@ -155,40 +159,48 @@ class TwinDetailLayoutTest {
         }
         for (scale in SCALES) {
             for ((tag, message) in listOf("short-$scale" to SHORT, "long-$scale" to LONG)) {
-                val toast = node(tag)
+                val toast = toastBox(tag)
                 val text = textNode(tag, message)
-                assertEquals("$tag: live region", LiveRegionMode.Polite, toast.config.getOrNull(SemanticsProperties.LiveRegion))
+                assertEquals("$tag: live region", LiveRegionMode.Polite, node(tag).config.getOrNull(SemanticsProperties.LiveRegion))
                 assertEquals("$tag: top padding", 12 * px, text.top() - toast.top(), TOLERANCE)
                 assertEquals("$tag: bottom padding", 12 * px, toast.bottom() - text.bottom(), TOLERANCE)
                 assertEquals("$tag: 12 padding + 3 key + 8 gap", 23 * px, text.left() - toast.left(), TOLERANCE)
-                assertEquals("$tag: end padding", 12 * px, toast.right() - text.right(), TOLERANCE)
+                assertTrue("$tag: end padding", toast.right() - text.right() >= 12 * px - TOLERANCE)
                 val layout = layoutOf(text)
                 assertEquals("$tag: font size", 12.5f, layout.layoutInput.style.fontSize.value, 0.001f)
                 assertNotCut(tag, layout)
             }
             assertTrue("precondition: the long toast wraps at $scale", layoutOf(textNode("long-$scale", LONG)).lineCount > 1)
         }
+        // ANDROID-TWIN-NITS-1: the short toast stops at the web's minimum, not at the offered width.
+        assertEquals("the short toast's width", 220 * px, toastBox("short-1.0").size.width.toFloat(), TOLERANCE)
     }
 
     @Test
     @Config(qualifiers = "w800dp-h800dp-420dpi")
-    fun `MUTATION TARGET -- on a wide page the toast is 480dp wide and centred, also with fillMaxWidth`() {
+    fun `MUTATION TARGET -- on a wide page the toast is as wide as its text, 220 to 480dp, and centred, also with fillMaxWidth`() {
         show { scale ->
             VaultSnackbar(SHORT, Modifier.testTag("plain-$scale"))
             VaultSnackbar(SHORT, Modifier.testTag("filled-$scale").fillMaxWidth())
+            VaultSnackbar(MEDIUM, Modifier.testTag("medium-$scale"))
+            VaultSnackbar(LONG, Modifier.testTag("long-$scale"))
         }
         for (scale in SCALES) {
-            for (tag in listOf("plain-$scale", "filled-$scale")) {
-                // The tagged node is the offered width; the text fills the box up to its insets (23 left, 12 right).
+            for ((tag, message) in listOf("plain-$scale" to SHORT, "filled-$scale" to SHORT, "medium-$scale" to MEDIUM, "long-$scale" to LONG)) {
+                // The tagged node is the offered width; the text sits 23 from the box's left and 12 from its right edge.
                 val page = node(tag)
-                val text = textNode(tag, SHORT)
-                val left = text.left() - 23 * px
-                val right = text.right() + 12 * px
+                val toast = toastBox(tag)
+                val text = textNode(tag, message)
                 assertEquals("$tag: precondition, the page is 800dp", 800 * px, page.size.width.toFloat(), TOLERANCE)
-                assertEquals("$tag: toast width", 480 * px, right - left, 2 * TOLERANCE)
-                assertEquals("$tag: centred", left - page.left(), page.right() - right, 2 * TOLERANCE)
+                val expected = maxOf(220 * px, text.size.width + 35 * px)
+                assertEquals("$tag: toast width", expected, toast.size.width.toFloat(), 2 * TOLERANCE)
+                assertTrue("$tag: wider than 480dp", toast.size.width <= 480 * px + TOLERANCE)
+                assertEquals("$tag: centred", toast.left() - page.left(), page.right() - toast.right(), 2 * TOLERANCE)
             }
+            assertTrue("precondition: the long toast wraps at $scale", layoutOf(textNode("long-$scale", LONG)).lineCount > 1)
         }
+        val medium = toastBox("medium-1.0").size.width
+        assertTrue("precondition: the medium toast ($medium px) is between the two limits", medium > 230 * px && medium < 470 * px)
     }
 
     @Test
@@ -214,7 +226,7 @@ class TwinDetailLayoutTest {
     }
 
     @Test
-    fun `figure tiles show the label as written, cut no text, and keep the number whole up to font 1_3`() {
+    fun `figure tiles show the label as written, cut no text, and keep the number whole`() {
         show { scale ->
             // The Clients page's width at 360dp (12dp insets).
             Box(Modifier.width(336.dp).testTag("tiles-$scale")) { SummaryTiles(TILES) }
@@ -225,15 +237,19 @@ class TwinDetailLayoutTest {
                 val figure = "${tile.value} ${tile.unit}"
                 for ((text, size) in listOf(tile.label to 11f, figure to 24f, tile.detail to 12f)) {
                     val layout = layoutOf(textNode(tag, text))
-                    assertEquals("$tag \"$text\": font size", size, layout.layoutInput.style.fontSize.value, 0.001f)
+                    val drawn = layout.layoutInput.style.fontSize.value
+                    // Only a number that would not fit at a large font may be smaller, and never under 70 %.
+                    if (scale <= 1.3f || text != figure) assertEquals("$tag \"$text\": font size", size, drawn, 0.001f)
+                    assertTrue("$tag \"$text\": font size $drawn", drawn in size * 0.7f - 0.001f..size)
                     assertNotCut("$tag \"$text\"", layout)
                 }
-                if (scale <= 1.3f) {
-                    val layout = layoutOf(textNode(tag, figure))
-                    assertEquals("$tag \"$figure\" breaks inside the number", 0, layout.getLineForOffset(tile.value.length - 1))
-                }
+                assertEquals("$tag \"$figure\" breaks inside the number", 0, layoutOf(textNode(tag, figure)).getLineForOffset(tile.value.length - 1))
             }
         }
+        // The number that fits keeps its size next to the one that shrinks.
+        fun drawnSize(tile: SummaryTile) = layoutOf(textNode("tiles-2.0", "${tile.value} ${tile.unit}")).layoutInput.style.fontSize.value
+        assertTrue("precondition: \"${TILES[0].value}\" is too wide at font 2.0", drawnSize(TILES[0]) < 24f)
+        assertEquals("\"${TILES[1].value}\" fits and keeps its size", 24f, drawnSize(TILES[1]), 0.001f)
     }
 
     @Test
@@ -362,22 +378,6 @@ class TwinDetailLayoutTest {
 
     @Test
     @Config(qualifiers = "w900dp-h800dp-420dpi")
-    fun `MUTATION TARGET -- the open bypass explanation stays open across the column threshold`() {
-        val width = mutableStateOf(806)
-        composeRule.setContent {
-            SteamVaultTheme {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Box(Modifier.width(width.value.dp).testTag("card")) { ClientCard(BYPASS_CARD, onRename = {}, onRemove = {}) }
-                }
-            }
-        }
-        val explanation = composeRule.onNode(hasText(composeRule.activity.getString(R.string.clients_bypass_explanation)), useUnmergedTree = true)
-        explanation.assertDoesNotExist()
-        composeRule.onNode(hasText(BYPASS_HINT_SUMMARY) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
-        explanation.assertExists()
-        val wideLeft = textNode("card", RECENT_HEADING).left()
-    @Test
-    @Config(qualifiers = "w900dp-h800dp-420dpi")
     fun `MUTATION TARGET -- the loading speed is beside the title, and under it only where the title has no room`() {
         show { scale ->
             // The narrowest three columns, and the Clients page's width at 360dp.
@@ -404,6 +404,22 @@ class TwinDetailLayoutTest {
         stacked("now-336-2.0")
     }
 
+    @Test
+    @Config(qualifiers = "w900dp-h800dp-420dpi")
+    fun `MUTATION TARGET -- the open bypass explanation stays open across the column threshold`() {
+        val width = mutableStateOf(806)
+        composeRule.setContent {
+            SteamVaultTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Box(Modifier.width(width.value.dp).testTag("card")) { ClientCard(BYPASS_CARD, onRename = {}, onRemove = {}) }
+                }
+            }
+        }
+        val explanation = composeRule.onNode(hasText(composeRule.activity.getString(R.string.clients_bypass_explanation)), useUnmergedTree = true)
+        explanation.assertDoesNotExist()
+        composeRule.onNode(hasText(BYPASS_HINT_SUMMARY) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+        explanation.assertExists()
+        val wideLeft = textNode("card", RECENT_HEADING).left()
         for (next in listOf(805, 806)) {
             composeRule.runOnUiThread { width.value = next }
             composeRule.waitForIdle()
@@ -419,6 +435,7 @@ class TwinDetailLayoutTest {
         /** Padding, key and gap are rounded to whole pixels one by one. */
         const val TOLERANCE = 1.5f
         const val SHORT = "Prefill queued"
+        const val MEDIUM = "The repair is running, see Downloads"
         const val LONG = "Workshop livingroom game is already in the queue and paused. Resume it on the Downloads page to load it now."
         val TILES = listOf(
             SummaryTile("served", "Served", "1023.9", "GB", "from the cache in 30 days"),
