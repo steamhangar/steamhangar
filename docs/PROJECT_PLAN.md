@@ -518,7 +518,8 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       - [x] SERVER-SWITCH-1 (app: old server polled with the new key)
       - [x] META-PANEL-STALE-1
       - [x] ANDROID-TWIN-DETAIL-1a
-      - [ ] ANDROID-TWIN-DETAIL-1b
+      - [x] ANDROID-TWIN-DETAIL-1b
+      - [x] CCARD-FIT-1 (web: client card wider than its list)
       - [x] EXPERT-SWITCH-NITS-1
       - [ ] goldens round, RC24-RELEASE-NOTES-1, tag
     - first rc after rc24 (operator decision 2026-12-25, details in the

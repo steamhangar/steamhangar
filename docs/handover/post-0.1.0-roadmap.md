@@ -2573,7 +2573,22 @@ devices, screen readers, 200 % text zoom, Android rendering. Findings:
   Library, Downloads and Clients (web 32px) and does not shrink to a short
   text (web minimum 220px); the Downloads tile notes stay visible on phones
   (web hides them at 460px and below, `kit.css` ~676); a figure wider than
-  its tile breaks inside the number (font 2.0).
+  its tile breaks inside the number (font 2.0); the recent-game chips have
+  3x9dp padding and no border (web `.gchip` 6x10px, 1px `--line-soft`); the
+  sheet body padding is 8/16dp (web 10/18px); menus keep Material's 8dp top
+  and bottom padding (web 6px, not possible in material3 1.3.1). Test nits:
+  the loading case at font 2.0 skips the cut check for the speed text too
+  (`TwinDetailLayoutTest`); in `WebSurfaceTwinTest` a variable is still
+  named `at700` and one sum of constants cannot fail.
+  **1b done 2026-12-25** (review PASS; Android CI 51838440869: 1784 tests,
+  red only on 21 stale goldens).
+  **CCARD-FIT-1 (web and app, found in 1b, done 2026-12-25):** on lists of
+  701 to 805px the three-column client card was 806px wide, stuck out and
+  cut off "Remove agent". It now stacks below 806px, and a test derives that
+  width from the CSS.
+  **CCARD-LOADING-1 (web and app, S, open):** at a doubled font size the
+  speed in the three-column loading box leaves about 22px for the game
+  title. Let the speed wrap under the title.
 
 **Status 2026-12-25 (nightly check):** no commits between rc23 and rc24.
 CI-NIGHTLY-1 is closed: the first nightly with the IPv6 fix (2026-11-22,
