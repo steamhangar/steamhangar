@@ -3904,6 +3904,9 @@ and against the web source itself (`*WebTwinTest`, read at test time, the
   `about-view.js`/`clients-view.js`/`format.js` once WEB-FEAT-3 is on this
   branch. `ClientOut` decodes the four new fields with defaults; the demo
   fixtures carry them, `/v1/about` and a relay fixture.
+  Since PROXY-VERSION-CHECK-1 (rc24) vault-core and vault-proxy are both
+  compared with vault-api, and an image the release only retagged (its
+  version is `release.components.server`, ADR-0031) reads "OK".
 
 **Only CI can confirm** (no Gradle here): compile, lint (`UnusedResources`,
 new strings), `clipPath`/`Path.addOval`/`SelectionContainer`/

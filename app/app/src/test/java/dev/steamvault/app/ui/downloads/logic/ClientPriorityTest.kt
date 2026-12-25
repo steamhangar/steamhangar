@@ -9,6 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 import java.time.ZoneId
 
 /**
@@ -20,6 +21,9 @@ import java.time.ZoneId
  */
 class ClientPriorityTest {
     private val utc = ZoneId.of("UTC")
+
+    /** One minute before the fixture's `resume_at`. */
+    private val now = Instant.parse("2026-11-21T10:01:00Z")
 
     private fun job(id: Int, status: String, pauseReason: String? = null, overridden: Boolean = false, stop: String? = null, type: String = "prefill") =
         JobSummary(
@@ -103,46 +107,46 @@ class ClientPriorityTest {
 
     @Test
     fun `holdResumeClock -- local HH MM of resume_at`() {
-        assertEquals("10:02", holdResumeClock(holding(), utc))
-        assertEquals("11:02", holdResumeClock(holding(), ZoneId.of("Europe/Berlin")))
-        assertNull(holdResumeClock(idle, utc))
-        assertNull(holdResumeClock(holding(resumeAt = null), utc))
-        assertNull(holdResumeClock(holding(resumeAt = "garbage"), utc))
+        assertEquals("10:02", holdResumeClock(holding(), now, utc))
+        assertEquals("11:02", holdResumeClock(holding(), now, ZoneId.of("Europe/Berlin")))
+        assertNull(holdResumeClock(idle, now, utc))
+        assertNull(holdResumeClock(holding(resumeAt = null), now, utc))
+        assertNull(holdResumeClock(holding(resumeAt = "garbage"), now, utc))
     }
 
     @Test
     fun `MUTATION PIN -- held names the device and the resume time`() {
         assertEquals(
             "Paused to give Desk PC the full speed through the cache. Resumes by itself at about 10:02 unless a device keeps loading. Resume runs it now, alongside Desk PC.",
-            clientHoldNote(job(1, "paused", "client"), holding(), utc),
+            clientHoldNote(job(1, "paused", "client"), holding(), now, utc),
         )
         assertEquals(
             "Paused to give Desk PC and Deck the full speed through the cache. Resumes by itself at about 10:02 unless a device keeps loading. Resume runs it now, alongside Desk PC and Deck.",
-            clientHoldNote(job(1, "paused", "client"), holding(listOf(deskPc, ClientLoadOut("10.0.0.30", name = "Deck"))), utc),
+            clientHoldNote(job(1, "paused", "client"), holding(listOf(deskPc, ClientLoadOut("10.0.0.30", name = "Deck"))), now, utc),
         )
     }
 
     @Test
     fun `MUTATION PIN -- restored names no device and claims no sighting`() {
         val text = "Paused for device priority before vault-api restarted. No device has been seen loading since; resumes by itself at about 10:02 unless one starts."
-        assertEquals(text, clientHoldNote(job(1, "paused", "client"), holding(clients = emptyList(), restored = true), utc))
-        assertEquals(text, clientHoldNote(job(1, "paused", "client"), holding(restored = true), utc))
+        assertEquals(text, clientHoldNote(job(1, "paused", "client"), holding(clients = emptyList(), restored = true), now, utc))
+        assertEquals(text, clientHoldNote(job(1, "paused", "client"), holding(restored = true), now, utc))
         assertFalse(text.contains("Desk PC"))
     }
 
     @Test
     fun `client-paused without a current hold -- no device, no time`() {
         val pending = "Paused for device priority. Resumes by itself once no device is loading."
-        assertEquals(pending, clientHoldNote(job(1, "paused", "client"), null, utc))
-        assertEquals(pending, clientHoldNote(job(1, "paused", "client"), idle, utc))
-        assertEquals(pending, clientHoldNote(job(1, "paused", "client"), holding(clients = emptyList()), utc))
+        assertEquals(pending, clientHoldNote(job(1, "paused", "client"), null, now, utc))
+        assertEquals(pending, clientHoldNote(job(1, "paused", "client"), idle, now, utc))
+        assertEquals(pending, clientHoldNote(job(1, "paused", "client"), holding(clients = emptyList()), now, utc))
     }
 
     @Test
     fun `MUTATION PIN -- a manual pause gets no client text, also during a hold`() {
-        assertNull(clientHoldNote(job(1, "paused", "manual"), holding(), utc))
-        assertNull(clientHoldNote(job(1, "paused", null), holding(), utc))
-        assertNull(clientHoldNote(job(1, "running", "client"), holding(), utc))
+        assertNull(clientHoldNote(job(1, "paused", "manual"), holding(), now, utc))
+        assertNull(clientHoldNote(job(1, "paused", null), holding(), now, utc))
+        assertNull(clientHoldNote(job(1, "running", "client"), holding(), now, utc))
     }
 
     @Test
@@ -173,19 +177,48 @@ class ClientPriorityTest {
         val queued = listOf(job(3, "queued"), job(4, "queued", type = "gc"))
         assertEquals(
             "Queued downloads wait to give Desk PC the full speed through the cache. They carry on at about 10:02 unless a device keeps loading.",
-            queueHoldNote(queued, holding(), utc),
+            queueHoldNote(queued, holding(), now, utc),
         )
         assertEquals(
             "Queued downloads wait: device priority was on before vault-api restarted, and no device has been seen loading since. They carry on at about 10:02 unless one starts.",
-            queueHoldNote(queued, holding(clients = emptyList(), restored = true), utc),
+            queueHoldNote(queued, holding(clients = emptyList(), restored = true), now, utc),
         )
         assertEquals(
             "Queued downloads wait for device priority.",
-            queueHoldNote(queued, holding(resumeAt = null), utc),
+            queueHoldNote(queued, holding(resumeAt = null), now, utc),
         )
-        assertNull(queueHoldNote(queued, idle, utc))
-        assertNull(queueHoldNote(emptyList(), holding(), utc))
-        assertNull(queueHoldNote(listOf(job(5, "queued", overridden = true)), holding(), utc))
+        assertNull(queueHoldNote(queued, idle, now, utc))
+        assertNull(queueHoldNote(emptyList(), holding(), now, utc))
+        assertNull(queueHoldNote(listOf(job(5, "queued", overridden = true)), holding(), now, utc))
+    }
+
+    @Test
+    fun `MUTATION PIN -- a resume_at up to 30 s in the past keeps its time, beyond that the texts name none`() {
+        assertEquals(30_000L, RESUME_PAST_GRACE_MS)
+        val resume = Instant.parse("2026-11-21T10:02:00Z")
+        val paused = job(1, "paused", "client")
+        val queued = listOf(job(3, "queued"))
+        // On time, just past, and exactly on the boundary: still "at about".
+        for (at in listOf(resume, resume.plusSeconds(1), resume.plusMillis(30_000))) {
+            assertEquals("10:02", holdResumeClock(holding(), at, utc))
+            assertTrue(clientHoldNote(paused, holding(), at, utc)!!.contains("Resumes by itself at about 10:02 "))
+            assertTrue(queueHoldNote(queued, holding(), at, utc)!!.contains("They carry on at about 10:02 "))
+        }
+        // One millisecond more, and a clock far ahead: the texts without a time.
+        for (at in listOf(resume.plusMillis(30_001), resume.plusSeconds(3600))) {
+            for (cp in listOf(holding(), holding(clients = emptyList(), restored = true))) {
+                assertNull(holdResumeClock(cp, at, utc))
+                assertEquals(
+                    "Paused for device priority. Resumes by itself once no device is loading.",
+                    clientHoldNote(paused, cp, at, utc),
+                )
+                assertEquals("Queued downloads wait for device priority.", queueHoldNote(queued, cp, at, utc))
+            }
+        }
+        // The clock reaches both texts of the screen's one call.
+        val late = clientPriorityNotes(partitionJobs(listOf(paused) + queued), holding(), resume.plusMillis(30_001), utc)
+        assertEquals("Paused for device priority. Resumes by itself once no device is loading.", late.hold[1])
+        assertEquals("Queued downloads wait for device priority.", late.queue)
     }
 
     @Test
@@ -196,13 +229,13 @@ class ClientPriorityTest {
             job(3, "running", overridden = true),
             job(4, "queued"),
         )
-        val notes = clientPriorityNotes(partitionJobs(jobs), holding(), utc)
+        val notes = clientPriorityNotes(partitionJobs(jobs), holding(), now, utc)
         assertEquals(setOf(1), notes.hold.keys)
         assertTrue(notes.hold.getValue(1).startsWith("Paused to give Desk PC"))
         assertEquals(mapOf(3 to "Runs alongside Desk PC by your choice."), notes.alongside)
         assertTrue(notes.pausing.isEmpty())
         assertTrue(notes.queue!!.startsWith("Queued downloads wait to give Desk PC"))
-        val none = clientPriorityNotes(partitionJobs(jobs), null, utc)
+        val none = clientPriorityNotes(partitionJobs(jobs), null, now, utc)
         assertEquals(ClientPriorityNotes(hold = mapOf(1 to ClientPriorityWording.HELD_PENDING)), none)
     }
 }

@@ -73,6 +73,14 @@ class ClientPriorityWebTwinTest {
     }
 
     @Test
+    fun `the grace for a past resume time matches the web`() {
+        assertTrue(
+            "RESUME_PAST_GRACE_MS drifted from web (expected $RESUME_PAST_GRACE_MS)",
+            Regex("RESUME_PAST_GRACE_MS\\s*=\\s*${RESUME_PAST_GRACE_MS}\\s*;").containsMatchIn(lib),
+        )
+    }
+
+    @Test
     fun `the web picks each text by the same rules`() {
         val rules = listOf(
             // held: only a paused job with pause_reason client
@@ -90,7 +98,7 @@ class ClientPriorityWebTwinTest {
             "if (!queued.some((j) => j && j.client_override !== true)) return null;",
             // device phrase and clock
             "return `\${names.slice(0, -1).join(\", \")} and \${names[names.length - 1]}`;",
-            "return Number.isNaN(ms) ? null : formatClockHHMM(ms);",
+            "return Number.isNaN(ms) || nowMs - ms > RESUME_PAST_GRACE_MS ? null : formatClockHHMM(ms);",
         )
         for (r in rules) assertTrue("LOGIC DRIFT: web client-priority.js no longer has `$r` -- port the change to ClientPriority.kt", lib.contains(r))
     }

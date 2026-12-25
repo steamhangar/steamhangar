@@ -2102,6 +2102,14 @@ and VERIFY-COLD-1 is prose in the Sunday-test box of the rc19.3 block.
   Candidate **PROXY-VERSION-CHECK-1**: compare the proxy's version with
   vault-api's (mismatch -> Check), like vault-core. Nit: re-wrap the long
   line in `api/README.md` "Component versions" (~6729).
+  **Done 2026-12-25** (rc24, with ABOUT-CORE-RETAG-1, review PASS): web and
+  Android compare the proxy; a core or proxy build equal to
+  `release.components.server` counts as up to date. First live proof: a
+  release with an unchanged server component. Nits left (**ABOUT-NITS-1**):
+  core's mismatch note says "restart it" although only recreating picks up
+  a new image; no test pins the Android `AboutNote` to `R.string` mapping;
+  no About-level test for an rc image retagged in the final release; a short
+  and a full form of the same commit read as "Check" (CI bakes full SHAs).
 - **APP-DL-CARD-1 (android, operator 2026-11-01, screenshot; rc23 by operator decision 2026-11-01):** **done 2026-11-21/22** (review FAIL -> fixes -> re-check PASS; web + Android same order: title + status pill, figures bold in mono, notes behind a rule, actions with Cancel as danger button; job card goldens `downloads_job_card_*` new). The
   Downloads page's active-job card ("Breathedge, job #266 ... 0 MB/s · 0
   GB loaded so far", Pause/Cancel) looks unpolished next to the
@@ -2194,7 +2202,16 @@ and VERIFY-COLD-1 is prose in the Sunday-test box of the rc19.3 block.
   stderr separately. Follow-up **OUTPUT-TRIM-FAIL-1** (open, low): a long
   failing command still puts ~30 KB into context (core refused the old
   error answer); find an answer shape core accepts for non-zero exits,
-  or document the limit. Nit: TAP drops `#` comments (a failing test's
+  or document the limit. **Done 2026-12-25** (output-trim 0.3.0, review
+  PASS, findings fixed): the mod trims the errored result row in
+  `session.append` and leaves `is_error` alone. Core 2.1.352 itself now
+  cuts a failing command to ~10 KB, so only failures over 200 lines are
+  trimmed in practice. Open: **OUTPUT-TRIM-LIVE-2**, the live check after
+  the operator updates the managed copy. Nits left
+  (**OUTPUT-TRIM-NITS-2**): when core's cut falls inside a nested suite, a
+  later failure may be listed under a suite from before the cut; in
+  `trim.ts` the "TAP: what a line is" comment sits above `CORE_CUT` instead
+  of the TAP patterns. Nit: TAP drops `#` comments (a failing test's
   console output) while spec keeps them (documented).
   Test nits (OUTPUT-TRIM-NITS-1 re-review): the test "read back but not
   shorter" (`tests/output-trim.test.ts`, ~450) passes only through the
@@ -2330,6 +2347,107 @@ rc23; Weg A, report the version). Package order: wave 1 CAP-503-FIX-1a (api
 APP-DL-CARD-1, APP-EXPERT-SWITCH-1, CAP-503-FIX-1b (pause reason in the
 Downloads UI, web + app); one goldens round, RC23-RELEASE-NOTES-2, tag. The rc23 release notes get a section for them before the tag.
 ANDROID-TWIN-DETAIL-1 and CORE-LIVE-PARITY-1 stay rc24 candidates.
+
+**Status 2026-12-25 evening (rc24 waves 0 and 1 done):** OUTPUT-TRIM-FAIL-1,
+DESIGN-CHECK-1, CAP503-NITS-1, PROXY-VERSION-CHECK-1 (with
+ABOUT-CORE-RETAG-1) and CORE-LIVE-PARITY-1 merged in `wp/rc24-wave1`, every
+code package after review PASS. Branch CI 51795941868 green; local gates:
+test-api 4868 passed, test-go, test-web 2339/0, test-core, `verify lean`
+207/0. No golden changed. Next, in a new session: wave 2 with STATE-TRUTH-1
+first. Open Antraege: A-20261122-01 (rc23 rollout, approved; the devbox
+checks follow it), A-20261225-01 (gh with a read-only token, approved; then
+read the logs for CI-NIGHTLY-2), A-20261225-02 (output-trim 0.3.0, filed;
+then OUTPUT-TRIM-LIVE-2). Nits collected: OUTPUT-TRIM-NITS-2, CAP503-NITS-2,
+ABOUT-NITS-1, CORE-RIG-NITS-1.
+
+**rc24 cut (operator, 2026-12-25).** At most five packages in parallel;
+the rc24 tag still needs the operator's yes.
+- Wave 0: OUTPUT-TRIM-FAIL-1, DESIGN-CHECK-1 (`/design:check` with browser
+  measurement; Playwright is installed, DESIGN-MEASURE-1 is met).
+- Wave 1 (parallel to wave 0): CAP503-NITS-1, PROXY-VERSION-CHECK-1 (with
+  ABOUT-CORE-RETAG-1), CORE-LIVE-PARITY-1.
+- Added by operator decision after DESIGN-CHECK-1: DESIGN-FIX-1a, then -1b,
+  and STATE-TRUTH-1, in wave 2. STATE-TRUTH-1 shares `downloads.js` with
+  DL-STATS-NITS-1 and CAP503-NAME-1: merge it first.
+- Wave 2: DL-STATS-NITS-1, CAP503-NAME-1, DL-CARD-NITS-1 (with
+  APP-DL-CARD-SHOT-1).
+- Wave 3: ANDROID-TWIN-DETAIL-1a (type roles, toast, nav pip), then -1b
+  (menu and sheet corners, handle margins, three-column ClientCard);
+  EXPERT-SWITCH-NITS-1.
+- Wave 4: one goldens round, RC24-RELEASE-NOTES-1, `verify full`, tag.
+
+Decisions (operator, 2026-12-25):
+- **RC24-FREEZE: Weg A.** ADR-0016 exception for exactly the api parts of
+  DL-STATS-NITS-1 (covered seconds in the series payload) and CAP503-NAME-1
+  (one name resolution); each package brings its addendum.
+- **GC-PILL: Weg B.** One line, short label on narrow widths, full text as
+  the accessible name (web and Android; DL-CARD-NITS-1).
+- **ANDROID-TWIN-DETAIL-1: Weg A**, exact web twins, minus what material3
+  1.3.1 cannot do.
+
+Orchestrator defaults, shown to the operator without objection so far:
+DL-STATS-CACHE-1 dropped (lag of at most 30 s); design-check findings of
+size M or larger go to v0.2.0; CI-NIGHTLY-2 waits for the job logs (Antrag
+A-20261225-01); the rc23 rollout does not wait for rc24.
+
+**DESIGN-CHECK-1 (done 2026-12-25, audit only):** rc23 demo measured in
+Chromium at 1440/1000/390/320 px, in empty, loading, error and offline
+states. Recommendation: fix, not recreate. The 2026-11-20 fixes hold
+(D-9 not measured, D-5 only in part). Not covered: other browsers, real
+devices, screen readers, 200 % text zoom, Android rendering. Findings:
+- **DESIGN-FIX-1 (web; all S; rc24, operator 2026-12-25)**: -1a layout,
+  touch and focus (E-1, E-2, E-8, E-9, E-10), then -1b colours and texts
+  (E-5, E-6, E-7, E-11 to E-15); same CSS files, so not in parallel.
+  - E-1 (high) the Library filter popover starts at about -200 px on
+    phones (113 of 340 px visible at 390) and cannot be scrolled into view:
+    `.pop` hangs on the button (`app.css` ~161, `kit.css` ~914); the update
+    menu does the same at 320 px (`kit.css` ~868). Anchor it to the toolbar
+    row and add a shot case.
+  - E-2 (high) "Clear search" does nothing on touch: the search field's
+    44 px extender covers it (`kit.css` ~1335, `.qx` in `app.css` ~262).
+  - E-5 placeholders 4.14:1 (onboarding, rename, filter year) -> `--dim-2`;
+    E-6 time of unread notifications 3.87-4.24:1 -> `--dim`; E-7 filter
+    count on hover 4.17:1 -> `--dim`.
+  - E-8 below 1024 px focus can sit under the bottom nav (WCAG 2.4.11):
+    always set `scroll-padding-bottom` (`app.css` ~638).
+  - E-9 search, sort and `.inp` show focus only as a 1 px colour change;
+    DESIGN.md asks for the 2 px ring (`app.css` ~254, ~569, `kit.css` ~896).
+  - E-10 44 px targets missing outside the kit: banner buttons (18 px high),
+    onboarding eye, bell (`app.css` ~189, ~570, ~773).
+  - Low: E-11 `color-scheme: dark` missing; E-12 lines of up to 252
+    characters (max 75ch); E-13 no hover on segments, tabs and the expert
+    switch (add it, or document it in DESIGN.md); E-14 developer wording in
+    notifications, a missing full stop, "From year" cut off; E-15 `/kit`
+    overflows at 320 px.
+- **STATE-TRUTH-1 (web, Android twin check; M; rc24)**
+  - E-3 (high) Downloads claims "No download running", "Nothing waiting."
+    and "Nothing finished yet." (on errors also "0 in history") while it has
+    no data: still loading, HTTP 500 or offline (`downloads.js` ~1679, ~1690,
+    ~1784). Separate loading, error and empty; check the Android twin.
+  - E-4 the Library says "Loading library..." for good on a lasting error,
+    and the banner says "showing the last data received" when there never was
+    any (`library.js` ~738, `connection-watch.js` ~83).
+  - **Decided (operator, 2026-12-25): Weg A**, rc24 although it is size M,
+    because the page states things that are not true.
+- **Android, into ANDROID-TWIN-DETAIL-1:** A-1 section labels still upper
+  case and spaced (`ClientCardViews.kt` ~112, `DownloadsStats.kt` ~344,
+  ~514; into 1a); A-2 radii 10/11/16 dp instead of 12/8/18 (into 1b); A-3
+  cover capsules black 55 % instead of `--bg` 72 % (into 1b).
+
+**Status 2026-12-25 (nightly check):** no commits between rc23 and rc24.
+CI-NIGHTLY-1 is closed: the first nightly with the IPv6 fix (2026-11-22,
+4aa6ae5) was green.
+**CI-NIGHTLY-2 (open):** the nightly `deploy / verify-stack` full run is
+flaky: on the unchanged commit 4aa6ae5 it was red on 2026-11-30 (run
+46442048245), 12-17 (50033989523), 12-23 (51316092177) and 12-24
+(51571466143), four of the 33 nightlies
+since 2026-11-22, and green in between and on 12-25. Same code, so a
+timing race in the suite or an outside dependency (Steam CDN, package or
+image downloads, the runner) are both possible; the failing check is
+unknown because the devbox cannot read job logs (public API 403, no `gh`).
+A local `dev.sh verify full` on 2026-12-25 was 659/0 (301 s). Next: read the
+failing step of all four runs once Antrag A-20261225-01 is done, then fix
+the race or add a retry for the named dependency.
 
 **Status 2026-11-22 (v0.1.0-rc23 tagged):** release commit 1496d83
 (component versions, all three rebuilt), main CI 44963920810 green,
@@ -2520,6 +2638,11 @@ decision was taken from are in git history (`03f5b19`).
     Add a live offline rig for them to `.github/scripts/verify-core-nginx.sh`
     (local fake upstream that answers 502 then 200, gzip on request, and a
     Range-honouring 206, in the pinned image), so CI proves them again.
+    **Done 2026-12-25** (rc24, review PASS): `core-live-parity-rig.sh`,
+    six checks plus nine seeded config mutants per run, about 5 s; no
+    product bug found. Nits left (**CORE-RIG-NITS-1**): assert that the
+    second gzip request is a HIT; the header comment should name the event
+    log and the hooks left out; give the `wait` after `kill -QUIT` a limit.
 - **UPDATE-TONE-1 + UPDATE-WORD-1** (D-1): orange and "Update available"
   everywhere (pill, vocabulary, Android twin); folds into PILL-TONE-1,
   which is no longer blocked.
@@ -2568,7 +2691,12 @@ Follow-up of the rc23 wave 2 reviews (2026-11-21), rc24:
   every 5 s on a pre-v34 server (404) while a job is active; stop for the
   rest of the visit after a 404. A past `resume_at` (clock skew, tick lag)
   still shows "at about HH:MM"; fall back to the no-time text when it is
-  more than ~30 s in the past.
+  more than ~30 s in the past. **Done 2026-12-25** (review PASS): Android
+  stops after a 404 until the screen starts again; web keeps its polling
+  on purpose (it ships with its API, OLD-SERVER-FALLBACK-1); both drop a
+  time more than 30 s in the past. Nit left (**CAP503-NITS-2**): the new
+  test in `web/tests/downloads-client-priority-wiring.test.js` waits at most
+  8 s of real time for a 5 s tick; 15 s is safer on a loaded runner.
 - DL-STATS-NITS-1 (api) the newest series bucket is averaged over its
   elapsed seconds, but the caption names the bucket's full length; carry
   the covered seconds in the series payload so the period is exact.

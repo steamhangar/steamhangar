@@ -121,4 +121,5 @@ then. Operator decision 2026-11-21, Weg B:
 - What is lost: the native rig's live checks of Range stripping, the
   retried `502, 200` store, gzip, BYPASS typing, the heartbeat's missing
   event line and the hostile-URI line are now held by config pins only.
-  A live offline rig for them is roadmap item CORE-LIVE-PARITY-1.
+  A live offline rig for them is roadmap item CORE-LIVE-PARITY-1 (added in
+  rc24: `.github/scripts/core-live-parity-rig.sh`, core/README.md "Testing").

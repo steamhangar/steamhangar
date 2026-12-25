@@ -253,8 +253,11 @@ revised the same day: no separate component tags, no own numbering).
   the product; a local build shows no list. The release body's verify block
   starts with "## Components": each component with its version and
   "rebuilt" or "unchanged since <version>" (", rebuilt" when a dry run still
-  built an unchanged one). Open: ABOUT-CORE-RETAG-1 (a retagged vault-core
-  reports its old version, see PROJECT_PLAN).
+  built an unchanged one). ABOUT-CORE-RETAG-1 (rc24, with
+  PROXY-VERSION-CHECK-1): a retagged vault-core or vault-proxy reports the
+  release it was built in, so the About pages accept
+  `release.components.server` as the same release for both when it is older
+  than vault-api's version.
 
 ## Rehearsing the reuse path and switching enforce on
 

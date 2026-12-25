@@ -9,7 +9,7 @@ import java.io.File
  * Cross-frontend wording contract for Settings → About (WP WEB-FIX-8).
  * Every expected value below is a LITERAL, hand-transcribed from
  * `web/js/lib/about-view.js` (`ABOUT_DISPLAY`, `COMPONENT_NOTES`,
- * `CORE_NOTES`, `DASH`, `DASH_LABEL`, `DASH_NOTE`) -- never derived from
+ * `CORE_NOTES`, `PROXY_NOTES`, `DASH`, `DASH_LABEL`, `DASH_NOTE`) -- never derived from
  * `strings.xml` itself (docs/LEARNINGS.md "Android (Phase 4b)": a derived
  * round-trip is circular). The web side pins the same pairs by reading this
  * app's `strings.xml` (`web/tests/about-android-twin.test.js`), so a
@@ -63,6 +63,12 @@ class AboutCrossFrontendContractTest {
             res("settings_about_note_core_same_release"),
         )
         assertEquals(
+            "Recorded at vault-core's last start: the release in which the server images last changed. " +
+                "The current release reuses that vault-core image unchanged, so vault-core is up to date. " +
+                "Not a live check: vault-api has no network path to vault-core.",
+            res("settings_about_note_core_same_component"),
+        )
+        assertEquals(
             "The version or commit vault-core recorded at its last start differs from vault-api's. Usually " +
                 "vault-core was not restarted after an update; restart it so both run the same release.",
             res("settings_about_note_core_mismatch"),
@@ -77,6 +83,22 @@ class AboutCrossFrontendContractTest {
             res("settings_about_note_core_not_reported"),
         )
         assertEquals("Version recorded at vault-core's last start, not a live check.", res("settings_about_note_vault_core"))
+    }
+
+    @Test
+    fun `vault-proxy comparison notes match the web PROXY_NOTES`() {
+        assertEquals(
+            "vault-proxy answers and refuses hosts that are not on its allowlist. " +
+                "It reports the release in which the server images last changed. " +
+                "The current release reuses that vault-proxy image unchanged, so vault-proxy is up to date.",
+            res("settings_about_note_proxy_same_component"),
+        )
+        assertEquals(
+            "vault-proxy answers and refuses hosts that are not on its allowlist, " +
+                "but the version or commit it reports differs from vault-api's. " +
+                "Usually the vault-proxy container was not updated with the rest; recreate it so both run the same release.",
+            res("settings_about_note_proxy_mismatch"),
+        )
     }
 
     @Test

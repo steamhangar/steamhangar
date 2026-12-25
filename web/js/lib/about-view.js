@@ -27,6 +27,16 @@
  *    was recorded at core's last start). When they differ, or cannot be
  *    compared: a neutral "Check", never red. When core never recorded one:
  *    "Not reported".
+ *  - A release with an unchanged server only retags vault-core, vault-dns
+ *    and vault-proxy, while vault-api is rebuilt every time (ADR-0031;
+ *    publish.yml). The retagged images keep reporting the release they were
+ *    built in, which is `release.components.server`: that version is the
+ *    same release too, "OK" with its own note (WP ABOUT-CORE-RETAG-1).
+ *  - vault-proxy: the server's `ok` (it answered and refused) becomes a
+ *    neutral "Check" when its version or commit differs from vault-api's by
+ *    the same rule (WP PROXY-VERSION-CHECK-1). Only a proven difference
+ *    between two release builds counts: a dash (older image), "invalid", a
+ *    missing commit or a dev build on either side leaves the "OK" alone.
  *  - vault-dns: always `unknown` (never probed, optional): "N/A".
  *  - Every other status is shown as the server sent it. A status other than
  *    `unknown` for vault-core/vault-dns (a future server that probes them)
@@ -124,12 +134,27 @@ export const CORE_NOTES = Object.freeze({
   same_release:
     "Recorded at vault-core's last start: the same version and commit as vault-api, so both come from the same release. " +
     "Not a live check: vault-api has no network path to vault-core.",
+  same_component:
+    "Recorded at vault-core's last start: the release in which the server images last changed. " +
+    "The current release reuses that vault-core image unchanged, so vault-core is up to date. Not a live check: vault-api has no network path to vault-core.",
   mismatch:
     "The version or commit vault-core recorded at its last start differs from vault-api's. " +
     "Usually vault-core was not restarted after an update; restart it so both run the same release.",
   not_comparable:
     "vault-core's recorded version cannot be compared with vault-api's: one of them did not report a valid version and commit.",
   not_reported: "vault-core has not recorded a version yet. It records one in the shared cache volume each time it starts.",
+});
+
+/** vault-proxy's first (i) paragraph for the {@link proxyComparison}
+ * outcomes that need one; every other outcome keeps its
+ * {@link COMPONENT_NOTES} entry. */
+export const PROXY_NOTES = Object.freeze({
+  same_component:
+    "vault-proxy answers and refuses hosts that are not on its allowlist. It reports the release in which the server images last changed. " +
+    "The current release reuses that vault-proxy image unchanged, so vault-proxy is up to date.",
+  mismatch:
+    "vault-proxy answers and refuses hosts that are not on its allowlist, but the version or commit it reports differs from vault-api's. " +
+    "Usually the vault-proxy container was not updated with the rest; recreate it so both run the same release.",
 });
 
 /** Added to the (i) text when a dash is shown and the component's own note
@@ -184,37 +209,80 @@ function comparable(value) {
 }
 
 /**
+ * The release in which the server images last changed (`GET /v1/about`
+ * `release.components`, entry `server`), or `null` (a local build, a
+ * malformed answer).
+ * @param {unknown} release
+ * @returns {string | null}
+ */
+export function serverComponentVersion(release) {
+  const list = release && typeof release === "object" ? /** @type {any} */ (release).components : null;
+  if (!Array.isArray(list)) return null;
+  const entry = list.find((c) => c && typeof c === "object" && c.name === "server");
+  return entry && isReleaseVersion(entry.version) ? entry.version : null;
+}
+
+/**
  * vault-core's recorded build against vault-api's, from the same answer.
  * `same_release` needs version AND commit present, valid and equal on both
  * sides (commits compared case-insensitively); a missing or `"invalid"`
  * value on either side is `not_comparable` — a "dev" build on both sides
- * would otherwise read OK on the version alone.
+ * would otherwise read OK on the version alone. `same_component`: the
+ * reported version is the server component's, and that is older than
+ * vault-api's, so this release only retagged the image. Its commit is then
+ * the older release's and has nothing to be compared with. When the server
+ * component is as new as vault-api, the image was rebuilt and the commit
+ * must match.
  * @param {{version?: unknown, commit?: unknown}} core
  * @param {{version?: unknown, commit?: unknown} | null | undefined} api
- * @returns {"same_release" | "mismatch" | "not_comparable" | "not_reported"}
+ * @param {string | null} [serverVersion] {@link serverComponentVersion}
+ * @returns {"same_release" | "same_component" | "mismatch" | "not_comparable" | "not_reported"}
  */
-export function coreComparison(core, api) {
+export function coreComparison(core, api, serverVersion = null) {
   if (typeof core.version !== "string" || !core.version) return "not_reported";
   if (!api || ![core.version, core.commit, api.version, api.commit].every(comparable)) return "not_comparable";
   const same = core.version === api.version && core.commit.toLowerCase() === api.commit.toLowerCase();
-  return same ? "same_release" : "mismatch";
+  if (same) return "same_release";
+  const retagged = core.version === serverVersion && compareReleaseVersions(serverVersion, api.version) === -1;
+  return retagged ? "same_component" : "mismatch";
+}
+
+/**
+ * vault-proxy's reported build against vault-api's: {@link coreComparison},
+ * but a build that is not a release (`dev`, `dev-<sha>`) on either side is
+ * `not_comparable`, so a local build never reads as a mismatch.
+ * @param {{version?: unknown, commit?: unknown}} proxy
+ * @param {{version?: unknown, commit?: unknown} | null | undefined} api
+ * @param {string | null} [serverVersion] {@link serverComponentVersion}
+ * @returns {ReturnType<typeof coreComparison>}
+ */
+export function proxyComparison(proxy, api, serverVersion = null) {
+  const cmp = coreComparison(proxy, api, serverVersion);
+  if (cmp === "mismatch" && !(isReleaseVersion(proxy.version) && isReleaseVersion(api.version))) return "not_comparable";
+  return cmp;
 }
 
 /**
  * Everything one table row shows. `api` is vault-api's entry from the same
- * answer (only vault-core's row uses it).
+ * answer and `serverVersion` the server component's release (only
+ * vault-core's and vault-proxy's rows use them).
  * @param {{name?: unknown, version?: unknown, commit?: unknown, status?: unknown, detail?: unknown}} component
  * @param {object | null} [api]
+ * @param {string | null} [serverVersion]
  */
-export function describeComponent(component, api = null) {
+export function describeComponent(component, api = null, serverVersion = null) {
   const c = component || {};
   const name = typeof c.name === "string" && c.name ? c.name : UNNAMED_COMPONENT;
   let state = stateFor(c.status);
   let note = has(COMPONENT_NOTES, name) ? COMPONENT_NOTES[name] : null;
   if (c.status === "unknown" && name === "vault-core") {
-    const cmp = coreComparison(c, api);
-    state = cmp === "same_release" ? "ok" : cmp === "not_reported" ? "not_reported" : "check";
+    const cmp = coreComparison(c, api, serverVersion);
+    state = cmp === "same_release" || cmp === "same_component" ? "ok" : cmp === "not_reported" ? "not_reported" : "check";
     note = CORE_NOTES[cmp];
+  } else if (c.status === "ok" && name === "vault-proxy") {
+    const cmp = proxyComparison(c, api, serverVersion);
+    if (cmp === "mismatch") state = "check";
+    if (has(PROXY_NOTES, cmp)) note = PROXY_NOTES[cmp];
   } else if (c.status === "unknown" && name === "vault-dns") {
     state = "not_applicable";
   }
@@ -242,14 +310,16 @@ export function describeComponent(component, api = null) {
 }
 
 /**
- * Every row of an answer, vault-core compared against vault-api's entry in
- * the same list.
+ * Every row of an answer, vault-core and vault-proxy compared against
+ * vault-api's entry in the same list and the answer's `release`.
  * @param {object[] | null | undefined} components
+ * @param {unknown} [release]
  */
-export function describeComponents(components) {
+export function describeComponents(components, release = null) {
   if (!Array.isArray(components)) return [];
   const api = components.find((c) => c && c.name === "vault-api") || null;
-  return components.map((c) => describeComponent(c, api));
+  const serverVersion = serverComponentVersion(release);
+  return components.map((c) => describeComponent(c, api, serverVersion));
 }
 
 /**

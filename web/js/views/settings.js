@@ -1349,8 +1349,9 @@ function buildInfoButton(name, detailRow, openByDefault) {
  * The component table. Explicit ARIA table roles: below BP-M the CSS turns
  * every row into a stacked block (app.css "About table"), and browsers drop
  * native table semantics from a `display:block` table — the roles keep them.
+ * `release` tells a retagged image from an outdated one (about-view.js).
  */
-function buildAboutTable(components) {
+function buildAboutTable(components, release) {
   const table = el("table", "about-table");
   table.setAttribute("role", "table");
   table.setAttribute("aria-label", "Component versions");
@@ -1367,7 +1368,7 @@ function buildAboutTable(components) {
   thead.appendChild(headRow);
   const tbody = el("tbody");
   tbody.setAttribute("role", "rowgroup");
-  for (const view of describeComponents(components)) {
+  for (const view of describeComponents(components, release)) {
     const tr = el("tr", "about-row");
     tr.setAttribute("role", "row");
     tr.dataset.component = view.name;
@@ -1478,7 +1479,7 @@ function paintAbout() {
   if (about.components) {
     const release = buildReleaseBlock(about.release);
     if (release) nodes.push(release);
-    nodes.push(buildAboutTable(about.components));
+    nodes.push(buildAboutTable(about.components, about.release));
   } else if (about.phase === "loading" || about.phase === "idle") {
     nodes.push(el("p", "empty", "Loading component versions…"));
   }

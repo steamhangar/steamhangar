@@ -497,6 +497,23 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       OUTPUT-TRIM-TAP-1, CAP-503-FIX-1, APP-EXPERT-SWITCH-1,
       PROXY-VERSION-1), the release notes are updated for them, and
       then the rollout Antrag follows
+    - rc24 (operator cut 2026-12-25; waves and decisions in the roadmap,
+      "rc24 cut"):
+      - [x] OUTPUT-TRIM-FAIL-1 (live check open, see the roadmap)
+      - [x] DESIGN-CHECK-1
+      - [x] CAP503-NITS-1
+      - [x] PROXY-VERSION-CHECK-1 (with ABOUT-CORE-RETAG-1)
+      - [x] CORE-LIVE-PARITY-1
+      - [ ] DESIGN-FIX-1a (layout, touch, focus)
+      - [ ] DESIGN-FIX-1b (colours, texts)
+      - [ ] STATE-TRUTH-1 (loading and error are not "empty")
+      - [ ] DL-STATS-NITS-1
+      - [ ] CAP503-NAME-1
+      - [ ] DL-CARD-NITS-1 (with APP-DL-CARD-SHOT-1)
+      - [ ] ANDROID-TWIN-DETAIL-1a
+      - [ ] ANDROID-TWIN-DETAIL-1b
+      - [ ] EXPERT-SWITCH-NITS-1
+      - [ ] goldens round, RC24-RELEASE-NOTES-1, tag
     - v0.2.0 rename: D18 incl. logo, LAUNCHER-PREP-1
     - v0.3.0 privacy: D22 then LIBRARY-META-1d
     - v0.4.0 agents and devices: Weg B for agents with the installer (D6
@@ -808,7 +825,7 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
         app's own version (inconsistent once the APK is reused).
         (fixed in RELEASE-SPLIT-1c: download plans report
         `clientFilesVersion(index, "app")`; "none" keeps the server's)
-      - [ ] ABOUT-CORE-RETAG-1 (finding, RELEASE-SPLIT-1c): once the server
+      - [x] ABOUT-CORE-RETAG-1 (done 2026-12-25 with PROXY-VERSION-CHECK-1; finding, RELEASE-SPLIT-1c): once the server
         is unchanged and enforce retags vault-core, the retagged core image
         records its OLD build version and commit, while vault-api (rebuilt
         every release) has the new ones, so About shows vault-core "Check"

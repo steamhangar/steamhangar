@@ -4253,3 +4253,29 @@ Signal (900003) queued, the running 900001 resumed by choice. While it holds
 a new prefill, cached check or GC job stays queued; after 6 job polls the
 hold ends by itself, the paused job resumes and the queue drains; Pause on
 the client-paused job makes it manual, Resume overrides the hold.
+
+### WP CAP503-NITS-1 (rc24): a resume time in the past names no time
+
+`client-priority.test.js`: a `resume_at` up to 30 s in the past
+(`RESUME_PAST_GRACE_MS`, boundary pinned to the millisecond) still reads "at
+about HH:MM"; beyond that the card and the queue show the texts without a
+time, restored holds included. The three functions that show the time take an
+optional `nowMs`; one test runs them on the real clock.
+`downloads-client-priority-wiring.test.js`: with an unchanged answer the time
+drops out on the next hold poll (waits one 5 s tick); its `RESUME` is now
+relative to the real clock. Android twin: `ClientPriorityTest`,
+`ClientPriorityWebTwinTest`, `DownloadsControllerClientPriorityTest`. The
+app also stops the hold poll after a 404 (a server older than the route);
+the web does not, it ships with its API (ADR-0022, addendum 2026-11-21).
+
+### WP PROXY-VERSION-CHECK-1 with ABOUT-CORE-RETAG-1 (rc24): About compares the proxy, accepts retagged images
+
+`about-view.test.js`: vault-proxy is compared with vault-api like
+vault-core (a mismatch is "Check", details open); a proxy without a version
+or commit, an `invalid` value or a dev build on either side stays "OK"; a
+core or proxy that names the server component's older release is "OK" with
+its own note (`same_component`), every other old or differing build is still
+"Check". `release-split-1c.test.js`: the Settings page passes `release` to
+the table. `about-android-twin.test.js`: the three new notes equal
+`strings.xml`. Kotlin twins: `AboutPresentationTest`,
+`AboutCrossFrontendContractTest`, the `AppFeat2WiringTest` call pin.

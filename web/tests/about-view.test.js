@@ -27,12 +27,15 @@ import {
   DASH,
   DASH_LABEL,
   DASH_NOTE,
+  PROXY_NOTES,
   aboutComponents,
   checkedText,
   commitCell,
   coreComparison,
   describeComponent,
   describeComponents,
+  proxyComparison,
+  serverComponentVersion,
   versionCell,
 } from "../js/lib/about-view.js";
 import { STATUS_LABEL } from "../js/components/status-icon.js";
@@ -268,9 +271,9 @@ test("MUTATION TARGET: vault-dns 'unknown' is N/A, dashes in both cells, the (i)
 // WP PROXY-VERSION-1: the proxy reports the version and commit its refusal
 // page names; a dash only means an older proxy image, so it gets the dash note.
 test("MUTATION TARGET: vault-proxy shows the version and commit it reports; a dash (older proxy) gets the dash note", () => {
-  const proxy = describeComponent({ name: "vault-proxy", version: "0.1.0-rc23", commit: API.commit, status: "ok", detail: null }, API);
+  const proxy = describeComponent({ name: "vault-proxy", version: "0.1.0-rc9", commit: API.commit, status: "ok", detail: null }, API);
   assert.equal(proxy.statusWord, "OK");
-  assert.equal(proxy.version.text, "0.1.0-rc23");
+  assert.equal(proxy.version.text, "0.1.0-rc9");
   assert.equal(proxy.commit.text, API.commit.slice(0, 7));
   assert.match(proxy.note, /^The egress proxy that limits where vault-api may connect\. OK means it answered/);
   assert.doesNotMatch(proxy.note, /does not report a version/i);
@@ -318,8 +321,89 @@ test("describeComponents compares vault-core against vault-api from the SAME lis
   assert.deepEqual(describeComponents(null), []);
 });
 
-test("CORE_NOTES: exactly the four comparison outcomes", () => {
-  assert.deepEqual(Object.keys(CORE_NOTES).sort(), ["mismatch", "not_comparable", "not_reported", "same_release"]);
+test("CORE_NOTES: exactly the five comparison outcomes; PROXY_NOTES: the two that need their own text", () => {
+  assert.deepEqual(Object.keys(CORE_NOTES).sort(), ["mismatch", "not_comparable", "not_reported", "same_component", "same_release"]);
+  assert.deepEqual(Object.keys(PROXY_NOTES).sort(), ["mismatch", "same_component"]);
+});
+
+// WP PROXY-VERSION-CHECK-1 / ABOUT-CORE-RETAG-1. rc24 is a release whose
+// server last changed in rc23: vault-api is rebuilt, core and proxy are
+// retagged and keep naming rc23 with rc23's commit (publish.yml, ADR-0031).
+const OLD_COMMIT = "a".repeat(40);
+const API24 = { ...API, version: "0.1.0-rc24" };
+const releaseWith = (server) => ({
+  version: "0.1.0-rc24",
+  components: [{ name: "agent", version: "0.1.0-rc22" }, { name: "server", version: server }, { name: "app", version: "0.1.0-rc24" }],
+});
+const proxyWith = (extra) => ({ name: "vault-proxy", version: "0.1.0-rc24", commit: FULL, status: "ok", detail: "Answers.", ...extra });
+/** The [core, proxy] rows of one answer in which both report the same build. */
+const pair = (build, release, api = API24) => describeComponents([api, coreWith(build), proxyWith(build)], release).slice(1);
+
+test("MUTATION TARGET: a retagged vault-core and vault-proxy (the server component's version) are OK, each with its own note", () => {
+  const [core, proxy] = pair({ version: "0.1.0-rc23", commit: OLD_COMMIT }, releaseWith("0.1.0-rc23"));
+  assert.equal(core.statusWord, "OK");
+  assert.equal(core.note, CORE_NOTES.same_component);
+  assert.match(core.note, /reuses that vault-core image unchanged/);
+  assert.match(core.note, /Not a live check/);
+  assert.equal(core.infoOpenByDefault, false);
+  assert.equal(proxy.statusWord, "OK");
+  assert.equal(proxy.note, PROXY_NOTES.same_component);
+  assert.match(proxy.note, /reuses that vault-proxy image unchanged/);
+  assert.equal(proxy.infoOpenByDefault, false);
+});
+
+test("MUTATION TARGET: a genuinely outdated vault-core or vault-proxy is still Check", () => {
+  for (const [build, release, why] of [
+    [{ version: "0.1.0-rc22", commit: OLD_COMMIT }, releaseWith("0.1.0-rc23"), "older than the server component"],
+    [{ version: "0.1.0-rc23", commit: OLD_COMMIT }, releaseWith("0.1.0-rc24"), "the server changed in this release"],
+    [{ version: "0.1.0-rc23", commit: OLD_COMMIT }, null, "no component versions to excuse it"],
+    [{ version: "0.1.0-rc24", commit: OLD_COMMIT }, releaseWith("0.1.0-rc24"), "same version, rebuilt server, other commit"],
+    [{ version: "0.1.0-rc22", commit: OLD_COMMIT }, releaseWith("0.1.0-rc22-x"), "not the server component's version"],
+    [{ version: "0.1.0-rc25", commit: OLD_COMMIT }, releaseWith("0.1.0-rc25"), "newer than vault-api is not a retag"],
+  ]) {
+    const [core, proxy] = pair(build, release);
+    assert.equal(core.statusWord, "Check", `core: ${why}`);
+    assert.equal(core.note, CORE_NOTES.mismatch, `core: ${why}`);
+    assert.equal(proxy.statusWord, "Check", `proxy: ${why}`);
+    assert.equal(proxy.note, PROXY_NOTES.mismatch, `proxy: ${why}`);
+    assert.equal(proxy.statusTone, "tx-cancelled", "neutral, not a fault");
+    assert.equal(proxy.infoOpenByDefault, true, "the reason is in view");
+    assert.deepEqual(proxy.info, [PROXY_NOTES.mismatch, "Answers."]);
+  }
+});
+
+test("MUTATION TARGET: vault-proxy without a comparable release build never reads as a mismatch", () => {
+  const dev = { ...API, version: "dev", commit: null };
+  for (const [proxy, api, why] of [
+    [proxyWith({ version: null, commit: null }), API24, "an older proxy names no version"],
+    [proxyWith({ version: "invalid", commit: "invalid" }), API24, "invalid values"],
+    [proxyWith({ version: "0.1.0-rc23", commit: null }), API24, "no commit"],
+    [proxyWith({ version: "dev", commit: null }), dev, "both local builds"],
+    [proxyWith({ version: "dev", commit: OLD_COMMIT }), API24, "a local proxy build with a commit"],
+    [proxyWith({ version: "dev-aaaaaaa", commit: OLD_COMMIT }), { ...API, version: "dev-3f9c2a7" }, "two rehearsal builds"],
+    [proxyWith({ version: "0.1.0-rc23", commit: OLD_COMMIT }), { ...API, version: "dev" }, "a local vault-api with a commit"],
+    [proxyWith({}), null, "no vault-api entry"],
+  ]) {
+    const v = describeComponent(proxy, api, "0.1.0-rc23");
+    assert.equal(v.statusWord, "OK", why);
+    assert.equal(v.note, COMPONENT_NOTES["vault-proxy"], why);
+    assert.notEqual(proxyComparison(proxy, api, "0.1.0-rc23"), "mismatch", why);
+  }
+});
+
+test("vault-proxy with a status other than 'ok' keeps the server's word, whatever version it names", () => {
+  for (const [status, word] of [["unreachable", "Unreachable"], ["not_in_use", "Not in use"], ["unknown", "Check"]]) {
+    const v = describeComponent(proxyWith({ status, version: "0.1.0-rc22", commit: OLD_COMMIT }), API24, "0.1.0-rc23");
+    assert.equal(v.statusWord, word);
+    assert.equal(v.note, COMPONENT_NOTES["vault-proxy"]);
+  }
+});
+
+test("serverComponentVersion: the server entry's release version, null for anything else", () => {
+  assert.equal(serverComponentVersion(releaseWith("0.1.0-rc23")), "0.1.0-rc23");
+  for (const bad of [null, undefined, "x", {}, { components: "x" }, { components: [null] }, releaseWith(null), releaseWith("dev-1234567")]) {
+    assert.equal(serverComponentVersion(bad), null, JSON.stringify(bad));
+  }
 });
 
 test("aboutComponents: only an {components: [...]} body is a component list", () => {

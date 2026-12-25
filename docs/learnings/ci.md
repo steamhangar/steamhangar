@@ -145,3 +145,11 @@ at the end, under a dated heading, one entry each with the WP that proved it.
   push and echo its `FAIL` lines as annotations) also turns
   `test_verify_fast_1` red, because the api tests parse `ci.yml`; that is
   expected, and the branch is never merged.
+
+## 2026-12-25 — rc24 waves 0 and 1
+
+- A red `app / gradle` job can be Maven Central answering 429 while Gradle
+  resolves a dependency (seen on wp/cap503-nits-1). Read the job's
+  annotations first (public API, `check-runs/<job id>/annotations`): they
+  carry the Gradle failure summary. Nothing was compiled or tested then, so
+  the package still needs a green run.

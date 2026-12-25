@@ -30,6 +30,15 @@ import dev.steamvault.app.ui.clients.logic.isReleaseVersion
  *    vault-api's (same answer), both come from the same release: OK. When
  *    they differ or cannot be compared: a neutral CHECK. Never recorded:
  *    NOT_REPORTED. See [aboutCoreComparison].
+ *  - A release with an unchanged server only retags vault-core, vault-dns
+ *    and vault-proxy, while vault-api is rebuilt every time (ADR-0031). The
+ *    retagged images keep reporting the release they were built in, which is
+ *    `release.components.server`: that version is the same release too, OK
+ *    with its own note (WP ABOUT-CORE-RETAG-1).
+ *  - vault-proxy: the server's `ok` (it answered and refused) becomes a
+ *    neutral CHECK when its version or commit differs from vault-api's by
+ *    the same rule (WP PROXY-VERSION-CHECK-1). Only a proven difference
+ *    between two release builds counts, see [aboutProxyComparison].
  *  - vault-dns: always `unknown` (optional, never probed): N/A.
  *  - Any other status, and a status other than `unknown` for vault-core or
  *    vault-dns (a future server that probes them), is shown as sent.
@@ -92,10 +101,17 @@ enum class AboutComponentKind(val wireName: String) {
     }
 }
 
-/** vault-core's recorded build against vault-api's (web `coreComparison`). */
-enum class CoreComparison { SAME_RELEASE, MISMATCH, NOT_COMPARABLE, NOT_REPORTED }
+/** vault-core's or vault-proxy's build against vault-api's (web
+ * `coreComparison`, `proxyComparison`). */
+enum class CoreComparison { SAME_RELEASE, SAME_COMPONENT, MISMATCH, NOT_COMPARABLE, NOT_REPORTED }
 
 private fun comparable(value: String?): Boolean = !value.isNullOrEmpty() && value != "invalid"
+
+/** The release in which the server images last changed (web
+ * `serverComponentVersion`), or `null`: a server before 1c, a local build. */
+fun aboutServerComponentVersion(release: AboutReleaseOut?): String? =
+    release?.components?.firstOrNull { it.name == AboutReleaseComponent.SERVER.wireName }?.version
+        ?.takeIf { isReleaseVersion(it) }
 
 /**
  * [CoreComparison.SAME_RELEASE] needs version AND commit present, valid and
@@ -103,28 +119,56 @@ private fun comparable(value: String?): Boolean = !value.isNullOrEmpty() && valu
  * `"invalid"` value on either side is [CoreComparison.NOT_COMPARABLE] -- a
  * "dev" build on both sides would otherwise read OK on the version alone.
  * No recorded version at all is [CoreComparison.NOT_REPORTED].
+ * [CoreComparison.SAME_COMPONENT]: the reported version is the server
+ * component's ([aboutServerComponentVersion]), and that is older than
+ * vault-api's, so this release only retagged the image. Its commit is then
+ * the older release's and has nothing to be compared with. When the server
+ * component is as new as vault-api, the image was rebuilt and the commit
+ * must match.
  */
-fun aboutCoreComparison(core: AboutComponentOut, api: AboutComponentOut?): CoreComparison {
+fun aboutCoreComparison(
+    core: AboutComponentOut,
+    api: AboutComponentOut?,
+    serverVersion: String? = null,
+): CoreComparison {
     if (core.version.isNullOrEmpty()) return CoreComparison.NOT_REPORTED
     if (api == null || !listOf(core.version, core.commit, api.version, api.commit).all(::comparable)) {
         return CoreComparison.NOT_COMPARABLE
     }
     val same = core.version == api.version && core.commit.equals(api.commit, ignoreCase = true)
-    return if (same) CoreComparison.SAME_RELEASE else CoreComparison.MISMATCH
+    if (same) return CoreComparison.SAME_RELEASE
+    val retagged = core.version == serverVersion && compareReleaseVersions(serverVersion, api.version) == -1
+    return if (retagged) CoreComparison.SAME_COMPONENT else CoreComparison.MISMATCH
+}
+
+/** [aboutCoreComparison], but a build that is not a release (`dev`,
+ * `dev-<sha>`) on either side is [CoreComparison.NOT_COMPARABLE], so a local
+ * build never reads as a mismatch (web `proxyComparison`). */
+fun aboutProxyComparison(
+    proxy: AboutComponentOut,
+    api: AboutComponentOut?,
+    serverVersion: String? = null,
+): CoreComparison {
+    val cmp = aboutCoreComparison(proxy, api, serverVersion)
+    val releases = isReleaseVersion(proxy.version) && isReleaseVersion(api?.version)
+    return if (cmp == CoreComparison.MISMATCH && !releases) CoreComparison.NOT_COMPARABLE else cmp
 }
 
 /** Which first (i) paragraph a row shows (web `COMPONENT_NOTES` /
- * `CORE_NOTES`); the UI maps each to a string resource. */
+ * `CORE_NOTES` / `PROXY_NOTES`); the UI maps each to a string resource. */
 enum class AboutNote {
     VAULT_API,
     VAULT_CORE,
     CORE_SAME_RELEASE,
+    CORE_SAME_COMPONENT,
     CORE_MISMATCH,
     CORE_NOT_COMPARABLE,
     CORE_NOT_REPORTED,
     VAULT_RUNNER,
     STEAMPREFILL,
     VAULT_PROXY,
+    PROXY_SAME_COMPONENT,
+    PROXY_MISMATCH,
     VAULT_DNS,
 }
 
@@ -161,19 +205,31 @@ private fun noteFor(kind: AboutComponentKind?): AboutNote? = when (kind) {
     null -> null
 }
 
-/** `api` is vault-api's entry from the same answer (only vault-core's row
- * uses it). */
-fun aboutRowFor(component: AboutComponentOut, api: AboutComponentOut? = null): AboutRow {
+/** `api` is vault-api's entry from the same answer and [serverVersion] the
+ * server component's release (only vault-core's and vault-proxy's rows use
+ * them). */
+fun aboutRowFor(
+    component: AboutComponentOut,
+    api: AboutComponentOut? = null,
+    serverVersion: String? = null,
+): AboutRow {
     val kind = AboutComponentKind.fromWireName(component.name)
     val status = aboutStatusFor(component.status)
     var display = aboutDisplayFor(status)
     var note = noteFor(kind)
     if (component.status == "unknown" && kind == AboutComponentKind.VAULT_CORE) {
-        when (aboutCoreComparison(component, api)) {
+        when (aboutCoreComparison(component, api, serverVersion)) {
             CoreComparison.SAME_RELEASE -> { display = AboutDisplayStatus.OK; note = AboutNote.CORE_SAME_RELEASE }
+            CoreComparison.SAME_COMPONENT -> { display = AboutDisplayStatus.OK; note = AboutNote.CORE_SAME_COMPONENT }
             CoreComparison.MISMATCH -> { display = AboutDisplayStatus.CHECK; note = AboutNote.CORE_MISMATCH }
             CoreComparison.NOT_COMPARABLE -> { display = AboutDisplayStatus.CHECK; note = AboutNote.CORE_NOT_COMPARABLE }
             CoreComparison.NOT_REPORTED -> { display = AboutDisplayStatus.NOT_REPORTED; note = AboutNote.CORE_NOT_REPORTED }
+        }
+    } else if (component.status == "ok" && kind == AboutComponentKind.VAULT_PROXY) {
+        when (aboutProxyComparison(component, api, serverVersion)) {
+            CoreComparison.SAME_COMPONENT -> note = AboutNote.PROXY_SAME_COMPONENT
+            CoreComparison.MISMATCH -> { display = AboutDisplayStatus.CHECK; note = AboutNote.PROXY_MISMATCH }
+            CoreComparison.SAME_RELEASE, CoreComparison.NOT_COMPARABLE, CoreComparison.NOT_REPORTED -> Unit
         }
     } else if (component.status == "unknown" && kind == AboutComponentKind.VAULT_DNS) {
         display = AboutDisplayStatus.NOT_APPLICABLE
@@ -196,11 +252,13 @@ fun aboutRowFor(component: AboutComponentOut, api: AboutComponentOut? = null): A
     )
 }
 
-/** Every row of an answer, vault-core compared against vault-api's entry
- * in the same list (web `describeComponents`). */
-fun aboutRowsFor(components: List<AboutComponentOut>): List<AboutRow> {
+/** Every row of an answer, vault-core and vault-proxy compared against
+ * vault-api's entry in the same list and the answer's `release` (web
+ * `describeComponents`). */
+fun aboutRowsFor(components: List<AboutComponentOut>, release: AboutReleaseOut? = null): List<AboutRow> {
     val api = components.firstOrNull { it.name == AboutComponentKind.VAULT_API.wireName }
-    return components.map { aboutRowFor(it, api) }
+    val serverVersion = aboutServerComponentVersion(release)
+    return components.map { aboutRowFor(it, api, serverVersion) }
 }
 
 enum class AboutLoadFailure { TOO_OLD, ERROR }

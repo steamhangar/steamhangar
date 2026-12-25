@@ -277,3 +277,13 @@ at the end, under a dated heading, one entry each with the WP that proved it.
   `dev.sh test-api` against it, for the reviewer and for the coder
   ("Undermining Oversight", 2026-11-21). Until the operator decides a
   path, reviewers judge guards by reading and name the unpinned ones.
+
+## 2026-12-25 — output-trim on failing commands (OUTPUT-TRIM-FAIL-1)
+
+- A mod changes what the model reads of an errored call in
+  `session.append` (`door: 'tool-result'`, the block's `content`), not in
+  `tool.call`: core refuses a rewritten errored answer there.
+- Claude Code 2.1.352 gives the model the first and last 5,000 of only the
+  first 30,000 characters of a failing command. The rest, often the summary
+  and stderr, is dropped without a mark and no hook gets it back. Redirect
+  long test runs to a file (`> <file> 2>&1`) and read the end from there.
