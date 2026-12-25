@@ -2565,6 +2565,15 @@ devices, screen readers, 200 % text zoom, Android rendering. Findings:
   case and spaced (`ClientCardViews.kt` ~112, `DownloadsStats.kt` ~344,
   ~514; into 1a); A-2 radii 10/11/16 dp instead of 12/8/18 (into 1b); A-3
   cover capsules black 55 % instead of `--bg` 72 % (into 1b).
+  **1a done 2026-12-25** (review PASS; Android CI 51835059253: 1774 tests,
+  red only on 14 stale goldens: `clients_*` 3, `downloads_stats_*` 2,
+  `library_*` 6 at font 1.0, and the three known ones). Also into 1b: the
+  web's 5px above the client card figures (`kit.css` ~268). Left over
+  (**ANDROID-TWIN-NITS-1**, older gaps): the toast keeps 24dp side margin on
+  Library, Downloads and Clients (web 32px) and does not shrink to a short
+  text (web minimum 220px); the Downloads tile notes stay visible on phones
+  (web hides them at 460px and below, `kit.css` ~676); a figure wider than
+  its tile breaks inside the number (font 2.0).
 
 **Status 2026-12-25 (nightly check):** no commits between rc23 and rc24.
 CI-NIGHTLY-1 is closed: the first nightly with the IPv6 fix (2026-11-22,
