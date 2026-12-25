@@ -67,6 +67,7 @@ import dev.steamvault.app.ui.status.pillGroundColor
 import dev.steamvault.app.ui.status.pillTextColor
 import dev.steamvault.app.ui.status.toneFor
 import dev.steamvault.app.ui.theme.VaultColors
+import dev.steamvault.app.ui.theme.VaultRadiusL
 import dev.steamvault.app.ui.theme.VaultSectionLabelStyle
 import dev.steamvault.app.ui.theme.VaultTileGap
 import dev.steamvault.app.ui.theme.VaultTileKeyStyle
@@ -121,6 +122,9 @@ import kotlinx.coroutines.launch
  * twin of the D15c block in web `views/downloads.js`). Wording and the
  * honest-state rules live in `ui/traffic/logic/TrafficView.kt`.
  */
+
+/** The hero card's corners, web `.kit .hero{ border-radius:var(--r-l) }`. */
+private val HeroShape = RoundedCornerShape(VaultRadiusL)
 
 /** One answer of the statistics poll: header figures and graph, same range. */
 data class StatsAnswer(val throughput: ThroughputOut, val series: SeriesOut)
@@ -345,8 +349,8 @@ fun DownloadsStatsHeader(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(VaultColors.Surface, RoundedCornerShape(16.dp))
-            .border(1.dp, VaultColors.LineSoft, RoundedCornerShape(16.dp))
+            .background(VaultColors.Surface, HeroShape)
+            .border(1.dp, VaultColors.LineSoft, HeroShape)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

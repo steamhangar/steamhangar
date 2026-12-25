@@ -115,11 +115,13 @@ import dev.steamvault.app.ui.library.logic.ownedNoticeFor
 import dev.steamvault.app.ui.library.logic.normalizeQuery
 import dev.steamvault.app.ui.library.logic.visibleGames
 import dev.steamvault.app.ui.theme.VaultColors
+import dev.steamvault.app.ui.theme.VaultMenuShape
 import dev.steamvault.app.ui.theme.VaultSnackbar
 import dev.steamvault.app.ui.theme.vaultFieldButtonBorder
 import dev.steamvault.app.ui.theme.vaultFilterChipBorder
 import dev.steamvault.app.ui.theme.vaultFilterChipColors
 import dev.steamvault.app.ui.theme.vaultMenuBorder
+import dev.steamvault.app.ui.theme.vaultMenuItem
 import dev.steamvault.app.ui.theme.vaultSegmentedButtonColors
 import dev.steamvault.app.ui.theme.vaultTextFieldColors
 import kotlinx.coroutines.CoroutineScope
@@ -554,9 +556,10 @@ private fun SortRow(active: LibrarySort, keys: List<LibrarySortKey>, onSelect: (
                 Text(active.key.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 ChevronDownGlyph(Modifier.padding(start = 2.dp))
             }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, border = vaultMenuBorder()) {
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, shape = VaultMenuShape, border = vaultMenuBorder()) {
                 for (key in keys) {
                     DropdownMenuItem(
+                        modifier = Modifier.vaultMenuItem(),
                         text = { Text(key.label) },
                         onClick = {
                             menuOpen = false
@@ -601,8 +604,9 @@ private fun CheckUpdatesMenu(controller: LibraryController, scope: CoroutineScop
             onClick = { open = true },
             modifier = Modifier.semantics { contentDescription = more },
         ) { ChevronDownGlyph() }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, border = vaultMenuBorder()) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = VaultMenuShape, border = vaultMenuBorder()) {
             DropdownMenuItem(
+                modifier = Modifier.vaultMenuItem(),
                 enabled = !controller.checkAndUpdateBusy,
                 text = {
                     Text(

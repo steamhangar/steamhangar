@@ -50,10 +50,12 @@ import dev.steamvault.app.ui.library.logic.MetaFilterWording
 import dev.steamvault.app.ui.library.logic.RATING_STEPS
 import dev.steamvault.app.ui.library.logic.availableGenres
 import dev.steamvault.app.ui.library.logic.unknownNote
+import dev.steamvault.app.ui.theme.VaultMenuShape
 import dev.steamvault.app.ui.theme.vaultFieldButtonBorder
 import dev.steamvault.app.ui.theme.vaultFilterChipBorder
 import dev.steamvault.app.ui.theme.vaultFilterChipColors
 import dev.steamvault.app.ui.theme.vaultMenuBorder
+import dev.steamvault.app.ui.theme.vaultMenuItem
 import dev.steamvault.app.ui.theme.vaultTextFieldColors
 
 /**
@@ -200,9 +202,10 @@ private fun PickerButton(label: String, value: String, options: List<String>, on
         OutlinedButton(onClick = { open = true }, border = vaultFieldButtonBorder()) {
             Text("$label: $value", maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, border = vaultMenuBorder()) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = VaultMenuShape, border = vaultMenuBorder()) {
             options.forEachIndexed { index, text ->
                 DropdownMenuItem(
+                    modifier = Modifier.vaultMenuItem(),
                     text = { Text(text) },
                     onClick = {
                         open = false

@@ -292,15 +292,22 @@ class ControlColorsPinTest {
         assertEquals("expected the two ModalBottomSheets (detail, Clients)", 2, sheets.size)
         for (call in sheets) {
             assertTrue(
-                "${call.file}:${call.line} ModalBottomSheet needs `scrimColor = VaultScrim` and `dragHandle = { VaultSheetDragHandle() }`",
-                call.args.contains("scrimColor = VaultScrim") && call.args.contains("dragHandle = { VaultSheetDragHandle() }"),
+                "${call.file}:${call.line} ModalBottomSheet needs `shape = VaultSheetShape`, `scrimColor = VaultScrim` and `dragHandle = { VaultSheetDragHandle() }`",
+                call.args.contains("shape = VaultSheetShape") && call.args.contains("scrimColor = VaultScrim") && call.args.contains("dragHandle = { VaultSheetDragHandle() }"),
             )
         }
         val menus = calls("DropdownMenu")
         assertTrue("expected at least 3 DropdownMenu calls, found ${menus.size}", menus.size >= 3)
         for (call in menus) {
             assertTrue("${call.file}:${call.line} DropdownMenu without `border = vaultMenuBorder()` (web `.pop`)", call.args.contains("border = vaultMenuBorder()"))
+            assertTrue("${call.file}:${call.line} DropdownMenu without `shape = VaultMenuShape` (web `.pop.menu`)", call.args.contains("shape = VaultMenuShape"))
         }
+        val menuItems = calls("DropdownMenuItem")
+        assertTrue("expected at least 3 DropdownMenuItem calls, found ${menuItems.size}", menuItems.size >= 3)
+        for (call in menuItems) {
+            assertTrue("${call.file}:${call.line} DropdownMenuItem without `modifier = Modifier.vaultMenuItem()` (web `.menuitem`)", call.args.contains("modifier = Modifier.vaultMenuItem()"))
+        }
+        assertEquals("a new menu kind needs the twin corners too", emptyList<Call>(), calls("ExposedDropdownMenu"))
         val switches = calls("Switch")
         assertTrue("expected a Switch call", switches.isNotEmpty())
         for (call in switches) {
@@ -347,8 +354,9 @@ class ControlColorsPinTest {
         assertTrue("VaultSnackbar: key accent, stale on warn", toast.contains("if (warn) VaultColors.StatusStale else VaultColors.Accent"))
         val code = stripComments(File("src/main/java/dev/steamvault/app/ui/theme/ControlColors.kt").readText(Charsets.UTF_8))
         for (literal in listOf(
-            "BottomSheetDefaults.DragHandle(width = 38.dp, height = 4.dp, color = VaultColors.Line)",
-            "val VaultDialogShape: Shape = RoundedCornerShape(18.dp)",
+            ".background(VaultColors.Line, RoundedCornerShape(percent = 50)),",
+            "this.padding(horizontal = 6.dp).clip(RoundedCornerShape(VaultRadiusS))",
+            "val VaultDialogShape: Shape = RoundedCornerShape(VaultRadiusL)",
             "fun Modifier.vaultDialogBorder(): Modifier = this.border(1.dp, VaultColors.Line, VaultDialogShape)",
             "uncheckedThumbColor = VaultColors.Dim,", "uncheckedTrackColor = VaultColors.Raised2,", "uncheckedBorderColor = VaultColors.LineStrong,",
             "checkedThumbColor = VaultColors.Accent,", "checkedTrackColor = VaultColors.AccentGlow,", "checkedBorderColor = VaultColors.Accent,",
@@ -375,7 +383,7 @@ class ControlColorsPinTest {
         val gap = "verticalArrangement = Arrangement.spacedBy(VaultTileGap),"
         val expected = listOf(
             Triple(clients, "SectionLabel", listOf("style = VaultSectionLabelStyle,")),
-            Triple(clients, "StatCell", listOf("Text(stat.label, style = VaultTileKeyStyle)", "FigureText(stat.value, stat.unit, VaultStatValueStyle)")),
+            Triple(clients, "StatCell", listOf("Text(stat.label, style = VaultTileKeyStyle)", "FigureText(stat.value, stat.unit, VaultStatValueStyle, Modifier.padding(top = VaultStatValueTopGap))")),
             Triple(clients, "FigureText", listOf("withStyle(VaultTileUnitStyle)", "style = style,")),
             Triple(
                 clients, "TileView",
@@ -428,7 +436,7 @@ class ControlColorsPinTest {
         assertTrue(tiles.contains("if (hi) srgbMix(VaultColors.Line, VaultColors.StatusStale, 0.55f) else VaultColors.LineSoft"))
         // Clients card corners: web `.kit .ccard{ border-radius:var(--r-l) }` (18px).
         val views = stripComments(File("src/main/java/dev/steamvault/app/ui/clients/ClientCardViews.kt").readText(Charsets.UTF_8))
-        assertTrue("ClientCardViews.kt: `private val CardShape = RoundedCornerShape(18.dp)`", views.contains("private val CardShape = RoundedCornerShape(18.dp)"))
+        assertTrue("ClientCardViews.kt: `private val CardShape = RoundedCornerShape(VaultRadiusL)`", views.contains("private val CardShape = RoundedCornerShape(VaultRadiusL)"))
         // Paddings: web `.kit .tile` (14 x 16) and `.kit .ccard` (18 x 20, 14 at a list of at most 460).
         assertTrue("TileView: `.padding(VaultTilePadding)`", body("clients/ClientCardViews.kt", "TileView").contains(".padding(VaultTilePadding)"))
         assertTrue("StorageBalanceCard: `.padding(VaultTilePadding)`", balance.contains(".padding(VaultTilePadding)"))
@@ -445,5 +453,41 @@ class ControlColorsPinTest {
         assertTrue(pads.contains("val VaultTilePadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 14.dp)"))
         assertTrue(pads.contains("fun vaultClientCardZoneGap(cardWidth: Dp): Dp = if (cardWidth <= 700.dp) 16.dp else 20.dp"))
         assertTrue(pads.contains("if (cardWidth <= 460.dp) PaddingValues(14.dp) else PaddingValues(horizontal = 20.dp, vertical = 18.dp)"))
+    }
+
+    @Test
+    fun `covers, capsules, the hero and the client card parts take their own web corners`() {
+        // WP ANDROID-TWIN-DETAIL-1b (audit A-2, A-3). The values are pinned in WebSurfaceTwinTest.
+        fun code(path: String) = stripComments(File("src/main/java/dev/steamvault/app/ui/$path").readText(Charsets.UTF_8))
+        val covers = calls("CoverArtImage").filter { it.file != "CoverArtImage.kt" }
+        assertEquals("expected the grid, list and detail covers", setOf("GameCard.kt", "GameListRow.kt", "GameDetailSheet.kt"), covers.map { it.file }.toSet())
+        for (call in covers) {
+            val shape = if (call.file == "GameCard.kt") "VaultCoverShape" else "VaultMiniCoverShape"
+            assertTrue("${call.file}:${call.line} CoverArtImage without `shape = $shape`", call.args.contains("shape = $shape,"))
+        }
+        assertTrue("GameCard.kt: the cover box is clipped to VaultCoverShape", code("library/GameCard.kt").contains(".clip(VaultCoverShape)"))
+        for (file in listOf("GameCard.kt", "GroupCardParts.kt")) {
+            val source = code("library/$file")
+            assertTrue("$file: the capsule ground is `background(VaultCoverPillGround)` (web `.cap .sz`)", source.contains("background(VaultCoverPillGround)"))
+            assertTrue("$file still paints a black capsule", !source.contains("Color.Black"))
+        }
+        val hero = code("downloads/DownloadsStats.kt")
+        for (literal in listOf(
+            "private val HeroShape = RoundedCornerShape(VaultRadiusL)", ".background(VaultColors.Surface, HeroShape)", ".border(1.dp, VaultColors.LineSoft, HeroShape)",
+        )) assertTrue("DownloadsStats.kt lacks `$literal` (web `.kit .hero`)", hero.contains(literal))
+        val views = code("clients/ClientCardViews.kt")
+        for (literal in listOf(
+            "private val BoxShape = RoundedCornerShape(VaultRadiusM)", "private val IconTileShape = RoundedCornerShape(VaultRadiusS)",
+            ".clip(IconTileShape)", "VaultColors.Line, IconTileShape)", "dashedBorder(radius: Dp = VaultRadiusM)",
+            "val columns = vaultClientCardColumns(maxWidth)",
+        )) assertTrue("ClientCardViews.kt lacks `$literal` (web `.kit .ccard`)", views.contains(literal))
+        val agent = views.substring(views.indexOf("private fun AgentHealthRow(")).substringBefore("\nprivate fun ")
+        assertTrue("AgentHealthRow is a plain line, not a box (web `.kit .ccard .agent`)", !agent.contains(".background("))
+        // The radii the web does not have (its scale is 8 / 12 / 18 / 26).
+        val odd = Regex("""RoundedCornerShape\((?:10|11|16)\.dp\)""")
+        val offenders = File("src/main/java").walkTopDown().filter { it.isFile && it.extension == "kt" }
+            .filter { odd.containsMatchIn(stripComments(it.readText(Charsets.UTF_8))) }.map { it.name }.toList()
+        assertEquals("corners off the web radius scale", emptyList<String>(), offenders)
+        assertTrue("the scan must catch the old corner", odd.containsMatchIn(".clip(RoundedCornerShape(10.dp))"))
     }
 }

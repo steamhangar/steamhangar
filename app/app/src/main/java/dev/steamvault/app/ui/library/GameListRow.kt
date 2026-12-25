@@ -35,6 +35,7 @@ import dev.steamvault.app.ui.library.logic.cardIconKind
 import dev.steamvault.app.ui.library.logic.showsUpdateBadge
 import dev.steamvault.app.ui.status.StatusIcon
 import dev.steamvault.app.ui.status.StatusIconSize
+import dev.steamvault.app.ui.theme.VaultMiniCoverShape
 
 /**
  * The list layout's row (WP 4b.4 brief): "small capsule, title, size,
@@ -186,13 +187,13 @@ fun GameListRow(
                 cachedCoverUrl = model.cachedCoverUrl,
                 name = model.name,
                 fallbackHues = model.fallbackHues,
+                shape = VaultMiniCoverShape,
                 // WP TOOL-APPS-2d: top-aligned -- a row with extra lines (a
                 // group's "+N content packages", the installed-on line)
                 // grows downward instead of pushing its cover down.
                 modifier = Modifier
                     .align(Alignment.Top)
                     .size(width = 34.dp, height = 51.dp)
-                    .clip(RoundedCornerShape(4.dp))
                     .alpha(if (model.toolApp) TOOL_APP_COVER_ALPHA else 1f), // WP API-FIX-4
             )
             Spacer(Modifier.width(LIST_COLUMN_GAP))

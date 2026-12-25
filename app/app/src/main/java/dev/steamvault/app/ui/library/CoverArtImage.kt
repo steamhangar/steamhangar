@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -50,12 +50,16 @@ import dev.steamvault.app.ui.library.logic.coverCandidates
  *
  * WP D10 COVER-CACHE-1: [cachedCoverUrl], vault-api's stored copy, is tried
  * before [coverUrl]; the fallback tile shows only after both failed.
+ *
+ * WP ANDROID-TWIN-DETAIL-1b: [shape] is the caller's, because the web rounds
+ * the grid cover (--r-m) and the mini covers (--r-s) differently.
  */
 @Composable
 fun CoverArtImage(
     coverUrl: String,
     name: String,
     fallbackHues: FallbackHues,
+    shape: Shape,
     modifier: Modifier = Modifier,
     cachedCoverUrl: String? = null,
     fallbackTitleInsets: PaddingValues = PaddingValues(),
@@ -68,7 +72,7 @@ fun CoverArtImage(
     val failed = index >= urls.size
 
     Box(
-        modifier = modifier.clip(RoundedCornerShape(10.dp)),
+        modifier = modifier.clip(shape),
         contentAlignment = Alignment.Center,
     ) {
         if (!failed) {

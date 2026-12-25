@@ -133,8 +133,10 @@ import dev.steamvault.app.ui.status.pillTextColor
 import dev.steamvault.app.ui.status.toneFor
 import dev.steamvault.app.ui.theme.VaultColors
 import dev.steamvault.app.ui.theme.VaultDialogShape
+import dev.steamvault.app.ui.theme.VaultMiniCoverShape
 import dev.steamvault.app.ui.theme.VaultScrim
 import dev.steamvault.app.ui.theme.VaultSheetDragHandle
+import dev.steamvault.app.ui.theme.VaultSheetShape
 import dev.steamvault.app.ui.theme.VaultSnackbar
 import dev.steamvault.app.ui.theme.vaultDangerButtonBorder
 import dev.steamvault.app.ui.theme.vaultDialogBorder
@@ -194,7 +196,8 @@ fun GameDetailSheet(
     ModalBottomSheet(
         onDismissRequest = { controller.close() },
         sheetState = sheetState,
-        // WP ANDROID-SHEET-BG-1: web `.sheet-backdrop` (Bg 62 %) and `.sheet .grab` (38 x 4, Line).
+        // WP ANDROID-SHEET-BG-1: web `.sheet-backdrop` (Bg 62 %), `.sheet` corners and `.sheet .grab` (38 x 4, Line).
+        shape = VaultSheetShape,
         scrimColor = VaultScrim,
         dragHandle = { VaultSheetDragHandle() },
     ) {
@@ -416,6 +419,7 @@ private fun DetailHeader(
             cachedCoverUrl = vaultCoverUrl(appid, detail?.cover_cached_url),
             name = name,
             fallbackHues = fallbackHues(appid),
+            shape = VaultMiniCoverShape,
             modifier = Modifier.size(width = 64.dp, height = 96.dp),
         )
         Column(modifier = Modifier.padding(start = 12.dp)) {

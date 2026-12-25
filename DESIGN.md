@@ -256,7 +256,14 @@ Compose uses its own Material 3 type roles, dp values and tonal elevation,
 and follows the same roles (accent, status tones, contrast floors). Exact
 twins of the web values, pinned against web/css: section labels, the type
 inside figure tiles and the toast text (`Type.kt`, px = sp), the toast
-padding and the Downloads pip. Shared strings and logic are pinned by twin
+padding and the Downloads pip; the radii (`VaultRadiusS/M/L/Xl` = `--r-s`
+.. `--r-xl`) of menus and their items, sheets, dialogs, tiles, covers, the
+Downloads hero and the Clients card; the sheet grip with its margins; the
+size and "Never played" capsules on a cover (`--bg` 72 %, 6.69:1 for
+`--text` on a white cover); the Clients card's three columns above a 700dp
+list. Not possible with material3 1.3.1: the dialog scrim colour, a sheet
+border that follows the drag, a menu's 8dp top and bottom padding (web
+6px). Shared strings and logic are pinned by twin
 tests (see `docs/learnings/android.md`).
 
 ## Decisions behind these rules

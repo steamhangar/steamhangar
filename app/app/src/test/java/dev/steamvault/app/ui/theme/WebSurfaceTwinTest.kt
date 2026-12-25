@@ -2,7 +2,10 @@ package dev.steamvault.app.ui.theme
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
@@ -228,6 +231,96 @@ class WebSurfaceTwinTest {
         assertDecl(appCss, "app.css", ".nav-pip", "height", "15px", "BottomNavBar.kt NavPip (sizeIn)")
         assertDecl(appCss, "app.css", ".nav-pip", "padding", "0 var(--sp-1)", "BottomNavBar.kt NavPip (the Badge's own 4dp)")
         assertDecl(appCss, "app.css", ".nav-pip", "font-size", "var(--fs-1)", "BottomNavBar.kt NavPip (fontSize)")
+    }
+
+    @Test
+    fun `the web corners, the cover capsule, the sheet grip margins and the wide client card are unchanged`() {
+        // WP ANDROID-TWIN-DETAIL-1b.
+        for ((token, px) in listOf("--r-s" to "8px", "--r-m" to "12px", "--r-l" to "18px", "--r-xl" to "26px")) {
+            assertDecl(themeCss, "theme.css", ":root", token, px, "VaultRadiusS / M / L / Xl")
+        }
+        // The 32px column gap; the row gap (--sp-5) and the zone's --sp-3 have their literals elsewhere here.
+        assertDecl(themeCss, "theme.css", ":root", "--sp-7", "32px", "VaultClientCardColumnGap")
+        assertDecl(kitCss, "kit.css", ".kit .lib-split .pop.menu", "border-radius", "var(--r-m)", "VaultMenuShape")
+        assertDecl(kitCss, "kit.css", ".kit .lib-split .pop.menu", "padding", "6px", "vaultMenuItem (side inset)")
+        assertDecl(appCss, "app.css", ".pop.menu .menuitem", "border-radius", "var(--r-s)", "vaultMenuItem (corners)")
+        for (corner in listOf("border-top-left-radius", "border-top-right-radius")) {
+            assertDecl(appCss, "app.css", ".sheet", corner, "var(--r-xl)", "VaultSheetShape")
+        }
+        assertDecl(appCss, "app.css", ".sheet .grab", "margin", "9px auto 2px", "VaultSheetDragHandle (padding)")
+        assertDecl(appCss, "app.css", ".sheet .grab", "border-radius", "999px", "VaultSheetDragHandle (grip)")
+        assertDecl(appCss, "app.css", ".sheet .grab::before", "inset", "-20px -60px -6px", "VaultSheetDragHandle (158 wide)")
+        // Covers and capsules.
+        assertDecl(kitCss, "kit.css", ".kit .card .cap", "border-radius", "var(--r-m)", "VaultCoverShape")
+        assertDecl(kitCss, "kit.css", ".kit .grid.list .card .cap", "border-radius", "var(--r-s)", "VaultMiniCoverShape (list row)")
+        assertDecl(kitCss, "kit.css", ".kit .gd-head .gd-mini", "border-radius", "var(--r-s)", "VaultMiniCoverShape (detail header)")
+        assertDecl(kitCss, "kit.css", ".kit .cap .sz", "background", "color-mix(in srgb, var(--bg) 72%, transparent)", "VaultCoverPillGround")
+        assertDecl(kitCss, "kit.css", ".kit .cap .sz", "color", "var(--text)", "GameCard.kt CapsulePill and GroupCardParts.kt NeverPlayedPill (text)")
+        // The Downloads hero and the parts of the Clients card.
+        assertDecl(kitCss, "kit.css", ".kit .hero", "border-radius", "var(--r-l)", "DownloadsStats.kt HeroShape")
+        assertDecl(kitCss, "kit.css", ".kit .ccard .ico", "border-radius", "var(--r-s)", "ClientCardViews.kt IconTileShape")
+        for (box in listOf(".kit .ccard .upd", ".kit .ccard .now")) {
+            assertDecl(kitCss, "kit.css", box, "border-radius", "var(--r-m)", "ClientCardViews.kt BoxShape")
+        }
+        for (property in listOf("background", "border", "border-radius", "padding")) {
+            assertEquals("web `.kit .ccard .agent` is a box again (`$property`): give ClientCardViews.kt AgentHealthRow the same", null, rule(kitCss, ".kit .ccard .agent")[property])
+        }
+        assertDecl(kitCss, "kit.css", ".kit .ccard .stats .v", "margin-top", "5px", "VaultStatValueTopGap")
+        assertDecl(
+            kitCss, "kit.css", ".kit .ccard", "grid-template-columns",
+            "minmax(260px, 1.1fr) minmax(220px, 1fr) minmax(220px, 1fr)", "vaultClientCardColumns",
+        )
+        assertDecl(kitCss, "kit.css", ".kit .ccard .z", "gap", "var(--sp-3)", "VaultClientCardColumnRowGap")
+        assertDecl(kitCss, "kit.css", ".kit .ccard .cf", "grid-column", "1 / -1", "ClientCardViews.kt ClientCard (footer under the columns)")
+        // The list is the query container and one column, so the card's width stands in for it.
+        assertDecl(kitCss, "kit.css", ".kit .ccards", "container-type", "inline-size", "vaultClientCardColumns (cardWidth)")
+        assertEquals("web `.kit .ccards` has columns now: a card is no longer as wide as the list", null, rule(kitCss, ".kit .ccards")["grid-template-columns"])
+    }
+
+    @Test
+    fun `the Android corners are the web radius tokens, px = dp`() {
+        assertEquals("--r-s", 8.dp, VaultRadiusS)
+        assertEquals("--r-m", 12.dp, VaultRadiusM)
+        assertEquals("--r-l", 18.dp, VaultRadiusL)
+        assertEquals("--r-xl", 26.dp, VaultRadiusXl)
+        assertEquals("--r-m", RoundedCornerShape(12.dp), VaultMenuShape)
+        assertEquals("--r-xl, top only", RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomEnd = 0.dp, bottomStart = 0.dp), VaultSheetShape)
+        assertEquals("--r-m", RoundedCornerShape(12.dp), VaultCoverShape)
+        assertEquals("--r-s", RoundedCornerShape(8.dp), VaultMiniCoverShape)
+        assertEquals(5.dp, VaultStatValueTopGap)
+    }
+
+    @Test
+    fun `the cover capsule is bg at 72 percent and its text keeps 4_5 to 1 on a white cover`() {
+        // Alpha round(0.72 * 255) = 184 = 0xB8.
+        assertEquals(argb(0xB8081113), VaultCoverPillGround.toArgb())
+        fun onWhite(ground: Color): Float =
+            (VaultColors.Text.luminance() + 0.05f) / (ground.compositeOver(Color.White).luminance() + 0.05f)
+        assertEquals(6.69f, onWhite(VaultCoverPillGround), 0.05f)
+        assertTrue("the text floor (DESIGN.md \"Contrast floors\")", onWhite(VaultCoverPillGround) >= 4.5f)
+        assertTrue("precondition: the check tells the old black 55 % apart", onWhite(Color.Black.copy(alpha = 0.55f)) < 4.5f)
+    }
+
+    @Test
+    fun `the client card has three columns above a 700 list, split like the web grid`() {
+        assertEquals("700px is still inside `max-width: 700px`", null, vaultClientCardColumns(700.dp))
+        assertEquals(null, vaultClientCardColumns(360.dp))
+        assertEquals(32.dp, VaultClientCardColumnGap)
+        assertEquals(12.dp, VaultClientCardColumnRowGap)
+        fun check(cardWidth: Int, vararg expected: Float) {
+            val columns = vaultClientCardColumns(cardWidth.dp) ?: error("$cardWidth: the zones stack")
+            assertEquals(3, columns.size)
+            for ((i, width) in expected.withIndex()) assertEquals("$cardWidth: column ${i + 1}", width, columns[i].value, 0.05f)
+            // 20 padding on both sides, two 32 gaps.
+            assertEquals("$cardWidth: the columns fill the card", cardWidth - 104f, columns.map { it.value }.sum(), 0.05f)
+        }
+        // Room for 260 / 220 / 220 but 1.1fr is still narrower than 260: the minimum holds.
+        check(804, 260f, 220f, 220f)
+        check(824, 260f, 230f, 230f)
+        // 796 free, 1fr = 796 / 3.1 = 256.77.
+        check(900, 282.45f, 256.77f, 256.77f)
+        // Under the web minimums (there the card outgrows the list): shared 260 : 220 : 220.
+        check(701, 221.74f, 187.63f, 187.63f)
     }
 
     @Test

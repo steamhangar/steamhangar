@@ -20,13 +20,25 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import dev.steamvault.app.ui.clients.ClientCard
 import dev.steamvault.app.ui.clients.SummaryTiles
+import dev.steamvault.app.ui.clients.logic.AgentHealth
+import dev.steamvault.app.ui.clients.logic.CardPill
+import dev.steamvault.app.ui.clients.logic.CardStat
+import dev.steamvault.app.ui.clients.logic.ClientCardView
+import dev.steamvault.app.ui.clients.logic.ClientKind
+import dev.steamvault.app.ui.clients.logic.NowBox
+import dev.steamvault.app.ui.clients.logic.PillLook
+import dev.steamvault.app.ui.clients.logic.RECENT_HEADING
+import dev.steamvault.app.ui.clients.logic.RecentChip
+import dev.steamvault.app.ui.clients.logic.RecentChips
 import dev.steamvault.app.ui.clients.logic.SummaryTile
 import dev.steamvault.app.ui.nav.NavPip
 import org.junit.Assert.assertEquals
@@ -52,6 +64,9 @@ import org.robolectric.annotation.GraphicsMode
  * figure breaks between number and unit; only a number that is wider than
  * its tile on its own (four digits and a decimal at font 2.0, 360dp) breaks
  * inside, because the alternative is to cut it.
+ *
+ * WP ANDROID-TWIN-DETAIL-1b adds the sheet grip and the Clients card on both
+ * sides of its 700dp threshold.
  * Semantics only, no golden.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -214,6 +229,91 @@ class TwinDetailLayoutTest {
         }
     }
 
+    @Test
+    fun `MUTATION TARGET -- the sheet grip is 38 x 4 with 9dp above and 2dp below, and keeps its spoken name`() {
+        show { scale -> Box(Modifier.testTag("handle-$scale")) { VaultSheetDragHandle() } }
+        for (scale in SCALES) {
+            val tag = "handle-$scale"
+            val handle = composeRule.onNode(hasContentDescription("Drag handle") and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true).fetchSemanticsNode()
+            val grip = composeRule.onNode(hasTestTag(SHEET_GRIP_TAG) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true).fetchSemanticsNode()
+            assertEquals("$tag: grip width", 38 * px, grip.size.width.toFloat(), TOLERANCE)
+            assertEquals("$tag: grip height", 4 * px, grip.size.height.toFloat(), TOLERANCE)
+            assertEquals("$tag: above the grip", 9 * px, grip.top() - handle.top(), TOLERANCE)
+            assertEquals("$tag: below the grip", 2 * px, handle.bottom() - grip.bottom(), TOLERANCE)
+            assertEquals("$tag: 60 left of the grip", 60 * px, grip.left() - handle.left(), TOLERANCE)
+            assertEquals("$tag: 60 right of the grip", 60 * px, handle.right() - grip.right(), TOLERANCE)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w900dp-h800dp-420dpi")
+    fun `MUTATION TARGET -- the client card stacks its zones at 699dp and has three columns at 701dp and 900dp`() {
+        show { scale ->
+            for (width in listOf(699, 701, 900)) {
+                Box(Modifier.width(width.dp).testTag("card-$width-$scale")) { ClientCard(CARD, onRename = {}, onRemove = {}) }
+            }
+        }
+        for (scale in SCALES) {
+            for (width in listOf(699, 701, 900)) {
+                val tag = "card-$width-$scale"
+                val card = node(tag)
+                assertEquals("$tag: precondition, the card's width", width * px, card.size.width.toFloat(), TOLERANCE)
+                // The first text of each zone, the last one of zones 1 and 2, and the footer.
+                val meta = textNode(tag, CARD.meta)
+                val installed = textNode(tag, "Installed")
+                val recent = textNode(tag, RECENT_HEADING)
+                val footer = textNode(tag, CARD.lastActive)
+                val contentLeft = card.left() + 20 * px
+                assertEquals("$tag: the footer starts at the content edge", contentLeft, footer.left(), TOLERANCE)
+                val columns = vaultClientCardColumns(width.dp)
+                if (width == 699) {
+                    assertEquals("$tag: one column", null, columns)
+                    for ((zone, text) in listOf("activity" to installed, "recent games" to recent)) {
+                        assertEquals("$tag: the $zone zone starts at the content edge", contentLeft, text.left(), TOLERANCE)
+                    }
+                    assertTrue("$tag: activity is under the identity", installed.top() > meta.bottom())
+                    assertTrue("$tag: recent games are under the activity", recent.top() > installed.bottom())
+                } else {
+                    val (first, second) = columns ?: error("$tag: no columns")
+                    val activityLeft = contentLeft + (first.value + 32) * px
+                    val recentLeft = activityLeft + (second.value + 32) * px
+                    assertEquals("$tag: the activity column", activityLeft, installed.left(), 2 * TOLERANCE)
+                    assertEquals("$tag: the recent games column", recentLeft, recent.left(), 2 * TOLERANCE)
+                    assertEquals("$tag: recent games start at the top of the card", card.top() + 18 * px, recent.top(), 2 * TOLERANCE)
+                    assertTrue("$tag: the identity stays in its column", meta.right() <= activityLeft - 32 * px + 2 * TOLERANCE)
+                }
+                for (text in listOf(installed, recent, textNode(tag, "Rename"), textNode(tag, "Remove agent"))) {
+                    assertTrue("$tag: text (${text.left()}..${text.right()}) leaves the card's right edge ${card.right()}", text.right() <= card.right() - 20 * px + TOLERANCE)
+                }
+                val lastOfZones = maxOf(recent.bottom(), textNode(tag, "Loaded").bottom())
+                assertTrue("$tag: the footer is under the zones", footer.top() > lastOfZones)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w900dp-h800dp-420dpi")
+    fun `MUTATION TARGET -- a client card figure sits 5dp under its label and is not cut`() {
+        show { scale ->
+            // The Clients page's width at 360dp, and the narrowest three columns.
+            for (width in listOf(336, 701)) {
+                Box(Modifier.width(width.dp).testTag("stats-$width-$scale")) { ClientCard(CARD, onRename = {}, onRemove = {}) }
+            }
+        }
+        for (scale in SCALES) {
+            for (width in listOf(336, 701)) {
+                val tag = "stats-$width-$scale"
+                for (stat in CARD.stats) {
+                    val label = textNode(tag, stat.label)
+                    val figure = textNode(tag, "${stat.value} ${stat.unit}")
+                    assertEquals("$tag ${stat.key}: gap", 5 * px, figure.top() - label.bottom(), TOLERANCE)
+                    assertNotCut("$tag ${stat.key} label", layoutOf(label))
+                    assertNotCut("$tag ${stat.key} figure", layoutOf(figure))
+                }
+            }
+        }
+    }
+
     private companion object {
         val SCALES = listOf(1.0f, 1.3f, 2.0f)
 
@@ -224,6 +324,29 @@ class TwinDetailLayoutTest {
         val TILES = listOf(
             SummaryTile("served", "Served", "1023.9", "GB", "from the cache in 30 days"),
             SummaryTile("connected", "Connected", "12", "devices", "of 24 known"),
+        )
+        val CARD = ClientCardView(
+            key = "client:den",
+            kind = ClientKind.AGENT,
+            name = "Den PC",
+            meta = "agent · den",
+            pill = CardPill("Online", PillLook.ONLINE),
+            outdatedText = null,
+            health = AgentHealth(bypass = false, head = "Healthy", text = "last seen 4 min ago · agent 0.1.0"),
+            now = NowBox.Idle("Loading nothing right now"),
+            stats = listOf(
+                CardStat("installed", "Installed", "12", "games"),
+                CardStat("loaded", "Loaded", "38.2", "GB"),
+                CardStat("hitrate", "Hit rate", "75", "%", meter = 75),
+            ),
+            recent = RecentChips(listOf(RecentChip("Quiet Harbor", "4.1 GB"), RecentChip("Orbit", null)), more = 3),
+            noRecent = "Nothing loaded",
+            lastActive = "Last active 4 min ago",
+            unlinked = null,
+            rename = true,
+            removeId = "den",
+            removeBlocked = false,
+            removeError = null,
         )
     }
 }

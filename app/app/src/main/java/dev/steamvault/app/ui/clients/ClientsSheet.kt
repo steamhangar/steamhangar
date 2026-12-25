@@ -42,6 +42,7 @@ import dev.steamvault.app.R
 import dev.steamvault.app.ui.theme.VaultDialogShape
 import dev.steamvault.app.ui.theme.VaultScrim
 import dev.steamvault.app.ui.theme.VaultSheetDragHandle
+import dev.steamvault.app.ui.theme.VaultSheetShape
 import dev.steamvault.app.ui.theme.vaultDialogBorder
 import dev.steamvault.app.ui.theme.vaultPanelCardBorder
 import dev.steamvault.app.ui.theme.vaultPanelCardColors
@@ -95,7 +96,8 @@ fun ClientsSheet(controller: ClientsController, demoMode: Boolean = false) {
     ModalBottomSheet(
         onDismissRequest = { controller.close() },
         sheetState = sheetState,
-        // WP ANDROID-SHEET-BG-1: web `.sheet-backdrop` (Bg 62 %) and `.sheet .grab` (38 x 4, Line).
+        // WP ANDROID-SHEET-BG-1: web `.sheet-backdrop` (Bg 62 %), `.sheet` corners and `.sheet .grab` (38 x 4, Line).
+        shape = VaultSheetShape,
         scrimColor = VaultScrim,
         dragHandle = { VaultSheetDragHandle() },
     ) {

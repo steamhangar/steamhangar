@@ -49,6 +49,8 @@ import dev.steamvault.app.ui.status.StatusIcon
 import dev.steamvault.app.ui.status.StatusIconSize
 import dev.steamvault.app.ui.status.StatusKind
 import dev.steamvault.app.ui.theme.VaultColors
+import dev.steamvault.app.ui.theme.VaultCoverPillGround
+import dev.steamvault.app.ui.theme.VaultCoverShape
 
 /**
  * One grid cell (2/3-column layouts) — the mockup's capsule pill: status
@@ -92,13 +94,14 @@ fun GameCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(10.dp)),
+                .clip(VaultCoverShape),
         ) {
             CoverArtImage(
                 coverUrl = model.coverUrl,
                 cachedCoverUrl = model.cachedCoverUrl,
                 name = model.name,
                 fallbackHues = model.fallbackHues,
+                shape = VaultCoverShape,
                 fallbackTitleInsets = titleInsets,
                 fallbackTitleMaxLines = FALLBACK_TITLE_MAX_LINES,
                 // WP API-FIX-4: a Steam tool app is shown muted, not hidden
@@ -257,7 +260,7 @@ private fun CapsulePill(
     // WP WEB-FIX-9: the ground only behind a number; an icon-only pill is
     // the bare status disc with symmetric padding (keeps the tap target).
     val hasGround = capsulePillHasGround(model)
-    val groundModifier = if (hasGround) Modifier.background(Color.Black.copy(alpha = 0.55f)) else Modifier
+    val groundModifier = if (hasGround) Modifier.background(VaultCoverPillGround) else Modifier
     Row(
         modifier = modifier
             .testTag(CAPSULE_PILL_TAG)
