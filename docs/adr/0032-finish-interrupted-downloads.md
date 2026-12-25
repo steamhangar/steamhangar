@@ -434,6 +434,9 @@ on the game card.
 - A crash between queueing the job and writing `job_id` is harmless: the next
   tick adopts the active job. Such a start does not take one of the 3 daily
   slots.
+- A crash in the miss trigger between queueing the job and noting it leaves
+  that job unwatched: it runs as usual, but if it fails, only a new miss tries
+  again, as before this ADR.
 
 ## Alternatives considered
 
