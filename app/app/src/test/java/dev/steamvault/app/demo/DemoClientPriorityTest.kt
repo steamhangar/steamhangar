@@ -46,7 +46,7 @@ class DemoClientPriorityTest {
         val gc = jobs.single { it.id == 900_103 }
         assertEquals("queued", gc.status)
         assertEquals("gc", gc.type)
-        val notes = clientPriorityNotes(partitionJobs(jobs), state.clientPriority(), utc)
+        val notes = clientPriorityNotes(partitionJobs(jobs), state.clientPriority(), Instant.now(), utc)
         assertTrue(notes.hold.getValue(900_102).startsWith("Paused to give 10.0.0.42 the full speed"))
         assertEquals("Runs alongside 10.0.0.42 by your choice.", notes.alongside.getValue(900_101))
         assertTrue(notes.queue!!.startsWith("Queued downloads wait to give 10.0.0.42"))
@@ -102,7 +102,7 @@ class DemoClientPriorityTest {
         assertTrue(resumed.client_override)
         assertEquals(
             ClientPriorityWording.OVERRIDE_SEEN.replace("{devices}", "10.0.0.42"),
-            clientPriorityNotes(partitionJobs(listOf(resumed)), state.clientPriority(), utc).alongside[900_102],
+            clientPriorityNotes(partitionJobs(listOf(resumed)), state.clientPriority(), Instant.now(), utc).alongside[900_102],
         )
     }
 

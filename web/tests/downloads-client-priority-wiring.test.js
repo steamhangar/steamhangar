@@ -39,7 +39,9 @@ const origGetById = dom.document.getElementById.bind(dom.document);
 dom.document.getElementById = (id) => shell[id] || origGetById(id);
 
 const T = "2026-11-21T09:00:00Z";
-const RESUME = "2026-11-21T10:02:00Z";
+// One idle gap ahead of the real clock: a resume time in the past shows no
+// time at all (WP CAP503-NITS-1).
+const RESUME = new Date(Date.now() + 120_000).toISOString();
 const d = new Date(Date.parse(RESUME));
 const CLOCK = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 
@@ -145,6 +147,27 @@ test("MUTATION PIN: held — a job paused for a device names it and the resume t
     assert.equal(card(s, 1).querySelector('[data-role="job-pill"]').textContent, "Paused");
     assert.deepEqual(card(s, 1).querySelectorAll("button").map((b) => b.textContent), ["Resume", "Cancel"], "Resume overrides (Weg B)");
   } finally {
+    store.stop();
+  }
+});
+
+test("MUTATION PIN: a hold whose resume time passes, the answer unchanged, drops the time on the next poll (WP CAP503-NITS-1)", async () => {
+  reset();
+  server.jobs = [job(1, 10, "paused", { pause_reason: "client" }), job(2, 11, "queued")];
+  server.cp = holding({ paused_job_ids: [1] });
+  const realNow = Date.now;
+  try {
+    const s = await open();
+    await until(() => holdNote(s, 1).textContent === HELD_SEEN && queueNote(s).hidden === false, "held + queue note");
+    Date.now = () => realNow() + 200_000; // RESUME is now about 80 s ago
+    const start = realNow();
+    // Real time: `until` would measure the shifted clock's jump otherwise.
+    while (holdNote(s, 1).textContent !== PENDING && realNow() - start < 8000) await tick(20);
+    assert.equal(holdNote(s, 1).textContent, PENDING);
+    assert.equal(queueNote(s).textContent, "Queued downloads wait for device priority.");
+    assert.equal(queueNote(s).hidden, false);
+  } finally {
+    Date.now = realNow;
     store.stop();
   }
 });

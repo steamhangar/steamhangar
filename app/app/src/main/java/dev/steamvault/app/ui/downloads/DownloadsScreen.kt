@@ -255,8 +255,10 @@ fun DownloadsScreen(
     val speedLines = jobSpeedLines(statsPoll, verifyingJobIds, etaSmoother)
     // WP CAP-503-FIX-1b: hold texts (paused for a device, pausing, runs
     // alongside by choice, the queue waiting), from the jobs and the hold.
-    val clientNotes = remember(partition, controller.clientPriority) {
-        clientPriorityNotes(partition, controller.clientPriority)
+    // WP CAP503-NITS-1: the read time is a key, so a resume time that has
+    // passed drops out of the texts although the answer did not change.
+    val clientNotes = remember(partition, controller.clientPriority, controller.clientPriorityReadAt) {
+        clientPriorityNotes(partition, controller.clientPriority, controller.clientPriorityReadAt)
     }
     val queueModels = remember(partition, gamesByAppid, ownedNames) {
         partition.queued.mapIndexed { index, job -> buildQueueRowModel(job, index + 1, gamesByAppid, ownedNames) }

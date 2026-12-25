@@ -41,6 +41,7 @@ import dev.steamvault.app.ui.downloads.logic.runBulkResume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.Instant
 
 /** WP CAP-503-FIX-1b: how often an idle hold poll looks for an active job
  * (no request is made while nothing is active). */
@@ -77,6 +78,8 @@ class DownloadsController(
     /** WP ANDROID-DL-2: `POST /v1/cache/{appid}/repair` for the
      * "Incomplete" rows' "Repair"; `null` = no Repair button. */
     cacheRepository: CacheRepository? = null,
+    /** WP CAP503-NITS-1: the clock behind [clientPriorityReadAt] (tests). */
+    private val now: () -> Instant = { Instant.now() },
 ) {
     /** WP ANDROID-DL-2: the Repair flow of the "Incomplete" rows
      * (`RepairFlow.kt`), `null` without a cache repository. */
@@ -95,6 +98,12 @@ class DownloadsController(
      * job is queued, running or paused; `null` = not known, nothing active,
      * or an older server without the route (no hold texts then). */
     var clientPriority by mutableStateOf<ClientPriorityOut?>(null)
+        private set
+
+    /** WP CAP503-NITS-1: when [clientPriority] was read. The hold texts drop
+     * a resume time that has passed, measured against this: an unchanged
+     * answer would not repaint them, a new read time does. */
+    var clientPriorityReadAt by mutableStateOf(now())
         private set
 
     /** How long the screen shows [toast]; the aggregate bulk toast may carry
@@ -192,11 +201,16 @@ class DownloadsController(
      * 5 s, asked only while a job is active ([refreshClientPriorityOnce]).
      * An idle tick asks nothing, so it looks again after a second: a job
      * that appears (the first jobs poll of a visit included) gets its hold
-     * text at once, like the web's nudge when a job becomes active. */
+     * text at once, like the web's nudge when a job becomes active.
+     *
+     * Returns when the server has no such route (`404`, older than schema
+     * v34; WP CAP503-NITS-1): nothing more is asked until the screen starts
+     * again. The web has no such stop: it ships with its API (ADR-0022,
+     * addendum 2026-11-21), the app updates on its own. */
     suspend fun pollClientPriorityForever() {
         try {
             while (true) {
-                refreshClientPriorityOnce()
+                if (!refreshClientPriorityOnce()) return
                 delay(if (PollingIntervals.hasActiveJob(jobs)) CLIENT_PRIORITY_POLL_MS else IDLE_HOLD_CHECK_MS)
             }
         } finally {
@@ -207,18 +221,24 @@ class DownloadsController(
     }
 
     /** One hold read: nothing is asked while no job is queued, running or
-     * paused (nothing can be held or waiting then); a failed read (an older
-     * server's `404` included) shows no hold text rather than a stale one. */
-    suspend fun refreshClientPriorityOnce() {
+     * paused (nothing can be held or waiting then); a failed read shows no
+     * hold text rather than a stale one. Returns `false` only for a `404`
+     * (an older server without the route: asking again is pointless); any
+     * other failure is worth a retry. */
+    suspend fun refreshClientPriorityOnce(): Boolean {
         if (!PollingIntervals.hasActiveJob(jobs)) {
             clientPriority = null
-            return
+            return true
         }
-        clientPriority = try {
-            jobsRepository.clientPriority()
-        } catch (_: VaultApiError) {
-            null
+        try {
+            val answer = jobsRepository.clientPriority()
+            clientPriorityReadAt = now()
+            clientPriority = answer
+        } catch (e: VaultApiError) {
+            clientPriority = null
+            return e !is VaultApiError.NotFound
         }
+        return true
     }
 
     suspend fun refreshJobsOnce() {

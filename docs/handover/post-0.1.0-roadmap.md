@@ -2610,7 +2610,12 @@ Follow-up of the rc23 wave 2 reviews (2026-11-21), rc24:
   every 5 s on a pre-v34 server (404) while a job is active; stop for the
   rest of the visit after a 404. A past `resume_at` (clock skew, tick lag)
   still shows "at about HH:MM"; fall back to the no-time text when it is
-  more than ~30 s in the past.
+  more than ~30 s in the past. **Done 2026-12-25** (review PASS): Android
+  stops after a 404 until the screen starts again; web keeps its polling
+  on purpose (it ships with its API, OLD-SERVER-FALLBACK-1); both drop a
+  time more than 30 s in the past. Nit left (**CAP503-NITS-2**): the new
+  test in `web/tests/downloads-client-priority-wiring.test.js` waits at most
+  8 s of real time for a 5 s tick; 15 s is safer on a loaded runner.
 - DL-STATS-NITS-1 (api) the newest series bucket is averaged over its
   elapsed seconds, but the caption names the bucket's full length; carry
   the covered seconds in the series payload so the period is exact.

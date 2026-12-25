@@ -66,7 +66,7 @@ class ClientPriorityWiringTest {
     @Test
     fun `MUTATION PIN -- the screen polls the hold while started and the controller asks the API`() {
         assertCalledFrom(downloads, "controller.pollClientPriorityForever()", "DownloadsScreen")
-        assertCalledFrom(controller, "refreshClientPriorityOnce()", "pollClientPriorityForever")
+        assertCalledFrom(controller, "if (!refreshClientPriorityOnce()) return", "pollClientPriorityForever")
         assertCalledFrom(controller, "delay(if (PollingIntervals.hasActiveJob(jobs)) CLIENT_PRIORITY_POLL_MS else IDLE_HOLD_CHECK_MS)", "pollClientPriorityForever")
         assertCalledFrom(controller, "jobsRepository.clientPriority()", "refreshClientPriorityOnce")
         assertCalledFrom(controller, "if (!PollingIntervals.hasActiveJob(jobs)) {", "refreshClientPriorityOnce")
@@ -78,7 +78,9 @@ class ClientPriorityWiringTest {
 
     @Test
     fun `MUTATION PIN -- the notes are built from the jobs and the hold and reach every card and the queue`() {
-        assertCalledFrom(downloads, "clientPriorityNotes(partition, controller.clientPriority)", "DownloadsScreen")
+        assertCalledFrom(downloads, "clientPriorityNotes(partition, controller.clientPriority, controller.clientPriorityReadAt)", "DownloadsScreen")
+        // WP CAP503-NITS-1: without the read time as a key an unchanged answer never drops a passed time.
+        assertCalledFrom(downloads, "remember(partition, controller.clientPriority, controller.clientPriorityReadAt) {", "DownloadsScreen")
         assertCalledFrom(downloads, "clientNotes = clientNotes,", "DownloadsScreen")
         assertCalledFrom(downloads, "holdNote = clientNotes.hold[model.jobId],", "DownloadsBody")
         assertCalledFrom(downloads, "clientNote = clientNotes.alongside[model.jobId],", "DownloadsBody")

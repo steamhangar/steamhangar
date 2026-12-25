@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import {
   WORDING,
   CLIENT_PRIORITY_POLL_MS,
+  RESUME_PAST_GRACE_MS,
   clientHoldNote,
   clientOverrideNote,
   clientPausingNote,
@@ -23,6 +24,8 @@ import {
 } from "../js/lib/client-priority.js";
 
 const RESUME = "2026-11-21T10:02:00Z";
+// The tests' clock: one minute before RESUME, unless a test passes its own.
+const NOW = Date.parse("2026-11-21T10:01:00Z");
 // Local wall clock of RESUME, computed independently of the module.
 const d = new Date(Date.parse(RESUME));
 const CLOCK = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -71,9 +74,9 @@ test("holdResumeClock is local time: 10:02Z reads 11:02 in Europe/Berlin (CET) a
   const saved = process.env.TZ;
   try {
     process.env.TZ = "Europe/Berlin";
-    assert.equal(holdResumeClock(holding()), "11:02");
+    assert.equal(holdResumeClock(holding(), NOW), "11:02");
     process.env.TZ = "UTC";
-    assert.equal(holdResumeClock(holding()), "10:02");
+    assert.equal(holdResumeClock(holding(), NOW), "10:02");
   } finally {
     if (saved === undefined) delete process.env.TZ;
     else process.env.TZ = saved;
@@ -81,47 +84,47 @@ test("holdResumeClock is local time: 10:02Z reads 11:02 in Europe/Berlin (CET) a
 });
 
 test("holdResumeClock: local HH:MM of resume_at, null without a hold or a time", () => {
-  assert.equal(holdResumeClock(holding()), CLOCK);
-  assert.match(holdResumeClock(holding()), /^\d\d:\d\d$/);
-  assert.equal(holdResumeClock(idle()), null);
-  assert.equal(holdResumeClock(holding({ resume_at: null })), null);
-  assert.equal(holdResumeClock(holding({ resume_at: "garbage" })), null);
+  assert.equal(holdResumeClock(holding(), NOW), CLOCK);
+  assert.match(holdResumeClock(holding(), NOW), /^\d\d:\d\d$/);
+  assert.equal(holdResumeClock(idle(), NOW), null);
+  assert.equal(holdResumeClock(holding({ resume_at: null }), NOW), null);
+  assert.equal(holdResumeClock(holding({ resume_at: "garbage" }), NOW), null);
 });
 
 test("MUTATION PIN: held (client-paused, device seen) names the device and the resume time", () => {
   assert.equal(
-    clientHoldNote(job(1, "paused", { pause_reason: "client" }), holding()),
+    clientHoldNote(job(1, "paused", { pause_reason: "client" }), holding(), NOW),
     `Paused to give Desk PC the full speed through the cache. Resumes by itself at about ${CLOCK} unless a device keeps loading. Resume runs it now, alongside Desk PC.`,
   );
   assert.equal(
-    clientHoldNote(job(1, "paused", { pause_reason: "client" }), holding({ clients: [{ addr: "10.0.0.21", name: "Desk PC" }, { addr: "10.0.0.30", name: "Deck" }] })),
+    clientHoldNote(job(1, "paused", { pause_reason: "client" }), holding({ clients: [{ addr: "10.0.0.21", name: "Desk PC" }, { addr: "10.0.0.30", name: "Deck" }] }), NOW),
     `Paused to give Desk PC and Deck the full speed through the cache. Resumes by itself at about ${CLOCK} unless a device keeps loading. Resume runs it now, alongside Desk PC and Deck.`,
   );
 });
 
 test("MUTATION PIN: restored names no device and claims no sighting", () => {
-  const text = clientHoldNote(job(1, "paused", { pause_reason: "client" }), restored());
+  const text = clientHoldNote(job(1, "paused", { pause_reason: "client" }), restored(), NOW);
   assert.equal(
     text,
     `Paused for device priority before vault-api restarted. No device has been seen loading since; resumes by itself at about ${CLOCK} unless one starts.`,
   );
   // Even with a stale client in the answer, a restored hold names nobody.
-  assert.equal(clientHoldNote(job(1, "paused", { pause_reason: "client" }), holding({ restored: true })), text);
+  assert.equal(clientHoldNote(job(1, "paused", { pause_reason: "client" }), holding({ restored: true }), NOW), text);
   assert.doesNotMatch(text, /Desk PC|to give/);
 });
 
 test("client-paused without a current hold (answer not in yet, hold just ended): no device, no time", () => {
   const pending = "Paused for device priority. Resumes by itself once no device is loading.";
-  assert.equal(clientHoldNote(job(1, "paused", { pause_reason: "client" }), null), pending);
-  assert.equal(clientHoldNote(job(1, "paused", { pause_reason: "client" }), idle()), pending);
-  assert.equal(clientHoldNote(job(1, "paused", { pause_reason: "client" }), holding({ clients: [] })), pending);
+  assert.equal(clientHoldNote(job(1, "paused", { pause_reason: "client" }), null, NOW), pending);
+  assert.equal(clientHoldNote(job(1, "paused", { pause_reason: "client" }), idle(), NOW), pending);
+  assert.equal(clientHoldNote(job(1, "paused", { pause_reason: "client" }), holding({ clients: [] }), NOW), pending);
 });
 
 test("MUTATION PIN: a manual pause (pause_reason manual or null) gets no client text, also during a hold", () => {
-  assert.equal(clientHoldNote(job(1, "paused", { pause_reason: "manual" }), holding()), null);
-  assert.equal(clientHoldNote(job(1, "paused", { pause_reason: null }), holding()), null);
-  assert.equal(clientHoldNote(job(1, "paused", { pause_reason: undefined }), holding()), null);
-  assert.equal(clientHoldNote(job(1, "running", { pause_reason: "client" }), holding()), null, "not paused yet");
+  assert.equal(clientHoldNote(job(1, "paused", { pause_reason: "manual" }), holding(), NOW), null);
+  assert.equal(clientHoldNote(job(1, "paused", { pause_reason: null }), holding(), NOW), null);
+  assert.equal(clientHoldNote(job(1, "paused", { pause_reason: undefined }), holding(), NOW), null);
+  assert.equal(clientHoldNote(job(1, "running", { pause_reason: "client" }), holding(), NOW), null, "not paused yet");
 });
 
 test("pausing for a device: its own stop note; a manual pause request keeps the view's", () => {
@@ -148,17 +151,49 @@ test("MUTATION PIN: override reads 'Runs alongside <device> by your choice.' onl
 test("MUTATION PIN: queued while holding names the device and the time; override-only queues get none", () => {
   const queued = [job(3, "queued"), job(4, "queued", { type: "gc" })];
   assert.equal(
-    queueHoldNote(queued, holding()),
+    queueHoldNote(queued, holding(), NOW),
     `Queued downloads wait to give Desk PC the full speed through the cache. They carry on at about ${CLOCK} unless a device keeps loading.`,
   );
   assert.equal(
-    queueHoldNote(queued, restored()),
+    queueHoldNote(queued, restored(), NOW),
     `Queued downloads wait: device priority was on before vault-api restarted, and no device has been seen loading since. They carry on at about ${CLOCK} unless one starts.`,
   );
-  assert.equal(queueHoldNote(queued, holding({ resume_at: null })), "Queued downloads wait for device priority.");
-  assert.equal(queueHoldNote(queued, idle()), null);
-  assert.equal(queueHoldNote([], holding()), null);
-  assert.equal(queueHoldNote([job(5, "queued", { client_override: true })], holding()), null);
+  assert.equal(queueHoldNote(queued, holding({ resume_at: null }), NOW), "Queued downloads wait for device priority.");
+  assert.equal(queueHoldNote(queued, idle(), NOW), null);
+  assert.equal(queueHoldNote([], holding(), NOW), null);
+  assert.equal(queueHoldNote([job(5, "queued", { client_override: true })], holding(), NOW), null);
+});
+
+test("MUTATION PIN: a resume_at up to 30 s in the past keeps its time, beyond that the texts name none (WP CAP503-NITS-1)", () => {
+  assert.equal(RESUME_PAST_GRACE_MS, 30000);
+  const resume = Date.parse(RESUME);
+  const paused = job(1, "paused", { pause_reason: "client" });
+  const queued = [job(3, "queued")];
+  // On time, just past, and exactly on the boundary: still "at about".
+  for (const now of [resume, resume + 1_000, resume + 30_000]) {
+    assert.equal(holdResumeClock(holding(), now), CLOCK);
+    assert.match(clientHoldNote(paused, holding(), now), /^Paused to give Desk PC .* at about \d\d:\d\d /);
+    assert.match(queueHoldNote(queued, holding(), now), /^Queued downloads wait to give Desk PC .* at about \d\d:\d\d /);
+  }
+  // One millisecond more, and a clock far ahead: the texts without a time.
+  for (const now of [resume + 30_001, resume + 3_600_000]) {
+    for (const cp of [holding(), restored()]) {
+      assert.equal(holdResumeClock(cp, now), null);
+      assert.equal(clientHoldNote(paused, cp, now), "Paused for device priority. Resumes by itself once no device is loading.");
+      assert.equal(queueHoldNote(queued, cp, now), "Queued downloads wait for device priority.");
+    }
+  }
+  // The override note names no time, so it does not change.
+  assert.equal(clientOverrideNote(job(2, "running", { client_override: true }), holding()), "Runs alongside Desk PC by your choice.");
+});
+
+test("MUTATION PIN: without a clock argument the texts use the real time", () => {
+  const paused = job(1, "paused", { pause_reason: "client" });
+  const at = (offsetMs) => holding({ resume_at: new Date(Date.now() + offsetMs).toISOString() });
+  assert.match(clientHoldNote(paused, at(60_000)), / at about \d\d:\d\d /);
+  assert.match(queueHoldNote([job(3, "queued")], at(60_000)), / at about \d\d:\d\d /);
+  assert.equal(clientHoldNote(paused, at(-60_000)), "Paused for device priority. Resumes by itself once no device is loading.");
+  assert.equal(queueHoldNote([job(3, "queued")], at(-60_000)), "Queued downloads wait for device priority.");
 });
 
 test("every WORDING literal is used by a test above (no untested text)", () => {
