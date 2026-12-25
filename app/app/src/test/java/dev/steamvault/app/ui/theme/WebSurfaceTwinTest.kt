@@ -4,8 +4,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -184,6 +187,64 @@ class WebSurfaceTwinTest {
             null,
             rule(kitCss, ".kit .tile .v")["color"],
         )
+    }
+
+    @Test
+    fun `the web type roles of tiles and section labels, the toast and the nav pip are unchanged`() {
+        // WP ANDROID-TWIN-DETAIL-1a. The tokens the rules below use.
+        for ((token, px) in listOf("--fs-1" to "11px", "--fs-2" to "12px", "--fs-6" to "24px", "--sp-1" to "4px", "--sp-2" to "8px", "--sp-3" to "12px")) {
+            assertDecl(themeCss, "theme.css", ":root", token, px, "the Type.kt styles, VaultToastPadding / VaultToastGap or NavPip")
+        }
+        assertDecl(kitCss, "kit.css", ".kit .sec", "font", "500 var(--fs-2)/1 var(--ui)", "Type.kt VaultSectionLabelStyle")
+        assertDecl(kitCss, "kit.css", ".kit .sec", "color", "var(--dim)", "Type.kt VaultSectionLabelStyle")
+        for (key in listOf(".kit .tile .k", ".kit .ccard .stats .k")) {
+            assertDecl(kitCss, "kit.css", key, "font", "500 var(--fs-1)/1 var(--ui)", "Type.kt VaultTileKeyStyle")
+            assertDecl(kitCss, "kit.css", key, "color", "var(--dim)", "Type.kt VaultTileKeyStyle")
+        }
+        for (label in listOf(".kit .sec", ".kit .tile .k", ".kit .ccard .stats .k")) {
+            for (property in listOf("text-transform", "letter-spacing")) {
+                assertEquals("web `$label` now has `$property` (labels are sentence case, DESIGN.md \"Case\")", null, rule(kitCss, label)[property])
+            }
+        }
+        assertDecl(kitCss, "kit.css", ".kit .tile .v", "font", "500 var(--fs-6)/1.1 var(--ui)", "Type.kt VaultTileValueStyle")
+        assertDecl(kitCss, "kit.css", ".kit .tile .v", "letter-spacing", "-.3px", "Type.kt VaultTileValueStyle")
+        assertDecl(kitCss, "kit.css", ".kit .tile .v", "font-variant-numeric", "tabular-nums", "Type.kt VaultTileValueStyle (tnum)")
+        assertDecl(kitCss, "kit.css", ".kit .tile .v small", "font-size", "var(--fs-2)", "Type.kt VaultTileUnitStyle")
+        assertDecl(kitCss, "kit.css", ".kit .tile .v small", "color", "var(--dim)", "Type.kt VaultTileUnitStyle")
+        assertDecl(kitCss, "kit.css", ".kit .tile .v small", "letter-spacing", "0", "Type.kt VaultTileUnitStyle")
+        assertDecl(kitCss, "kit.css", ".kit .ccard .stats .v small", "font-size", "var(--fs-2)", "Type.kt VaultTileUnitStyle")
+        assertDecl(kitCss, "kit.css", ".kit .tile .n", "font-size", "var(--fs-2)", "Type.kt VaultTileNoteStyle")
+        assertDecl(kitCss, "kit.css", ".kit .tile .n", "color", "var(--dim)", "Type.kt VaultTileNoteStyle")
+        assertDecl(themeCss, "theme.css", ".toast", "padding", "var(--sp-3)", "VaultSnackbar.kt VaultToastPadding")
+        assertDecl(themeCss, "theme.css", ".toast", "gap", "var(--sp-2)", "VaultSnackbar.kt VaultToastGap")
+        assertDecl(themeCss, "theme.css", ".toast", "font-size", "12.5px", "Type.kt VaultToastTextStyle")
+        assertDecl(appCss, "app.css", ".nav-pip", "min-width", "15px", "BottomNavBar.kt NavPip (sizeIn)")
+        assertDecl(appCss, "app.css", ".nav-pip", "height", "15px", "BottomNavBar.kt NavPip (sizeIn)")
+        assertDecl(appCss, "app.css", ".nav-pip", "padding", "0 var(--sp-1)", "BottomNavBar.kt NavPip (the Badge's own 4dp)")
+        assertDecl(appCss, "app.css", ".nav-pip", "font-size", "var(--fs-1)", "BottomNavBar.kt NavPip (fontSize)")
+    }
+
+    @Test
+    fun `the Android type roles are the web values, px = sp`() {
+        assertEquals("--fs-2", 12.sp, VaultSectionLabelStyle.fontSize)
+        assertEquals("--fs-1", 11.sp, VaultTileKeyStyle.fontSize)
+        assertEquals("--fs-6", 24.sp, VaultTileValueStyle.fontSize)
+        assertEquals("--fs-2", 12.sp, VaultTileUnitStyle.fontSize)
+        assertEquals("--fs-2", 12.sp, VaultTileNoteStyle.fontSize)
+        assertEquals(12.5.sp, VaultToastTextStyle.fontSize)
+        for (style in listOf(VaultSectionLabelStyle, VaultTileKeyStyle, VaultTileValueStyle)) assertEquals(FontWeight.Medium, style.fontWeight)
+        for (style in listOf(VaultTileNoteStyle, VaultToastTextStyle)) assertEquals(FontWeight.Normal, style.fontWeight)
+        assertEquals("web `.v small` keeps the figure's weight", null, VaultTileUnitStyle.fontWeight)
+        for (style in listOf(VaultSectionLabelStyle, VaultTileKeyStyle, VaultTileNoteStyle)) {
+            assertEquals("labels and notes are not tracked", TextUnit.Unspecified, style.letterSpacing)
+            assertEquals("--dim", VaultColors.Dim, style.color)
+        }
+        assertEquals((-0.3).sp, VaultTileValueStyle.letterSpacing)
+        assertEquals("tnum", VaultTileValueStyle.fontFeatureSettings)
+        assertEquals(0.sp, VaultTileUnitStyle.letterSpacing)
+        assertEquals("--dim", VaultColors.Dim, VaultTileUnitStyle.color)
+        assertEquals("--sp-3", 12.dp, VaultToastPadding)
+        assertEquals("--sp-2", 8.dp, VaultToastGap)
     }
 
     private fun argb(value: Long): Int = value.toInt()

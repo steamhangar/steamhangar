@@ -444,7 +444,7 @@ private fun DownloadsBody(
     // rc20/downloads.html): the bulk bar, the hero, then Active (running and
     // paused jobs, a paused card carries Resume) and Queue, then Updates
     // available and Incomplete (only when non-empty), then History with its
-    // range and Delete. Kit section heads (uppercase label, count badge);
+    // range and Delete. Kit section heads (label, count badge);
     // 8 dp between rows plus 12 dp above each head (web 20 px between blocks).
     LazyColumn(
         state = listState,
@@ -631,7 +631,7 @@ private fun downloadsSubtitle(partition: PartitionedJobs, idleLine: String): Str
 }
 
 /**
- * A kit section head (web `.sechd`): the uppercase label (a heading) with an
+ * A kit section head (web `.sechd`): the label (a heading) with an
  * optional count badge, and [actions] on the right (History's Delete).
  */
 @Composable

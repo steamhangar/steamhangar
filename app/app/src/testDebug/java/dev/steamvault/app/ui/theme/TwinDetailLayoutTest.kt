@@ -1,0 +1,192 @@
+package dev.steamvault.app.ui.theme
+
+import android.app.Application
+import android.content.ComponentName
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import dev.steamvault.app.ui.clients.SummaryTiles
+import dev.steamvault.app.ui.clients.logic.SummaryTile
+import dev.steamvault.app.ui.nav.NavPip
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TestRule
+import org.junit.runner.Description
+import org.junit.runner.RunWith
+import org.junit.runners.model.Statement
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * WP ANDROID-TWIN-DETAIL-1a: measured sizes of the toast, the nav pip and
+ * the figure tiles at font 1.0, 1.3 and 2.0. The values they must have come
+ * from web/css (pinned in `WebSurfaceTwinTest`); this proves material3
+ * really draws them (its Badge minimum is 16dp, its Snackbar padding 16dp)
+ * and that a large font grows the boxes instead of cutting the text.
+ * Semantics only, no golden.
+ */
+@RunWith(RobolectricTestRunner::class)
+// NATIVE graphics: LEGACY measures text at about one pixel per character (APP-DL-STATS-1).
+// 420dpi: at 1px per dp a 15dp pip and a 16dp one would differ by less than the tolerance.
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = Application::class, qualifiers = "w360dp-h800dp-420dpi")
+class TwinDetailLayoutTest {
+
+    @get:Rule(order = 0)
+    val hostActivity: TestRule = RegisterTwinDetailHostActivityRule()
+
+    @get:Rule(order = 1)
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private var px = 0f
+
+    /** [content] once per font scale; the argument is the scale's tag suffix. */
+    private fun show(content: @Composable (Float) -> Unit) {
+        composeRule.setContent {
+            val base = LocalDensity.current
+            px = base.density
+            SteamVaultTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    for (scale in SCALES) {
+                        CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale = scale)) { content(scale) }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    private fun node(tag: String): SemanticsNode =
+        composeRule.onNode(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNode()
+
+    private fun textNode(tag: String, text: String): SemanticsNode =
+        composeRule.onNode(hasText(text) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true).fetchSemanticsNode()
+
+    private fun layoutOf(node: SemanticsNode): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
+        val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        composeRule.runOnUiThread { action?.invoke(results) }
+        return results.single()
+    }
+
+    /** Bounds from position and size: `boundsInRoot` would be clipped to the scroll viewport. */
+    private fun SemanticsNode.top() = positionInRoot.y
+    private fun SemanticsNode.left() = positionInRoot.x
+    private fun SemanticsNode.bottom() = positionInRoot.y + size.height
+    private fun SemanticsNode.right() = positionInRoot.x + size.width
+
+    @Test
+    fun `MUTATION TARGET -- the toast has 12dp padding, 12_5sp text and stays a polite live region`() {
+        show { scale ->
+            Box(Modifier.width(336.dp)) { VaultSnackbar(SHORT, Modifier.testTag("short-$scale")) }
+            Box(Modifier.width(336.dp)) { VaultSnackbar(LONG, Modifier.testTag("long-$scale"), warn = true) }
+        }
+        for (scale in SCALES) {
+            for ((tag, message) in listOf("short-$scale" to SHORT, "long-$scale" to LONG)) {
+                val toast = node(tag)
+                val text = textNode(tag, message)
+                assertEquals("$tag: live region", LiveRegionMode.Polite, toast.config.getOrNull(SemanticsProperties.LiveRegion))
+                assertEquals("$tag: top padding", 12 * px, text.top() - toast.top(), TOLERANCE)
+                assertEquals("$tag: bottom padding", 12 * px, toast.bottom() - text.bottom(), TOLERANCE)
+                assertEquals("$tag: 12 padding + 3 key + 8 gap", 23 * px, text.left() - toast.left(), TOLERANCE)
+                assertEquals("$tag: end padding", 12 * px, toast.right() - text.right(), TOLERANCE)
+                val layout = layoutOf(text)
+                assertEquals("$tag: font size", 12.5f, layout.layoutInput.style.fontSize.value, 0.001f)
+                assertFalse("$tag: the text is cut", layout.hasVisualOverflow)
+            }
+            assertTrue("precondition: the long toast wraps at $scale", layoutOf(textNode("long-$scale", LONG)).lineCount > 1)
+        }
+    }
+
+    @Test
+    fun `MUTATION TARGET -- the nav pip is 15dp at font 1_0 and grows with the font`() {
+        show { scale ->
+            NavPip(7, Modifier.testTag("one-$scale"))
+            NavPip(120, Modifier.testTag("many-$scale"))
+        }
+        val one = node("one-1.0")
+        assertEquals("width of a one-digit pip", 15 * px, one.size.width.toFloat(), TOLERANCE)
+        assertEquals("height", 15 * px, one.size.height.toFloat(), TOLERANCE)
+        for (scale in SCALES) {
+            for ((tag, count) in listOf("one-$scale" to "7", "many-$scale" to "99")) {
+                val pip = node(tag)
+                val text = textNode(tag, count)
+                assertTrue("$tag is under 15dp high", pip.size.height >= 15 * px - TOLERANCE)
+                assertTrue("$tag: the count leaves the pip", text.top() >= pip.top() && text.bottom() <= pip.bottom())
+                assertTrue("$tag: the count leaves the pip's sides", text.left() >= pip.left() && text.right() <= pip.right())
+                assertFalse("$tag: the count is cut", layoutOf(text).hasVisualOverflow)
+            }
+        }
+        assertTrue("the pip does not grow with the font", node("one-2.0").size.height > one.size.height)
+    }
+
+    @Test
+    fun `figure tiles show the label as written and never cut text at a large font`() {
+        show { scale ->
+            // The Clients page's width at 360dp (12dp insets).
+            Box(Modifier.width(336.dp).testTag("tiles-$scale")) { SummaryTiles(TILES) }
+        }
+        for (scale in SCALES) {
+            val tag = "tiles-$scale"
+            for (tile in TILES) {
+                val figure = "${tile.value} ${tile.unit}"
+                for ((text, size) in listOf(tile.label to 11f, figure to 24f, tile.detail to 12f)) {
+                    val layout = layoutOf(textNode(tag, text))
+                    assertEquals("$tag \"$text\": font size", size, layout.layoutInput.style.fontSize.value, 0.001f)
+                    assertFalse("$tag \"$text\" is cut", layout.hasVisualOverflow)
+                }
+            }
+        }
+    }
+
+    private companion object {
+        val SCALES = listOf(1.0f, 1.3f, 2.0f)
+
+        /** Padding, key and gap are rounded to whole pixels one by one. */
+        const val TOLERANCE = 1.5f
+        const val SHORT = "Prefill queued"
+        const val LONG = "Workshop livingroom game is already in the queue and paused. Resume it on the Downloads page to load it now."
+        val TILES = listOf(
+            SummaryTile("served", "Served", "1023.9", "GB", "from the cache in 30 days"),
+            SummaryTile("connected", "Connected", "12", "devices", "of 24 known"),
+        )
+    }
+}
+
+/** Registers the empty host activity for the test only; own name, private
+ * test classes share one JVM namespace per package (android.md). */
+private class RegisterTwinDetailHostActivityRule : TestRule {
+    override fun apply(base: Statement, description: Description): Statement = object : Statement() {
+        override fun evaluate() {
+            val app = RuntimeEnvironment.getApplication()
+            shadowOf(app.packageManager).addActivityIfNotPresent(ComponentName(app, ComponentActivity::class.java))
+            base.evaluate()
+        }
+    }
+}

@@ -1,7 +1,6 @@
 package dev.steamvault.app.ui.settings
 
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.withStyle
@@ -103,8 +102,12 @@ import dev.steamvault.app.ui.settings.logic.parseSettingsApplies
 import dev.steamvault.app.ui.settings.logic.parseSettingsSource
 import dev.steamvault.app.ui.settings.logic.sweepTargetsMessage
 import dev.steamvault.app.ui.theme.VaultDialogShape
+import dev.steamvault.app.ui.theme.VaultTileKeyStyle
+import dev.steamvault.app.ui.theme.VaultTileNoteStyle
 import dev.steamvault.app.ui.theme.VaultTilePadding
 import dev.steamvault.app.ui.theme.VaultTileShape
+import dev.steamvault.app.ui.theme.VaultTileUnitStyle
+import dev.steamvault.app.ui.theme.VaultTileValueStyle
 import dev.steamvault.app.ui.theme.vaultDialogBorder
 import dev.steamvault.app.ui.theme.vaultSegmentedButtonColors
 import dev.steamvault.app.ui.theme.vaultSwitchColors
@@ -559,19 +562,19 @@ private fun StorageBalanceCard(view: StorageBalanceView) {
                     .padding(VaultTilePadding)
                     .testTag("balance-${tile.key}"),
             ) {
-                Text(tile.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tile.label, style = VaultTileKeyStyle)
                 Text(
                     buildAnnotatedString {
                         append(tile.value)
                         tile.sub?.let { sub ->
                             append(" ")
-                            withStyle(SpanStyle(color = VaultColors.Dim, fontSize = MaterialTheme.typography.bodySmall.fontSize)) { append(sub) }
+                            withStyle(VaultTileUnitStyle) { append(sub) }
                         }
                     },
-                    style = MaterialTheme.typography.titleMedium,
+                    style = VaultTileValueStyle,
                     color = VaultColors.Text,
                 )
-                Text(tile.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tile.note, style = VaultTileNoteStyle)
             }
         }
         Text(view.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
