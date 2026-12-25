@@ -4812,7 +4812,9 @@ logs one warning. A later miss triggers again as before and starts a new count.
   resume them. A new miss or a manual prefill does.
 - A game that became a Steam tool app with an upgrade is dropped from the list.
 - A job lost to a restart counts as failed. So does one whose row was deleted
-  from the history before its outcome was read.
+  from the history before its outcome was read. That
+  includes a job cancelled by hand and then deleted from the history within the
+  same minute: it is retried.
 - Each retry is a normal prefill job, so client priority applies, and up to
   five failed jobs (and `job.error` webhooks, if set) can appear for one game.
 - On exactly when the miss trigger is on: `VAULT_MISS_TRIGGER_COOLDOWN_MINUTES=0`
