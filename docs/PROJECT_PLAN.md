@@ -509,17 +509,17 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       - [x] DESIGN-FIX-1a (layout, touch, focus)
       - [x] DESIGN-FIX-1b (colours, texts)
       - [x] STATE-TRUTH-1 (web; loading and error are not "empty"; the
-        Android twin is open, see the roadmap)
+        app follows as STATE-TRUTH-1-ANDROID)
       - [x] DL-STATS-NITS-1 (the ETA value is ETA-ZERO-1 below)
       - [x] CAP503-NAME-1
       - [x] DL-CARD-NITS-1 (with APP-DL-CARD-SHOT-1)
-      - [ ] STATE-TRUTH-1-ANDROID
+      - [x] STATE-TRUTH-1-ANDROID
       - [x] ETA-ZERO-1 (ADR-0016 exception)
-      - [ ] SERVER-SWITCH-1 (app: old server polled with the new key)
+      - [x] SERVER-SWITCH-1 (app: old server polled with the new key)
       - [ ] META-PANEL-STALE-1
       - [ ] ANDROID-TWIN-DETAIL-1a
       - [ ] ANDROID-TWIN-DETAIL-1b
-      - [ ] EXPERT-SWITCH-NITS-1
+      - [x] EXPERT-SWITCH-NITS-1
       - [ ] goldens round, RC24-RELEASE-NOTES-1, tag
     - first rc after rc24 (operator decision 2026-12-25, details in the
       roadmap):

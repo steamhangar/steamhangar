@@ -2442,7 +2442,12 @@ tolerance). Left over:
   on screen keeps the old controllers alive (`remember` without a key), so
   the app goes on polling the old server, mixes its games with the new
   server's owned list, and sends the new API key to the old address
-  (`MainActivity.kt` ~441 reads the key fresh on each call).
+  (`MainActivity.kt` ~441 reads the key fresh on each call). **Done
+  2026-12-25** (review PASS): address and key are bound per client and
+  stored in one write; a saved connection generation replaces the screens on
+  a switch. Not checked on a device: rotate with the Library scrolled, then
+  pair with another server. Nit (**SERVER-SWITCH-NITS-1**): the three single
+  setters in `CredentialStore.kt` have no production caller any more.
 - **NOTIFY-SWITCH-1 (app, S, older; found by reading 2026-12-25; version
   open, proposal: first rc after rc24)**: the notification snapshot survives
   a server switch and a disconnect (`NotificationPollWorker.kt` ~92-117), so
@@ -2552,6 +2557,8 @@ devices, screen readers, 200 % text zoom, Android rendering. Findings:
     loaded empty list); `LibraryScreen.kt` ~254, ~356, ~707;
     `ClientsSheet.kt` ~196. Proposal: rc24 wave 3, before
     ANDROID-TWIN-DETAIL-1a. **Decided: rc24** (operator, 2026-12-25).
+    **Done 2026-12-25** (review PASS, Android CI 1767 tests, red only on the
+    three known goldens).
 - **Android, into ANDROID-TWIN-DETAIL-1:** A-1 section labels still upper
   case and spaced (`ClientCardViews.kt` ~112, `DownloadsStats.kt` ~344,
   ~514; into 1a); A-2 radii 10/11/16 dp instead of 12/8/18 (into 1b); A-3
@@ -2884,6 +2891,7 @@ Follow-up of the rc23 wave 2 reviews (2026-11-21), rc24:
 - EXPERT-SWITCH-NITS-1 (app) the 48 dp row-height assert in
   `SettingsExpertSwitchTest` passes without `heightIn` at Robolectric's
   default width (the hint wraps); add a `w800dp` case or a source pin.
+  **Done 2026-12-25** (review PASS, green in CI).
 
 Follow-up of CI-CLOCK-1 (review 2026-11-21):
 - CLOCK-SEAM-1 (freeze) four api handlers still read the wall clock with
