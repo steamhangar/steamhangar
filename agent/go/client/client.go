@@ -33,7 +33,8 @@
 // attempts, each up to the 15s per-attempt timeout, plus the 5 backoff
 // sleeps between them: 500ms+1s+2s+4s+8s = 15.5s at their upper bound):
 // 6*15s + 15.5s ≈ 105.5s. cmd/vault-agent budgets 2 minutes per report
-// specifically to comfortably clear this.
+// specifically to comfortably clear this. The app_states resend below adds
+// one attempt, but only after one that was answered.
 //
 // Servers older than this agent (WP AGENT-RC8-COMPAT-1, rc23): every
 // vault-api validates the report body with extra="forbid", so a server
@@ -44,12 +45,16 @@
 // v0.1.0-rc17). Until rc22 the agent answered such a 422 by resending the
 // report once without the named fields. That fallback was removed before
 // v0.1.0 final (audit U-9): this agent requires vault-api MinServerVersion
-// or newer and never resends a rejected report. A 422 that names one of
-// report.OptionalFields as extra_forbidden is instead returned as an
-// APIError whose message says the server is too old and must be updated,
-// so the operator sees the cause in the log line instead of a bare
-// validation dump. Every other 422 (a bad client_id, a server that
-// refuses an address value) is returned unchanged.
+// or newer and does not resend a report without those three fields. A 422
+// that names one of them as extra_forbidden becomes an APIError saying that
+// the server is too old and must be updated. Every other 422 (a bad
+// client_id, a refused address value) is returned unchanged.
+//
+// The one exception is app_states (WP FINISH-AGENT-1, ADR-0032), which is
+// newer than MinServerVersion: when a 422 names nothing but app_states as
+// extra_forbidden (onlyAppStatesUnknown), the report is resent ONCE without
+// it, and Result.AppStatesDropped tells the caller. This can go when
+// MinServerVersion is a release that accepts the field.
 //
 // TLS uses Go's default system root CA pool (no custom TLSClientConfig is
 // set). Proxying respects the standard http_proxy/https_proxy/no_proxy
@@ -62,6 +67,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math/rand"
@@ -87,9 +93,9 @@ const (
 	// wildly larger than this is not a response this client needs to trust.
 	maxResponseBytes = 1 << 20 // 1 MiB
 
-	// MinServerVersion is the oldest vault-api that accepts every field
-	// this agent may send: local_addrs (WP AGENT-ADDR-1) first shipped in
-	// v0.1.0-rc17. Named in the "server too old" error (package doc).
+	// MinServerVersion is the oldest vault-api this agent works with, the
+	// first one that accepts local_addrs. app_states is newer but does not
+	// raise it: the agent can do without (package doc). Named in the "server too old" error (package doc).
 	MinServerVersion = "v0.1.0-rc17"
 )
 
@@ -101,6 +107,10 @@ type Result struct {
 	Added       []int
 	Removed     []int
 	FirstReport bool
+
+	// AppStatesDropped is true when the server does not know app_states and
+	// accepted the report only after it was resent without that field.
+	AppStatesDropped bool
 }
 
 // APIError is returned for a non-2xx HTTP response. StatusCode is always
@@ -125,6 +135,10 @@ type APIError struct {
 	// this agent. Error() then says so and names MinServerVersion. Empty
 	// for every other response.
 	UnknownFields []string
+
+	// appStatesOnly is set when a 422 objects to nothing but app_states
+	// being unknown (onlyAppStatesUnknown): ReportInstalled may then resend.
+	appStatesOnly bool
 }
 
 func (e *APIError) Error() string {
@@ -282,12 +296,14 @@ func New(baseURL, apiKey string, opts ...Option) *Client {
 //
 // ctx governs the ENTIRE call including all retries and backoff sleeps —
 // canceling it (e.g. on SIGTERM in --loop mode) aborts promptly rather than
-// finishing out the retry budget. A rejected report is never resent with a
-// different body (package doc: servers older than this agent).
+// finishing out the retry budget. A rejected report is resent with a
+// different body in one case only: once without app_states, for a server
+// that refuses exactly that field (package doc: servers older than this
+// agent).
 func (c *Client) ReportInstalled(ctx context.Context, payload report.Payload) (Result, error) {
 	body, err := json.Marshal(payload)
 	if err != nil {
-		// Payload is our own struct with only string/int fields - this
+		// Payload is our own struct of strings and ints - this
 		// path is not reachable in practice, but a client-side bug here
 		// must not panic the caller.
 		return Result{}, fmt.Errorf("client: encoding request body: %w", err)
@@ -295,6 +311,7 @@ func (c *Client) ReportInstalled(ctx context.Context, payload report.Payload) (R
 
 	url := c.baseURL + "/v1/agent/installed"
 	var lastErr error
+	appStatesDropped := false
 
 	for attempt := 0; attempt <= c.maxRetries; attempt++ {
 		if attempt > 0 {
@@ -316,7 +333,20 @@ func (c *Client) ReportInstalled(ctx context.Context, payload report.Payload) (R
 		}
 
 		result, retryable, err := c.attempt(ctx, url, body)
+		var apiErr *APIError
+		if len(payload.AppStates) > 0 && errors.As(err, &apiErr) && apiErr.appStatesOnly {
+			// Immediately and outside the retry budget: the server
+			// answered, so there is nothing to wait for. Clearing AppStates
+			// is what makes this happen at most once.
+			payload.AppStates = nil
+			appStatesDropped = true
+			if body, err = json.Marshal(payload); err != nil {
+				return Result{}, fmt.Errorf("client: encoding request body: %w", err)
+			}
+			result, retryable, err = c.attempt(ctx, url, body)
+		}
 		if err == nil {
+			result.AppStatesDropped = appStatesDropped
 			return result, nil
 		}
 		if !retryable {
@@ -391,10 +421,12 @@ func (c *Client) attempt(ctx context.Context, url string, body []byte) (Result, 
 		// Every other 4xx: never retryable (401/422 will not heal by
 		// resending the SAME body). A 422 naming an optional field as
 		// unknown means the server is older than this agent: the error
-		// says so (UnknownFields, package doc), nothing is resent.
+		// says so (UnknownFields, package doc). ReportInstalled resends only
+		// for appStatesOnly.
 		apiErr := &APIError{StatusCode: resp.StatusCode, Body: excerpt(respBody)}
 		if resp.StatusCode == http.StatusUnprocessableEntity {
 			apiErr.UnknownFields = unknownOptionalFields(respBody)
+			apiErr.appStatesOnly = onlyAppStatesUnknown(respBody)
 		}
 		return Result{}, false, apiErr
 	case resp.StatusCode >= 300:
@@ -439,12 +471,16 @@ func (c *Client) attempt(ctx context.Context, url string, body []byte) (Result, 
 	}, false, nil
 }
 
-// optionalFieldNames are report.Payload's optional JSON keys
-// (report.OptionalFields): the fields an older server names as unknown.
+// optionalFieldNames are the optional fields that every server from
+// MinServerVersion on accepts, so "update vault-api to MinServerVersion" is
+// the right advice when one is refused. That is report.OptionalFields
+// without app_states, which rc17 and later may refuse too.
 var optionalFieldNames = func() map[string]bool {
 	m := map[string]bool{}
 	for _, name := range report.OptionalFields {
-		m[name] = true
+		if name != "app_states" {
+			m[name] = true
+		}
 	}
 	return m
 }()
@@ -481,6 +517,29 @@ func unknownOptionalFields(body []byte) []string {
 		names = append(names, name)
 	}
 	return names
+}
+
+// onlyAppStatesUnknown reports whether a 422 body objects to nothing but an
+// unknown app_states: at least one entry, and every entry "extra_forbidden"
+// at exactly ["body", "app_states"] (WP FINISH-AGENT-1). Stricter than
+// unknownOptionalFields, which skips other entries: with any other error in
+// the list, a resend without app_states would be refused again or hide it.
+func onlyAppStatesUnknown(body []byte) bool {
+	var parsed struct {
+		Detail []struct {
+			Type string `json:"type"`
+			Loc  []any  `json:"loc"`
+		} `json:"detail"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil || len(parsed.Detail) == 0 {
+		return false
+	}
+	for _, d := range parsed.Detail {
+		if d.Type != "extra_forbidden" || len(d.Loc) != 2 || d.Loc[0] != "body" || d.Loc[1] != "app_states" {
+			return false
+		}
+	}
+	return true
 }
 
 // redirectTarget returns resp's Location header resolved against the

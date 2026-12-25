@@ -231,9 +231,15 @@ func reportOnce(ctx context.Context, logger *log.Logger, stdout io.Writer, cfg a
 		logger.Printf("report local address note=%q", note)
 	}
 	payload = payload.WithLocalAddrs(addrs)
-	logger.Printf("report built installed_count=%d client_id=%q agent_version=%s report_interval_seconds=%s local_addrs=%s",
+	// WP FINISH-AGENT-1 (ADR-0032): the raw state of apps that are not
+	// plainly installed. What it means is decided by vault-api.
+	payload, stateNotes := payload.WithAppStates(discovered.Apps, discovered.Unnamed)
+	for _, note := range stateNotes {
+		logger.Printf("report app states note=%q", note)
+	}
+	logger.Printf("report built installed_count=%d client_id=%q agent_version=%s report_interval_seconds=%s local_addrs=%s app_states_count=%d",
 		len(payload.AppIDs), payload.ClientID, optString(payload.AgentVersion), optInt(payload.ReportIntervalSeconds),
-		optList(payload.LocalAddrs))
+		optList(payload.LocalAddrs), len(payload.AppStates))
 
 	// A single HTTP attempt (with client.Client's own internal retries) is
 	// bounded generously - this is a small JSON POST, not a download; 2
@@ -249,6 +255,10 @@ func reportOnce(ctx context.Context, logger *log.Logger, stdout io.Writer, cfg a
 		return false
 	}
 
+	if result.AppStatesDropped {
+		logger.Printf("report app states note=%q",
+			"this vault-api does not know app_states yet; the report was accepted without them")
+	}
 	fmt.Fprintf(stdout, "reported %d installed app(s) for client_id=%s: added=%v removed=%v first_report=%v\n",
 		result.Received, result.ClientID, result.Added, result.Removed, result.FirstReport)
 	logger.Printf("report accepted received=%d added=%d removed=%d first_report=%v",

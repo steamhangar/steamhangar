@@ -13,6 +13,15 @@ type InstalledApp struct {
 	StateFlags  int
 	SizeOnDisk  *int // nil when missing/ungrammatical (tolerated field)
 	LibraryPath string
+
+	// BytesToDownload is the total size of the pending download (not what
+	// is left of it); nil when missing/ungrammatical (tolerated field).
+	BytesToDownload *int
+
+	// CompleteElsewhere is set by Discover when this app is not plainly
+	// installed here but a later library holds a copy with StateFlags
+	// exactly 4 (that copy itself is skipped as a duplicate).
+	CompleteElsewhere bool
 }
 
 // Installed reports whether the "fully installed" bit is set in
@@ -29,33 +38,44 @@ func (a InstalledApp) Installed() bool {
 // required fields (appid, name, StateFlags), or if appid/StateFlags do
 // not match the strict digit grammar (see parseStrictUint) — e.g.
 // " 480 " or "notanumber" as an appid is rejected, not silently coerced.
-// SizeOnDisk is the one field that is tolerated when missing or
-// malformed (see below).
+// SizeOnDisk and BytesToDownload are tolerated when missing or malformed
+// (see below).
 func ParseAppManifest(text string, libraryPath string) (InstalledApp, error) {
-	parsed, err := ParseVDF(text)
+	app, named, err := parseManifest(text, libraryPath)
 	if err != nil {
 		return InstalledApp{}, err
+	}
+	if !named {
+		return InstalledApp{}, newParseError("appmanifest missing required 'name'")
+	}
+	return app, nil
+}
+
+// parseManifest is ParseAppManifest without the 'name' requirement: named
+// is false, and Name empty, when the manifest has none. Steam may write a
+// manifest without a name early in a download (ADR-0032), and app_states
+// must not depend on it.
+func parseManifest(text string, libraryPath string) (app InstalledApp, named bool, err error) {
+	parsed, err := ParseVDF(text)
+	if err != nil {
+		return InstalledApp{}, false, err
 	}
 
 	rootAny, ok := getCI(parsed, "AppState")
 	root, isObj := rootAny.(*KeyValues)
 	if !ok || !isObj {
-		return InstalledApp{}, newParseError("appmanifest has no top-level 'AppState' block")
+		return InstalledApp{}, false, newParseError("appmanifest has no top-level 'AppState' block")
 	}
 
 	appidRaw, appidOK := asString(getCI(root, "appid"))
 	name, nameOK := asString(getCI(root, "name"))
 	stateFlagsRaw, stateFlagsOK := asString(getCI(root, "StateFlags"))
-	sizeRaw, sizeIsString := asString(getCI(root, "SizeOnDisk"))
 
 	if !appidOK || appidRaw == "" {
-		return InstalledApp{}, newParseError("appmanifest missing required 'appid'")
-	}
-	if !nameOK {
-		return InstalledApp{}, newParseError("appmanifest missing required 'name'")
+		return InstalledApp{}, false, newParseError("appmanifest missing required 'appid'")
 	}
 	if !stateFlagsOK {
-		return InstalledApp{}, newParseError("appmanifest missing required 'StateFlags'")
+		return InstalledApp{}, false, newParseError("appmanifest missing required 'StateFlags'")
 	}
 
 	// appid is kept as a string (it's an identifier, not a quantity to do
@@ -63,31 +83,37 @@ func ParseAppManifest(text string, libraryPath string) (InstalledApp, error) {
 	// grammar as StateFlags/SizeOnDisk — a poisoned/corrupt appid must
 	// not silently pass through as a lookalike value.
 	if _, ok := parseStrictUint(appidRaw); !ok {
-		return InstalledApp{}, newParseError("appid " + quoteForMsg(appidRaw) + " is not a valid ASCII digit string")
+		return InstalledApp{}, false, newParseError("appid " + quoteForMsg(appidRaw) + " is not a valid ASCII digit string")
 	}
 
 	stateFlags, ok := parseStrictUint(stateFlagsRaw)
 	if !ok {
-		return InstalledApp{}, newParseError("StateFlags " + quoteForMsg(stateFlagsRaw) + " is not a valid ASCII digit string")
-	}
-
-	var sizeOnDisk *int
-	if sizeIsString {
-		// Missing/garbled SizeOnDisk is tolerated — not fatal to the rest
-		// of the record — so an unparseable value degrades to nil rather
-		// than raising.
-		if v, ok := parseStrictUint(sizeRaw); ok {
-			sizeOnDisk = &v
-		}
+		return InstalledApp{}, false, newParseError("StateFlags " + quoteForMsg(stateFlagsRaw) + " is not a valid ASCII digit string")
 	}
 
 	return InstalledApp{
-		AppID:       appidRaw,
-		Name:        name,
-		StateFlags:  stateFlags,
-		SizeOnDisk:  sizeOnDisk,
-		LibraryPath: libraryPath,
-	}, nil
+		AppID:           appidRaw,
+		Name:            name,
+		StateFlags:      stateFlags,
+		SizeOnDisk:      toleratedUint(root, "SizeOnDisk"),
+		LibraryPath:     libraryPath,
+		BytesToDownload: toleratedUint(root, "BytesToDownload"),
+	}, nameOK, nil
+}
+
+// toleratedUint reads an optional numeric field. Missing/garbled is not
+// fatal to the rest of the record, so an unparseable value degrades to nil
+// rather than raising.
+func toleratedUint(root *KeyValues, key string) *int {
+	raw, ok := asString(getCI(root, key))
+	if !ok {
+		return nil
+	}
+	v, ok := parseStrictUint(raw)
+	if !ok {
+		return nil
+	}
+	return &v
 }
 
 // ParseAppManifestFile reads and parses an appmanifest file from disk.
@@ -100,6 +126,16 @@ func ParseAppManifestFile(path string, libraryPath string) (InstalledApp, error)
 		return InstalledApp{}, err
 	}
 	return ParseAppManifest(text, libraryPath)
+}
+
+// parseManifestFile is ParseAppManifestFile without the 'name' requirement
+// (see parseManifest).
+func parseManifestFile(path string, libraryPath string) (app InstalledApp, named bool, err error) {
+	text, err := readFileStripBOM(path)
+	if err != nil {
+		return InstalledApp{}, false, err
+	}
+	return parseManifest(text, libraryPath)
 }
 
 // readFileStripBOM reads a file as UTF-8, transparently stripping a
