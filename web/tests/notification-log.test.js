@@ -272,6 +272,6 @@ test("ackUpdateCheckDue adds the entry's games; pruneUpdateCheckDueSeen forgets 
 test("WP PILL-TONE-1 (UPDATE-WORD-1): the update entry's text says 'available', twin of the Android notification body", async () => {
   const { readFileSync } = await import("node:fs");
   const src = readFileSync(new URL("../js/components/notifications.js", import.meta.url), "utf8");
-  assert.ok(src.includes('"A newer manifest exists upstream — an update is available to download."'));
+  assert.ok(src.includes('"An update is available to download."'));
   assert.ok(!/update is ready/.test(src), "the retired 'ready' wording is back in notifications.js");
 });

@@ -102,7 +102,7 @@ heading.textContent = "Notifications";
 const intro = document.createElement("p");
 intro.className = "hint";
 intro.textContent =
-  "Polled from the server — there is no push in v1. Each line is a change the app noticed between polls.";
+  "What changed on the server while this page was open. Reloading the page starts a new list.";
 const list = document.createElement("div");
 const closeBtn = document.createElement("button");
 closeBtn.type = "button";
@@ -151,7 +151,7 @@ function textFor(entry) {
     case "job_failed":
       return `Job #${entry.jobId} failed — open Downloads for the log.`;
     case "update_ready":
-      return "A newer manifest exists upstream — an update is available to download.";
+      return "An update is available to download.";
     case "bypass_suspected":
       return "Reports installed games, but none of its downloads have reached the cache.";
     case "bypass_resolved":

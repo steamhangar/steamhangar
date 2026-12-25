@@ -222,7 +222,12 @@ test("G3: notices — unset points at Settings, 409/422 offer Settings + Reload,
 
   const upstream = ownedNotice({ status: OWNED_STATUS.ERROR, games: [], error: "Could not load your Steam library: x", errorStatus: 502 });
   assert.deepEqual(upstream.actions, [NOTICE_ACTION.RELOAD]);
-  assert.match(upstream.text, /Showing vault games only\.$/);
+  // DESIGN-FIX-1b (E-14): a server detail without a full stop gets one.
+  assert.equal(upstream.text, "Could not load your Steam library: x. Showing vault games only.");
+  assert.equal(
+    ownedNotice({ status: OWNED_STATUS.ERROR, games: [], error: "Request failed.", errorStatus: 502 }).text,
+    "Request failed. Showing vault games only.",
+  );
 
   const empty = ownedNotice({ status: OWNED_STATUS.READY, games: [] });
   assert.equal(empty.text, PRIVATE_PROFILE_MESSAGE);

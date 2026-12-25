@@ -1007,75 +1007,54 @@ function renderMetaPanel() {
   if (!available) {
     const note = el("p", "lib-meta-note", state.gamesKnown ? NO_META_TEXT : gamesUnknownText());
     note.dataset.role = "no-meta";
+    els.metaControls = null;
     panel.replaceChildren(note);
     return;
   }
-  // The panel is rebuilt on every change; keep keyboard focus on the same
-  // control (the year inputs fire `change` on blur, so they are left alone).
-  const focused = panel.contains(document.activeElement) ? document.activeElement : null;
-  const focusKey = focused?.dataset?.cat
-    ? `[data-cat="${focused.dataset.cat}"]`
-    : focused?.dataset?.role && !focused.dataset.role.startsWith("year")
-      ? `[data-role="${focused.dataset.role}"]`
-      : null;
-  const f = state.metaFilter;
-  const apply = (patch) => setMetaFilter({ ...f, ...patch });
-  const kids = [];
+  if (!els.metaControls) {
+    els.metaControls = buildMetaControls();
+    panel.replaceChildren(...els.metaControls.nodes);
+  }
+  paintMetaControls(els.metaControls);
+}
+
+/** The filter controls, built once per mount and patched in place by
+ * `paintMetaControls` (DESIGN-FIX-1b). Rebuilding them on every change
+ * dropped the keyboard focus out of a year field, swallowed the tap that
+ * ended typing a year, and would drop a half-typed year on a poll. */
+function buildMetaControls() {
+  const apply = (patch) => setMetaFilter({ ...state.metaFilter, ...patch });
 
   const cats = el("div", "lib-meta-cats");
   cats.setAttribute("role", "group");
   cats.setAttribute("aria-label", FILTER_LABELS.category);
-  for (const o of CATEGORY_OPTIONS) {
+  const catButtons = CATEGORY_OPTIONS.map((o) => {
     const b = el("button", "fchip", o.label);
     b.type = "button";
     b.dataset.cat = o.key;
-    b.setAttribute("aria-pressed", String(f.categories.includes(o.key)));
-    b.addEventListener("click", () =>
-      apply({
-        categories: f.categories.includes(o.key)
-          ? f.categories.filter((k) => k !== o.key)
-          : [...f.categories, o.key],
-      }),
-    );
+    b.addEventListener("click", () => {
+      const on = state.metaFilter.categories;
+      apply({ categories: on.includes(o.key) ? on.filter((k) => k !== o.key) : [...on, o.key] });
+    });
     cats.appendChild(b);
-  }
-  kids.push(cats);
+    return b;
+  });
 
   const genreSel = el("select", "lib-sort-sel");
   genreSel.setAttribute("aria-label", FILTER_LABELS.genre);
   genreSel.dataset.role = "genre";
-  const genres = availableGenres(state.rawGames);
-  const opt0 = el("option", "", FILTER_LABELS.anyGenre);
-  opt0.value = "";
-  genreSel.appendChild(opt0);
-  for (const g of genres) {
-    const o = el("option", "", g.label);
-    o.value = String(g.id);
-    genreSel.appendChild(o);
-  }
-  genreSel.value = f.genres.length === 1 && genres.some((g) => g.id === f.genres[0]) ? String(f.genres[0]) : "";
   genreSel.addEventListener("change", () => apply({ genres: genreSel.value ? [Number(genreSel.value)] : [] }));
-  kids.push(genreSel);
 
   const ratingSel = el("select", "lib-sort-sel");
   ratingSel.setAttribute("aria-label", FILTER_LABELS.rating);
   ratingSel.dataset.role = "rating";
-  const r0 = el("option", "", FILTER_LABELS.anyRating);
-  r0.value = "";
-  ratingSel.appendChild(r0);
-  for (const n of RATING_STEPS) {
-    const o = el("option", "", `${n}%+`);
-    o.value = String(n);
-    ratingSel.appendChild(o);
-  }
-  ratingSel.value = f.minRating !== null && RATING_STEPS.includes(f.minRating) ? String(f.minRating) : "";
+  ratingSel.append(option("", FILTER_LABELS.anyRating), ...RATING_STEPS.map((n) => option(String(n), `${n}%+`)));
   ratingSel.addEventListener("change", () => apply({ minRating: ratingSel.value ? Number(ratingSel.value) : null }));
-  kids.push(ratingSel);
 
-  for (const [field, label] of [
+  const years = [
     ["yearFrom", FILTER_LABELS.yearFrom],
     ["yearTo", FILTER_LABELS.yearTo],
-  ]) {
+  ].map(([field, label]) => {
     const inp = el("input", "lib-meta-year");
     inp.type = "number";
     inp.inputMode = "numeric";
@@ -1084,42 +1063,67 @@ function renderMetaPanel() {
     inp.placeholder = label;
     inp.setAttribute("aria-label", label);
     inp.dataset.role = field;
-    inp.value = f[field] === null ? "" : String(f[field]);
-    inp.addEventListener("change", () => apply({ [field]: inp.value === "" ? null : inp.value }));
-    kids.push(inp);
-  }
+    inp.addEventListener("change", () => {
+      const typed = inp.value;
+      apply({ [field]: typed === "" ? null : typed });
+      paintYear(inp, field); // even while focused: show what was kept
+    });
+    return inp;
+  });
 
   const unk = el("label", "lib-meta-unk");
   const cb = el("input");
   cb.type = "checkbox";
   cb.dataset.role = "include-unknown";
-  cb.checked = f.includeUnknown;
   cb.addEventListener("change", () => apply({ includeUnknown: cb.checked }));
   unk.append(cb, document.createTextNode(" " + FILTER_LABELS.includeUnknown));
-  kids.push(unk);
 
-  if (metaFilterActive(f) || f.includeUnknown) {
-    const clear = el("button", "btn sm", FILTER_LABELS.clear);
-    clear.type = "button";
-    clear.dataset.role = "clear-meta";
-    clear.addEventListener("click", () => setMetaFilter({ ...DEFAULT_META_FILTER }));
-    kids.push(clear);
+  const clear = el("button", "btn sm", FILTER_LABELS.clear);
+  clear.type = "button";
+  clear.dataset.role = "clear-meta";
+  clear.addEventListener("click", () => {
+    // The button hides once it has done its job: hand focus to the popover
+    // trigger rather than dropping it to <body>.
+    const hadFocus = document.activeElement === clear;
+    setMetaFilter({ ...DEFAULT_META_FILTER });
+    if (hadFocus) els.filtersBtn.focus();
+  });
+
+  const note = el("p", "lib-meta-note");
+  note.setAttribute("role", "status");
+
+  return { nodes: [cats, genreSel, ratingSel, ...years, unk, clear, note], catButtons, genreSel, genreKey: null, ratingSel, years, cb, clear, note };
+}
+
+function option(value, label) {
+  const o = el("option", "", label);
+  o.value = value;
+  return o;
+}
+
+function paintYear(inp, field) {
+  const v = state.metaFilter[field];
+  inp.value = v === null ? "" : String(v);
+}
+
+function paintMetaControls(c) {
+  const f = state.metaFilter;
+  for (const b of c.catButtons) b.setAttribute("aria-pressed", String(f.categories.includes(b.dataset.cat)));
+  const genres = availableGenres(state.rawGames);
+  const key = JSON.stringify(genres);
+  if (key !== c.genreKey) {
+    c.genreKey = key;
+    c.genreSel.replaceChildren(option("", FILTER_LABELS.anyGenre), ...genres.map((g) => option(String(g.id), g.label)));
   }
-
+  c.genreSel.value = f.genres.length === 1 && genres.some((g) => g.id === f.genres[0]) ? String(f.genres[0]) : "";
+  c.ratingSel.value = f.minRating !== null && RATING_STEPS.includes(f.minRating) ? String(f.minRating) : "";
+  // A year field with the focus may hold a half-typed value.
+  for (const inp of c.years) if (document.activeElement !== inp) paintYear(inp, inp.dataset.role);
+  c.cb.checked = f.includeUnknown;
+  c.clear.hidden = !(metaFilterActive(f) || f.includeUnknown);
   const note = unknownNote(metaFiltered().unknownExcluded);
-  const noteEl = el("p", "lib-meta-note", note);
-  noteEl.setAttribute("role", "status");
-  noteEl.hidden = !note;
-  kids.push(noteEl);
-
-  panel.replaceChildren(...kids);
-  if (focused) {
-    const again = focusKey ? panel.querySelector(focusKey) : null;
-    // The Clear button disappears once it has done its job: hand focus to
-    // the popover trigger rather than dropping it to <body>.
-    if (again) again.focus();
-    else if (focused.dataset?.role === "clear-meta") els.filtersBtn.focus();
-  }
+  c.note.textContent = note;
+  c.note.hidden = !note;
 }
 
 /** Filters button: label stays "Filters", the count is always shown (0

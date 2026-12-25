@@ -78,6 +78,19 @@ test("a click outside closes without stealing focus; a click inside stays open",
   assert.equal(d.isOpen(), false);
 });
 
+test("DESIGN-FIX-1b: a click on a control its own handler removed from the panel is still inside", () => {
+  const { doc, panel, d, outside } = setup();
+  d.open();
+  // By the time the document hears the click, `gone` has left the panel; the
+  // event's path was fixed when it was dispatched.
+  const gone = doc.createElement("button");
+  doc.dispatchEvent({ type: "click", target: gone, composedPath: () => [gone, panel, doc] });
+  assert.equal(d.isOpen(), true);
+  assert.equal(panel.hidden, false);
+  doc.dispatchEvent({ type: "click", target: outside, composedPath: () => [outside, doc] });
+  assert.equal(d.isOpen(), false, "a path without panel and trigger still closes");
+});
+
 test("Escape while closed is a no-op; dispose() closes and unbinds the trigger", () => {
   const { trigger, panel, d, key } = setup();
   key("Escape");

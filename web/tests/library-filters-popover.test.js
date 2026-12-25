@@ -36,7 +36,7 @@ test("wiring: the Filters button is a disclosure over the metadata panel, always
   assert.match(src, /`Filters, \$\{n\} active`/, "the count reaches assistive tech");
 });
 
-test("wiring: rebuilding the panel restores focus to the same control", () => {
-  assert.match(src, /panel\.querySelector\(focusKey\)/);
-  assert.match(src, /clear-meta/);
+test("wiring: the filter controls are built once and patched in place (behaviour: library-owned-wiring.test.js)", () => {
+  assert.match(src, /if \(!els\.metaControls\) \{\s*els\.metaControls = buildMetaControls\(\);/);
+  assert.equal(src.match(/buildMetaControls\(\)/g).length, 2, "its definition and that one call");
 });

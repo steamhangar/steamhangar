@@ -124,6 +124,9 @@
    narrow container instead (same rule as app.css's `.segs.rangesegs`). */
 .kit .seg{ display:inline-flex; gap:2px; padding:3px; background:var(--surface); border:1px solid var(--line-soft); border-radius:var(--r-s); max-width:100%; min-width:0; overflow-x:auto; scrollbar-width:none; }
 .kit .seg button{ font:500 var(--fs-2)/1 var(--ui); color:var(--dim); background:none; border:0; border-radius:calc(var(--r-s) - 3px); padding:7px var(--sp-3); cursor:pointer; flex:none; white-space:nowrap; }
+@media (hover:hover) and (pointer:fine){
+  .kit .seg button:hover:not(:disabled){ color:var(--text); }
+}
 /* WP CONTRAST-1: the selected segment's --raised-2 fill is only 1.26:1 on
    --surface; the --dim-2 ring (5.26:1 on --surface, 4.17:1 on --raised-2)
    is the 3:1 state indicator (WCAG 1.4.11). Same for `.segi` below. */
@@ -181,6 +184,9 @@
 .kit .in.num{ font-family:var(--mono); max-width:160px; }
 .kit .in:disabled{ color:var(--dim); background:var(--surface); }
 .kit .hint{ font-size:var(--fs-2); line-height:1.45; color:var(--dim); margin:0; text-align:left; }
+/* Running text: about 80 characters per line, see app.css `.foot-note`.
+   `:where` keeps a narrower cap on one hint (`.dl-bulk-note`) winning. */
+.kit :where(p).hint, .kit .sec-blurb{ max-width:62ch; }
 
 /* ---------- filter chip, game chip, count badge ---------- */
 .kit .fchip{
@@ -300,13 +306,15 @@
    container-query behaviour of later page compositions can be checked
    next to the full-width rendering. */
 .kit .kit-frame{ container-type:inline-size; width:400px; max-width:100%; border:1px dashed var(--line); border-radius:var(--r-l); padding:var(--sp-3); display:grid; gap:var(--sp-6); }
-.kit .kit-section{ display:grid; gap:var(--sp-4); }
+/* minmax(0,1fr) down to the frame: an `auto` track took the frame's 400px as
+   its minimum and pushed the page past a phone's edge (DESIGN-FIX-1b, E-15). */
+.kit .kit-section{ display:grid; grid-template-columns:minmax(0, 1fr); gap:var(--sp-4); }
 .kit .kit-section > h2{ font-size:var(--fs-5); margin:0; padding-bottom:var(--sp-2); border-bottom:1px solid var(--line-soft); }
 .kit .kit-row{ display:flex; flex-wrap:wrap; gap:var(--sp-3); align-items:center; }
 .kit .kit-list{ display:grid; gap:var(--sp-2); }
 /* The page root itself carries `.kit` (section.view.view-kit.kit.kit-page), so
    this is a compound selector, not a descendant one. */
-.kit.kit-page{ display:grid; gap:var(--sp-8); }
+.kit.kit-page{ display:grid; grid-template-columns:minmax(0, 1fr); gap:var(--sp-8); }
 
 /* ---------- [hidden] guards ----------
    Every class above that carries an author `display` declaration would
@@ -479,7 +487,7 @@
 .kit .dl-history .sechd .hacts .seg{ flex:0 1 auto; }
 .kit .dl-history .sechd .hacts .btn{ flex:none; overflow:visible; }
 .kit .dl-history .rowlist > .hmore{ justify-self:center; }
-.kit .dl-history .rowlist > .hint{ margin:0; text-align:center; }
+.kit .dl-history .rowlist > .hint{ margin:0; max-width:none; text-align:center; }
 .kit .live{ display:grid; grid-template-columns:170px minmax(0, 1fr); gap:var(--sp-5); align-items:end; min-width:0; }
 .kit .live .lv{ min-width:0; }
 .kit .live .big{ font:500 var(--fs-7)/1 var(--ui); letter-spacing:-1px; font-variant-numeric:tabular-nums; white-space:nowrap; }
@@ -721,6 +729,11 @@
   content:""; position:absolute; top:2px; left:2px; width:14px; height:14px; border-radius:50%;
   background:var(--dim); transition:transform .15s, background .15s;
 }
+/* Its label is part of the target, so hovering either answers; a checked
+   switch keeps its accent. */
+@media (hover:hover) and (pointer:fine){
+  .kit.view-settings .exp:hover .sw:not([aria-checked="true"])::after{ background:var(--text); }
+}
 .kit.view-settings .sw[aria-checked="true"]{ background:var(--accent-glow); border-color:var(--accent); }
 .kit.view-settings .sw[aria-checked="true"]::after{ transform:translateX(16px); background:var(--accent); }
 
@@ -888,7 +901,9 @@
 .kit .lib-tools .btn{ height:var(--ctl-h); }
 .kit .lib-tools .ico{ display:flex; }
 .kit .lib-tools .btn.on{ color:var(--accent); border-color:var(--accent); background:color-mix(in srgb, var(--accent) 10%, var(--surface)); }
-.kit .fcount{ font:400 var(--fs-1) var(--mono); color:var(--dim-2); margin-left:2px; }
+/* --dim: under the cursor the button is --raised-2, where --dim-2 is only
+   4.17:1 (DESIGN-FIX-1b, E-7). */
+.kit .fcount{ font:400 var(--fs-1) var(--mono); color:var(--dim); margin-left:2px; }
 .kit .btn.on .fcount{ color:var(--accent); }
 
 /* sort: one fused box, select + icon-only direction button */
@@ -926,7 +941,9 @@
   height:34px; padding:0 10px; border-radius:var(--r-s); background:var(--bg); color:var(--text);
   border:1px solid var(--dim-2); font:400 var(--fs-3) var(--ui);
 }
-.kit .lib-meta-year{ width:96px; font-family:var(--mono); }
+/* The two years share a row and fill it: at 96px the number spinner cut
+   "From year" off (DESIGN-FIX-1b, E-14). */
+.kit .lib-meta-year{ flex:1 1 100px; min-width:0; font-family:var(--mono); }
 .kit .lib-meta-unk{ display:flex; align-items:center; gap:6px; font-size:var(--fs-3); color:var(--dim); }
 .kit .lib-meta-unk input{ accent-color:var(--accent); }
 .kit .lib-meta-note{ flex-basis:100%; margin:0; font-size:var(--fs-2); line-height:1.45; color:var(--dim); }

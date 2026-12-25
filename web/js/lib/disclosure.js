@@ -5,7 +5,9 @@
  * - The trigger carries `aria-expanded` (and `aria-haspopup`, set by the
  *   caller); the panel is shown by toggling its `hidden` property.
  * - Escape closes and returns focus to the trigger; a click outside both
- *   closes without moving focus.
+ *   closes without moving focus. "Outside" is judged by the path the click
+ *   was dispatched on, so a click on a control that its own handler takes
+ *   out of the panel still counts as inside (DESIGN-FIX-1b).
  * - `menu: true` adds the menu keyboard model: ArrowDown / ArrowUp on the
  *   trigger open the menu and focus the first / last `[role=menuitem]`,
  *   arrows / Home / End move between items, Tab closes, and activating an
@@ -48,8 +50,10 @@ export function createDisclosure({ trigger, panel, menu = false, doc = document,
   }
 
   function onDocClick(e) {
-    const t = e.target;
-    if (panel.contains(t) || trigger.contains(t)) return;
+    // The path is fixed at dispatch; `contains` would look at the DOM after
+    // the control's own handler has changed it.
+    const path = typeof e.composedPath === "function" ? e.composedPath() : [];
+    if ([panel, trigger].some((n) => path.includes(n) || n.contains(e.target))) return;
     close();
   }
 
