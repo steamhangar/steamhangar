@@ -2792,7 +2792,17 @@ Follow-up of the rc23 wave 2 reviews (2026-11-21), rc24:
   long GC pill ("Garbage collection paused", ~240dp, never wraps on web or
   Android) leaves the job title column ~55dp: the name breaks inside a word
   and the mono meta wraps line by line (pinned as a KNOWN NIT test in
-  `JobCardLayoutTest`; decide whether the pill may wrap or gets capped). Operator: the extra
+  `JobCardLayoutTest`; decide whether the pill may wrap or gets capped).
+  **Done 2026-12-25** (review PASS; Android CI 1735 tests, red only on the
+  three goldens below): short GC labels when the card's title row is under
+  380 px, full word as the accessible name; Delete edge fixed; Android
+  Pause unchanged by decision. APP-DL-CARD-SHOT-1 was already there since
+  rc23 (`ClientsScreenshotTest.downloads_job_card_360dp_font130`). Stale
+  until the goldens round: `downloads_job_card_360dp_font130`,
+  `downloads_job_card_411dp_font100`, `detail_maintenance_360dp_font130`.
+  Gradle stops at the red screenshots, so lint and the release unit tests
+  must be seen green after that round. Nit (**DL-CARD-NITS-2**): copying a
+  narrow web pill copies both labels (`kit.css` ~578). Operator: the extra
   remote branch `wp/app-dl-card-1-ci2` (CI rerun) can be deleted; the
   devbox may not delete remote branches.
 - EXPERT-SWITCH-NITS-1 (app) the 48 dp row-height assert in

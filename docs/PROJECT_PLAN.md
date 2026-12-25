@@ -512,7 +512,7 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
         Android twin is open, see the roadmap)
       - [x] DL-STATS-NITS-1 (ETA-ZERO-1 is an open decision, see the roadmap)
       - [x] CAP503-NAME-1
-      - [ ] DL-CARD-NITS-1 (with APP-DL-CARD-SHOT-1)
+      - [x] DL-CARD-NITS-1 (with APP-DL-CARD-SHOT-1)
       - [ ] ANDROID-TWIN-DETAIL-1a
       - [ ] ANDROID-TWIN-DETAIL-1b
       - [ ] EXPERT-SWITCH-NITS-1
