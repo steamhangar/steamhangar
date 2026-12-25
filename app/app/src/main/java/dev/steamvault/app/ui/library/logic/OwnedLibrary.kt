@@ -233,6 +233,11 @@ class OwnedLibraryLoader(
     )
 }
 
+/** [text] with a closing full stop unless it already ends a sentence: the
+ * server's error detail inside `library_owned_failed`, which goes on with
+ * another sentence (web `ownedNotice`). */
+fun endSentence(text: String): String = if (text.isNotEmpty() && text.last() in ".!?…") text else "$text."
+
 /** Downloads' trigger for [OwnedLibraryLoader.loadIfNeverLoaded] (web
  * `maybeLoadOwnedNames`): some job on screen has no vault name. */
 fun anyJobLacksVaultName(jobAppids: Collection<Int>, vaultGamesByAppid: Map<Int, GameSummary>): Boolean =

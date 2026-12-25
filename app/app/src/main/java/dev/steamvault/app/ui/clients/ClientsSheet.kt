@@ -57,6 +57,7 @@ import dev.steamvault.app.ui.clients.logic.UNREMOVABLE_SLASH_NOTE
 import dev.steamvault.app.ui.clients.logic.buildClientRowModel
 import dev.steamvault.app.ui.clients.logic.formatAgo
 import dev.steamvault.app.ui.clients.logic.isRemovableClientId
+import dev.steamvault.app.ui.clients.logic.clientsSheetEmptyText
 import dev.steamvault.app.ui.clients.logic.partitionClients
 import dev.steamvault.app.ui.clients.logic.removeConfirmTitle
 import dev.steamvault.app.ui.demo.DemoModeBanner
@@ -194,11 +195,13 @@ private fun ClientsSheetBody(controller: ClientsController) {
         }
 
         if (controller.clients.isEmpty()) {
-            Text(
-                text = stringResource(R.string.clients_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            clientsSheetEmptyText(controller.loaded, controller.loadError, stringResource(R.string.clients_empty))?.let { text ->
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             return@Column
         }
 

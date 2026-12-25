@@ -219,15 +219,24 @@ fun jobSpeedLines(
  * `GET /v1/jobs?range=&limit=200`, fetched when the screen opens and when
  * the range changes, merged with the screen's newest 20 and filtered by
  * the same rule client-side (`filterJobsByRange`), so a job that finishes
- * while the screen is open appears at once. A failed fetch keeps the
- * poll's rows (the filter still applies to them).
+ * while the screen is open appears at once.
  *
  * WP ANDROID-DL-1 (web DOWNLOADS-3): [shown] is how many rows are on screen
  * (first page, then +20 per "Show more", `logic/HistoryPaging.kt`);
- * [loaded] says the range fetch has answered at least once (a failure
- * counts, as on the web), so the subline may count the list.
+ * [loaded] says the range fetch has answered at least once, so the subline
+ * may count the list.
+ *
+ * WP STATE-TRUTH-1-ANDROID (web STATE-TRUTH-1): a failed fetch is not an
+ * empty answer. It sets [error], keeps this range's earlier rows (and the
+ * poll's still show), and [retryIfDue] asks again.
+ *
+ * @param nowMs a clock that never goes back (tests inject their own).
  */
-class HistoryFilter(private val repository: TrafficRepository, initialRange: String = "all") {
+class HistoryFilter(
+    private val repository: TrafficRepository,
+    initialRange: String = "all",
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 },
+) {
     var range by mutableStateOf(initialRange)
         private set
     var jobs by mutableStateOf<List<JobSummary>>(emptyList())
@@ -236,27 +245,55 @@ class HistoryFilter(private val repository: TrafficRepository, initialRange: Str
         private set
     var loaded by mutableStateOf(false)
         private set
+
+    /** The last fetch's error text, `null` when it succeeded or none has ended yet. */
+    var error by mutableStateOf<String?>(null)
+        private set
     private var gen by mutableIntStateOf(0)
+
+    /** A fetch is out; [triedAtMs] is when the last one started. */
+    private var pending = false
+    private var triedAtMs = 0L
 
     suspend fun load() {
         val mine = ++gen
-        val asked = range
-        val items = try {
-            repository.jobHistory(asked, HISTORY_LIMIT)
-        } catch (_: VaultApiError) {
-            emptyList()
+        pending = true
+        triedAtMs = nowMs()
+        try {
+            val items = repository.jobHistory(range, HISTORY_LIMIT)
+            if (mine != gen) return // a newer range was chosen meanwhile
+            jobs = items
+            loaded = true
+            error = null
+        } catch (e: VaultApiError) {
+            if (mine == gen) error = e.message.orEmpty()
+        } finally {
+            if (mine == gen) pending = false
         }
-        if (mine != gen) return // a newer range was chosen meanwhile
-        jobs = items
-        loaded = true
+    }
+
+    /** Called after every jobs poll that got through: asks again after a
+     * failed fetch, at most every [HISTORY_RETRY_MS], never two at once. */
+    fun retryIfDue(scope: CoroutineScope) {
+        if (error == null || pending || nowMs() - triedAtMs < HISTORY_RETRY_MS) return
+        scope.launch { load() }
+    }
+
+    /** Forgets the rows (another range, or history was deleted), so a failed
+     * re-read cannot bring them back; an answer still out is dropped. */
+    fun clear() {
+        gen++
+        pending = false
+        jobs = emptyList()
+        loaded = false
+        error = null
     }
 
     fun selectRange(scope: CoroutineScope, newRange: String) {
         if (!isRange(newRange) || newRange == range) return
         range = newRange
-        jobs = emptyList()
+        clear()
         shown = HISTORY_FIRST_PAGE
-        loaded = false
         scope.launch { load() }
     }
 

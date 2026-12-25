@@ -7,9 +7,14 @@ import dev.steamvault.app.net.model.LiveOut
 import dev.steamvault.app.net.model.SeriesOut
 import dev.steamvault.app.net.model.ThroughputOut
 import dev.steamvault.app.repo.TrafficRepository
+import dev.steamvault.app.ui.downloads.logic.HISTORY_RETRY_MS
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -18,11 +23,15 @@ import org.junit.Test
  * knows when its range fetch has answered ([HistoryFilter.loaded], the
  * subline's "no number before that" rule) and how many rows are on screen
  * ([HistoryFilter.shown], 10 first, +20 per "Show more"); a range change
- * starts both again.
+ * starts both again. WP STATE-TRUTH-1-ANDROID: a failed fetch is no answer
+ * ([HistoryFilter.error]), keeps older rows and is retried with a gap.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class HistoryFilterTest {
 
     private class FakeRepository(var fail: Boolean = false) : TrafficRepository {
+        /** Holds every answer until completed. */
+        var gate: CompletableDeferred<Unit>? = null
         val asked = mutableListOf<Pair<String, Int>>()
         override suspend fun throughput(range: String): ThroughputOut = error("unused")
         override suspend fun series(range: String): SeriesOut = error("unused")
@@ -30,6 +39,7 @@ class HistoryFilterTest {
         override suspend fun clientsOverview(range: String): ClientsOverviewOut = error("unused")
         override suspend fun jobHistory(range: String, limit: Int): List<JobSummary> {
             asked += range to limit
+            gate?.await()
             if (fail) throw VaultApiError.Network("down")
             return (1..3).map { JobSummary(id = it, appid = 10 + it, type = "prefill", status = "done", created_at = "2026-10-30T10:00:00Z") }
         }
@@ -60,10 +70,103 @@ class HistoryFilterTest {
     }
 
     @Test
-    fun `a failed fetch still counts as answered (web parity), with the poll's rows only`() = runTest {
+    fun `MUTATION PIN -- a failed first fetch is an error, not a loaded empty list`() = runTest {
         val filter = HistoryFilter(FakeRepository(fail = true), "24h")
+        assertNull("still loading: neither an error", filter.error)
+        assertFalse("nor an answer", filter.loaded)
         filter.load()
-        assertTrue(filter.loaded)
+        assertFalse(filter.loaded)
+        assertEquals("down", filter.error)
         assertTrue(filter.jobs.isEmpty())
+    }
+
+    @Test
+    fun `MUTATION PIN -- a failed reload keeps the older rows, the next answer clears the error`() = runTest {
+        val repo = FakeRepository()
+        val filter = HistoryFilter(repo, "all")
+        filter.load()
+        repo.fail = true
+        filter.load()
+        assertEquals("the older rows survive", 3, filter.jobs.size)
+        assertTrue(filter.loaded)
+        assertEquals("down", filter.error)
+        repo.fail = false
+        filter.load()
+        assertNull(filter.error)
+    }
+
+    @Test
+    fun `MUTATION PIN -- a failed fetch is retried after the gap, never two at once, and not after a success`() = runTest {
+        var now = 1_000L
+        val repo = FakeRepository(fail = true)
+        val filter = HistoryFilter(repo, "all", nowMs = { now })
+        filter.retryIfDue(this)
+        testScheduler.advanceUntilIdle()
+        assertEquals("nothing failed yet", 0, repo.asked.size)
+        filter.load()
+
+        now += HISTORY_RETRY_MS - 1
+        filter.retryIfDue(this)
+        testScheduler.advanceUntilIdle()
+        assertEquals("no retry within the gap", 1, repo.asked.size)
+
+        now += 1
+        val gate = CompletableDeferred<Unit>()
+        repo.gate = gate
+        filter.retryIfDue(this)
+        testScheduler.advanceUntilIdle()
+        assertEquals("one retry after the gap", 2, repo.asked.size)
+        now += HISTORY_RETRY_MS
+        filter.retryIfDue(this)
+        testScheduler.advanceUntilIdle()
+        assertEquals("none while one is out", 2, repo.asked.size)
+        assertEquals("the error stays until the retry answers", "down", filter.error)
+
+        repo.fail = false
+        gate.complete(Unit)
+        testScheduler.advanceUntilIdle()
+        assertTrue(filter.loaded)
+        assertNull(filter.error)
+        now += HISTORY_RETRY_MS
+        filter.retryIfDue(this)
+        testScheduler.advanceUntilIdle()
+        assertEquals("no retry after a success", 2, repo.asked.size)
+    }
+
+    @Test
+    fun `MUTATION PIN -- a range change drops the error and a late answer of the range that was left`() = runTest {
+        val repo = FakeRepository(fail = true)
+        val filter = HistoryFilter(repo, "all")
+        filter.load()
+        filter.selectRange(this, "7d")
+        assertNull("the new range is loading", filter.error)
+        testScheduler.advanceUntilIdle()
+        assertEquals("down", filter.error)
+
+        repo.fail = false
+        val gate = CompletableDeferred<Unit>()
+        repo.gate = gate
+        launch { filter.load() }
+        testScheduler.advanceUntilIdle()
+        filter.clear()
+        gate.complete(Unit)
+        testScheduler.advanceUntilIdle()
+        assertFalse("the late answer is dropped", filter.loaded)
+        assertTrue(filter.jobs.isEmpty())
+    }
+
+    @Test
+    fun `MUTATION PIN -- rows forgotten after Delete history do not come back when the re-read fails`() = runTest {
+        val repo = FakeRepository()
+        val filter = HistoryFilter(repo, "all")
+        filter.load()
+        filter.clear()
+        assertTrue(filter.jobs.isEmpty())
+        assertFalse(filter.loaded)
+        repo.fail = true
+        filter.load()
+        assertTrue(filter.jobs.isEmpty())
+        assertFalse(filter.loaded)
+        assertEquals("down", filter.error)
     }
 }

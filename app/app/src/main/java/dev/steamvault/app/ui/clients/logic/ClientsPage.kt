@@ -121,6 +121,15 @@ const val NO_CLIENTS_TEXT = "No clients to show. A machine appears here once it 
 /** The list's line before the first answer (web `views/clients.js`). */
 const val LOADING_CLIENTS_TEXT = "Loading clients…"
 
+/** WP STATE-TRUTH-1-ANDROID: the PCs sheet's line while it has no rows:
+ * [emptyText] only once an answer said so, before that "loading"; `null`
+ * after an error, which the sheet shows on its own line. */
+fun clientsSheetEmptyText(loaded: Boolean, error: String?, emptyText: String): String? = when {
+    loaded -> emptyText
+    error != null -> null
+    else -> LOADING_CLIENTS_TEXT
+}
+
 /** Prefix of the note when the first load fails (web `views/clients.js`). */
 const val COULD_NOT_LOAD_CLIENTS = "Could not load clients"
 

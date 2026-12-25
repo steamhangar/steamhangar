@@ -136,7 +136,7 @@ class D15dWiringTest {
         assertCalledFrom(downloads, "controller.loadRateCap()", "DownloadsScreen")
         assertCalledFrom(downloads, "speedLine = speedLines[model.jobId]", "DownloadsBody")
         assertCalledFrom(downloads, "historyFilter.selectRange(scope, it)", "DownloadsBody")
-        assertCalledFrom(downloads, "emptyHistoryText(historyFilter.range)", "DownloadsBody")
+        assertCalledFrom(downloads, "emptyHistoryBoxText(historyFilter.range, historyFilter.loaded, historyFilter.error)", "DownloadsBody")
         assertCalledFrom(downloads, "if (speedLine != null) {", "JobCard")
         // WP ANDROID-RC21-1-TWINS (JOB-SIZE-1): the EMA starts afresh with
         // every screen start, a Verifying card gets no ETA, and the web's

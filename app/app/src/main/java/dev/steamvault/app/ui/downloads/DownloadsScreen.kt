@@ -92,7 +92,6 @@ import dev.steamvault.app.ui.traffic.RangeChips
 import dev.steamvault.app.ui.traffic.logic.EtaSmoother
 import dev.steamvault.app.ui.traffic.TrafficPoll
 import dev.steamvault.app.ui.traffic.TrafficRanges
-import dev.steamvault.app.ui.traffic.logic.emptyHistoryText
 import dev.steamvault.app.ui.traffic.logic.filterJobsByRange
 import dev.steamvault.app.ui.traffic.logic.mergeJobLists
 import dev.steamvault.app.ui.traffic.logic.rateCapLine
@@ -101,10 +100,14 @@ import dev.steamvault.app.ui.downloads.logic.ExcerptState
 import dev.steamvault.app.ui.downloads.logic.HISTORY_CAPPED_TEXT
 import dev.steamvault.app.ui.downloads.logic.HistoryPage
 import dev.steamvault.app.ui.downloads.logic.HistoryRowModel
+import dev.steamvault.app.ui.downloads.logic.emptyHistoryBoxText
+import dev.steamvault.app.ui.downloads.logic.emptyJobsText
 import dev.steamvault.app.ui.downloads.logic.historyDeletedText
 import dev.steamvault.app.ui.downloads.logic.historyPage
 import dev.steamvault.app.ui.downloads.logic.historySubtitle
 import dev.steamvault.app.ui.downloads.logic.isHistoryCapped
+import dev.steamvault.app.ui.downloads.logic.jobsUnknownSubtitle
+import dev.steamvault.app.ui.downloads.logic.partialHistoryText
 import dev.steamvault.app.ui.downloads.logic.showMoreLabel
 import dev.steamvault.app.ui.downloads.logic.showMoreText
 import dev.steamvault.app.ui.downloads.logic.ClientPriorityNotes
@@ -198,10 +201,15 @@ fun DownloadsScreen(
     LaunchedEffect(controller) { controller.loadSchedule() } // WP UPD-6
     LaunchedEffect(controller) { controller.loadRateCap() } // WP RATE-TILE
 
+    // The History range chosen last survives a tab switch (WP D15d review, web parity).
+    val historyFilter = remember(trafficRepository) { HistoryFilter(trafficRepository, ranges.history) }
+
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(lifecycleOwner, controller) {
+    LaunchedEffect(lifecycleOwner, controller, historyFilter) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            controller.pollJobsForever()
+            // WP STATE-TRUTH-1-ANDROID: a poll that got through retries a failed
+            // History fetch, in the screen's scope: the next poll must not cancel it.
+            controller.pollJobsForever(onAnswer = { historyFilter.retryIfDue(scope) })
         }
     }
     LaunchedEffect(lifecycleOwner, controller) {
@@ -217,10 +225,8 @@ fun DownloadsScreen(
     }
     LaunchedEffect(controller.jobs) { onJobsSnapshot(controller.jobs) }
 
-    // WP D15d: statistics header + per-job speed (one poll), History filter.
-    // The ranges chosen last survive a tab switch (WP D15d review, web parity).
+    // WP D15d: statistics header + per-job speed (one poll); its range survives a tab switch too.
     val statsPoll = remember(trafficRepository) { downloadsStatsPoll(trafficRepository, ranges.statistics) }
-    val historyFilter = remember(trafficRepository) { HistoryFilter(trafficRepository, ranges.history) }
     // WP JOB-SIZE-1: smoothed ETA speeds, one per visit and cleared each
     // time the screen starts (web nit: no rate kept across visits).
     val etaSmoother = remember(trafficRepository) { EtaSmoother() }
@@ -305,7 +311,9 @@ fun DownloadsScreen(
         finishedJobs.take(historyPaging.visible).map { buildHistoryRowModel(it, gamesByAppid, ownedNames) }
     }
     // The idle subline counts the ranged History list, not the 20-job poll.
-    val idleLine = historySubtitle(historyFilter.loaded, finishedJobs.size, historyFilter.jobs.size)
+    // Without any jobs answer nothing is "Idle" (WP STATE-TRUTH-1-ANDROID).
+    val idleLine = jobsUnknownSubtitle(controller.jobsKnown, controller.loadError)
+        ?: historySubtitle(historyFilter.loaded, finishedJobs.size, historyFilter.jobs.size)
 
     // WP ANDROID-DL-2 (web `highlightJob`): "Show job" after a repair, from
     // this screen's dialog or the detail sheet, scrolls to the job's card in
@@ -368,6 +376,7 @@ fun DownloadsScreen(
             if (historyDelete != null) {
                 HistoryDeleteDialog(historyDelete, scope) { result ->
                     controller.showNotice(historyDeletedText(result))
+                    historyFilter.clear()
                     // Jobs first: the History list merges the 20-job poll, so
                     // deleted rows must leave it before the ranged list answers.
                     controller.refreshJobsOnce()
@@ -453,7 +462,9 @@ private fun DownloadsBody(
         val activeCount = activeModels.size + pausedModels.size
         item(key = "active-heading") { SectionHead(stringResource(R.string.downloads_section_active), activeCount) }
         if (activeCount == 0) {
-            item(key = "active-empty") { EmptyLine(stringResource(R.string.downloads_active_empty)) }
+            item(key = "active-empty") {
+                EmptyLine(emptyJobsText("downloads", stringResource(R.string.downloads_active_empty), controller.jobsKnown, controller.loadError))
+            }
         } else {
             items(activeModels, key = { "active-${it.jobId}" }) { model ->
                 JobCard(
@@ -488,7 +499,9 @@ private fun DownloadsBody(
             item(key = "queue-hold-note") { ClientNote(note) }
         }
         if (queueModels.isEmpty()) {
-            item(key = "queue-empty") { EmptyLine(stringResource(R.string.downloads_queue_empty)) }
+            item(key = "queue-empty") {
+                EmptyLine(emptyJobsText("the queue", stringResource(R.string.downloads_queue_empty), controller.jobsKnown, controller.loadError))
+            }
         } else {
             items(queueModels, key = { "queue-${it.jobId}" }) { model ->
                 QueueRow(
@@ -569,8 +582,11 @@ private fun DownloadsBody(
             )
         }
         if (historyModels.isEmpty()) {
-            item(key = "history-empty") { EmptyLine(emptyHistoryText(historyFilter.range)) }
+            item(key = "history-empty") { EmptyLine(emptyHistoryBoxText(historyFilter.range, historyFilter.loaded, historyFilter.error)) }
         } else {
+            partialHistoryText(historyFilter.loaded, historyFilter.error)?.let { note ->
+                item(key = "history-partial") { EmptyLine(note) }
+            }
             itemsIndexed(historyModels, key = { _, m -> "history-${m.jobId}" }) { index, model ->
                 Box(if (index == focusRowAt) Modifier.focusRequester(firstNewRow) else Modifier) {
                     HistoryRow(model = model, historyJobs = historyJobs, controller = controller, scope = scope)
@@ -596,8 +612,8 @@ private fun DownloadsBody(
 
 /** Mirrors `web/js/views/downloads.js::subtitleText`: the non-empty
  * running/paused/queued counts joined with " · ", or [idleLine] ("Idle ·
- * N in history" over the ranged History list, `historySubtitle`) when
- * nothing is in flight. */
+ * N in history" over the ranged History list, `historySubtitle`, or the
+ * loading/error line of `jobsUnknownSubtitle`) when nothing is in flight. */
 @Composable
 private fun downloadsSubtitle(partition: PartitionedJobs, idleLine: String): String {
     val bits = buildList {

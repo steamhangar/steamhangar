@@ -87,6 +87,11 @@ class DownloadsController(
 
     var jobs by mutableStateOf<List<JobSummary>>(emptyList())
         private set
+
+    /** WP STATE-TRUTH-1-ANDROID: `true` once one `GET /v1/jobs` poll
+     * succeeded; before that an empty [jobs] says nothing. */
+    var jobsKnown by mutableStateOf(false)
+        private set
     var games by mutableStateOf<List<GameSummary>>(emptyList())
         private set
     var loadError by mutableStateOf<String?>(null)
@@ -179,10 +184,11 @@ class DownloadsController(
 
     /** Adaptive-cadence poll (fast while a job is active), same decision
      * [PollingIntervals.nextJobsIntervalMs] already makes for the rest of
-     * the app. */
-    suspend fun pollJobsForever() {
+     * the app. [onAnswer] runs after every poll that got through. */
+    suspend fun pollJobsForever(onAnswer: () -> Unit = {}) {
         while (true) {
             refreshJobsOnce()
+            if (jobsKnown && loadError == null) onAnswer()
             delay(PollingIntervals.nextJobsIntervalMs(jobs))
         }
     }
@@ -248,6 +254,7 @@ class DownloadsController(
         if (moveInFlight) return
         try {
             jobs = jobsRepository.list()
+            jobsKnown = true
             loadError = null
         } catch (e: VaultApiError) {
             loadError = e.message
