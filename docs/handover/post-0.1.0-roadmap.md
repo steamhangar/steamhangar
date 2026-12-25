@@ -2438,8 +2438,9 @@ devices, screen readers, 200 % text zoom, Android rendering. Findings:
 CI-NIGHTLY-1 is closed: the first nightly with the IPv6 fix (2026-11-22,
 4aa6ae5) was green.
 **CI-NIGHTLY-2 (open):** the nightly `deploy / verify-stack` full run is
-flaky: on the unchanged commit 4aa6ae5 it was red on 2026-11-30, 12-17,
-12-23 (run 51316092177) and 12-24 (51571466143), four of the 34 nightlies
+flaky: on the unchanged commit 4aa6ae5 it was red on 2026-11-30 (run
+46442048245), 12-17 (50033989523), 12-23 (51316092177) and 12-24
+(51571466143), four of the 33 nightlies
 since 2026-11-22, and green in between and on 12-25. Same code, so a
 timing race in the suite or an outside dependency (Steam CDN, package or
 image downloads, the runner) are both possible; the failing check is
