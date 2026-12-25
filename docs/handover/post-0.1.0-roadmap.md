@@ -2443,6 +2443,11 @@ devices, screen readers, 200 % text zoom, Android rendering. Findings:
     any (`library.js` ~738, `connection-watch.js` ~83).
   - **Decided (operator, 2026-12-25): Weg A**, rc24 although it is size M,
     because the page states things that are not true.
+  - **Web done 2026-12-25** (review PASS with re-check, test-web 2355/0).
+    Nits (**STATE-TRUTH-NITS-1**): the PCs sheet keeps "waiting for the
+    first answer" on an error (`clients-sheet.js` ~519); the History retry
+    gap uses `Date.now()`, so a clock set back pauses it
+    (`downloads.js` ~2403).
   - **STATE-TRUTH-1-ANDROID (open, found by the twin check 2026-12-25)**:
     the app makes the same false claims: `DownloadsScreen.kt` ~304, ~331,
     ~452, ~487, ~568; `DownloadsStats.kt` ~246 (a failed fetch counts as a

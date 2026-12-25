@@ -508,7 +508,8 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       - [ ] RC23-FIRST-PREFILL-1 (a prefill succeeds on rc23)
       - [ ] DESIGN-FIX-1a (layout, touch, focus)
       - [ ] DESIGN-FIX-1b (colours, texts)
-      - [ ] STATE-TRUTH-1 (loading and error are not "empty")
+      - [x] STATE-TRUTH-1 (web; loading and error are not "empty"; the
+        Android twin is open, see the roadmap)
       - [ ] DL-STATS-NITS-1
       - [ ] CAP503-NAME-1
       - [ ] DL-CARD-NITS-1 (with APP-DL-CARD-SHOT-1)
