@@ -57,16 +57,21 @@ const claimsNone = () => {
   return !p.hidden;
 };
 
+const summary = () => dom.document.body.querySelector('[data-role="agents-summary"]').textContent;
+
 test("loading, then HTTP 500: no claim that no client has reported", async () => {
   await until(() => server.gets === 1, "the first poll out");
   openClientsSheet();
   assert.equal(claimsNone(), false, "loading");
+  assert.match(summary(), /waiting for the first answer/);
   server.status = 500;
   server.gate = null;
   release();
-  await tick(30);
+  // STATE-TRUTH-NITS-1: the open sheet names the error instead of waiting on.
+  await until(() => summary() === "Could not load clients: Internal Server Error", "the error in the open sheet");
   openClientsSheet();
   assert.equal(claimsNone(), false, "error without data");
+  assert.equal(summary(), "Could not load clients: Internal Server Error");
 });
 
 test("a real, empty answer says so", async () => {
@@ -74,4 +79,5 @@ test("a real, empty answer says so", async () => {
   store.refresh("clients");
   await until(() => Array.isArray(store.snapshot("clients")), "the empty answer");
   await until(claimsNone, "the sentence");
+  assert.equal(summary(), "Agents: none have reported yet");
 });
