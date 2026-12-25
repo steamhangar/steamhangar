@@ -488,7 +488,7 @@ class ControlColorsPinTest {
         val views = code("clients/ClientCardViews.kt")
         for (literal in listOf(
             "private val BoxShape = RoundedCornerShape(VaultRadiusM)", "private val IconTileShape = RoundedCornerShape(VaultRadiusS)",
-            ".clip(IconTileShape)", "dashedBorder(radius: Dp = VaultRadiusM)",
+            ".clip(IconTileShape)", "dashedBorder(radius: Dp = VaultRadiusM, color: Color = VaultColors.Line)",
             "val columns = vaultClientCardColumns(maxWidth)",
             "private val ChipRadius = 999.dp", "private val ChipShape = RoundedCornerShape(percent = 50)",
             "PaddingValues(horizontal = 10.dp, vertical = 6.dp)",

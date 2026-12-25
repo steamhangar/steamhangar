@@ -23,7 +23,8 @@ private val FIGURE_STEPS = listOf(1f, 0.95f, 0.9f, 0.85f, 0.8f, 0.75f, 0.7f)
 internal fun vaultFittingFigure(value: String, style: TextStyle, room: Dp): TextStyle {
     val measurer = rememberTextMeasurer()
     val base = LocalTextStyle.current
-    val roomPx = with(LocalDensity.current) { room.toPx() }
+    // One pixel less: the tiles' widths and insets are rounded to whole pixels.
+    val roomPx = with(LocalDensity.current) { room.toPx() } - 1f
     return remember(measurer, value, base, style, roomPx) {
         val step = FIGURE_STEPS.firstOrNull { step ->
             val drawn = base.merge(style.copy(fontSize = style.fontSize * step))
