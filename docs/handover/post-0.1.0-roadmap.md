@@ -2435,8 +2435,9 @@ them by reading. Stale web goldens: `clients-1000`, `clients-1400`,
 tolerance). Left over:
 - **META-PANEL-STALE-1 (web, S, older)**: metadata that arrives by a poll
   does not repaint the Filters popover (`library.js` ~917, ~1652), so it can
-  say "no store metadata" until the view is reopened. **Decided: rc24
-  wave 3** (operator, 2026-12-25).
+  say "no store metadata" until the view is reopened. **Done 2026-12-25**
+  (review PASS, checked in Chromium). A half-typed year no longer drops the
+  stored one.
 - **SERVER-SWITCH-1 (app, S, older; found by reading 2026-12-25, not
   reproduced; rc24 wave 3)**: confirming a pairing link while the Library is
   on screen keeps the old controllers alive (`remember` without a key), so
@@ -2457,10 +2458,11 @@ tolerance). Left over:
 - **STATE-TRUTH-NITS-2 (app)**: on a first failure the same error is shown
   and read out two or three times (banner and texts); the change from
   loading to error is not announced (no live region).
-- **DESIGN-NITS-3**: a half-typed year plus Escape drops the stored year;
-  the Settings side nav sticks under the top bar (`kit.css` ~697); a
-  "still open" assertion that cannot fail
-  (`library-owned-wiring.test.js` ~355); developer wording in
+- **DESIGN-NITS-3**: the Settings side nav sticks under the top bar
+  (`kit.css` ~697); in the Filters panel, "-" typed into an empty year field
+  stays visible after Tab (no filter is set), and emptying the year as the
+  only filter and then clicking "Clear filters" leaves the focus on the page
+  body (`library.js` ~1076, ~1097); developer wording in
   `library_owned_no_relay_key` (web and Android) and the missing full stop
   in Android's `library_owned_failed`.
 
