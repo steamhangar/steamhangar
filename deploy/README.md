@@ -1713,10 +1713,32 @@ and this is expected, not a bug to report).**
 # resolving successfully here IS the channel docs/adr/0011-egress-lock.md
 # names as open. Substitute any similar service, or your own domain, if you
 # want to see a payload of your choosing survive the round trip.
-docker compose exec vault-api sh -c \
-  'python3 -c "import socket; print(socket.gethostbyname(\"7-7-7-7.sslip.io\"))"'
-# Expect: 7.7.7.7 -- the resolution reached the real, public authoritative
-# nameserver for sslip.io, through vault-lan, with no proxy involved at all.
+# Up to four lookups, alternating between two providers: one dropped answer
+# from one provider says nothing about the channel. A lookup without any
+# answer takes ~16-20 s, so no attempt starts after 45 s (about 65 s at worst).
+docker compose exec -T vault-api python3 - <<'EOF'
+import socket, time
+start = time.monotonic()
+for attempt in range(1, 5):
+    host = ("7-7-7-7.sslip.io", "7-7-7-7.traefik.me")[(attempt - 1) % 2]
+    try:
+        ip = socket.gethostbyname(host)
+        if ip == "7.7.7.7":
+            print("RESOLVED", ip, "via", host)
+            break
+        print("attempt", attempt, host, "unexpected answer", ip)
+    except OSError as exc:
+        print("attempt", attempt, host, "failed:", exc)
+    if attempt == 4 or time.monotonic() - start + 3 > 45:
+        print("FAILED: no lookup worked")
+        break
+    time.sleep(3)
+EOF
+# Expect: "RESOLVED 7.7.7.7 via ..." -- the resolution reached a real, public
+# authoritative nameserver, through vault-lan, with no proxy involved at all.
+# A failed attempt before that line is a provider hiccup. FAILED means that no
+# lookup got through: check the host's own DNS first, it does NOT show that
+# the channel is closed.
 ```
 
 **4. Confirm the Docker host's own address is directly reachable (it is,
