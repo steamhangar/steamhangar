@@ -3,6 +3,7 @@ import {
   DEFAULTS,
   asksForSmallRange,
   byteLength,
+  failureFooter,
   fileName,
   footer,
   fullOutputFile,
@@ -41,22 +42,20 @@ const isBashRecord = (value: unknown): value is BashRecord =>
   typeof (value as BashRecord).stdout === 'string' &&
   typeof (value as BashRecord).stderr === 'string'
 
-/** Writes the full text and answers the footer line, or undefined on failure. */
-async function keep(
-  $: EngineInterface,
-  configuredDir: string,
-  toolUseId: string,
-  full: string,
-): Promise<string | undefined> {
+/** Where the text of one call is kept, or undefined without a directory. */
+async function keptPath($: EngineInterface, configuredDir: string, toolUseId: string): Promise<string | undefined> {
   const dir = await outputDir($, configuredDir)
-  if (dir === undefined) return undefined
-  const path = `${dir}/${fileName(Date.now(), toolUseId)}`
+  return dir === undefined ? undefined : `${dir}/${fileName(Date.now(), toolUseId)}`
+}
+
+/** Writes the text; false when it cannot be written. */
+async function keep($: EngineInterface, path: string, text: string): Promise<boolean> {
   try {
-    await $.fs.write(path, full)
+    await $.fs.write(path, text)
+    return true
   } catch {
-    return undefined
+    return false
   }
-  return footer(path, full)
 }
 
 /** The text of a file, or undefined when it cannot be read (missing, over 4 MiB). */
@@ -113,8 +112,9 @@ async function trimRecord(
   if (persisted !== undefined &&
     byteLength(newStdout ?? stdout) + byteLength(newStderr ?? stderr) > settings.maxBytes) return undefined
 
-  const line = await keep($, configuredDir, toolUseId, full)
-  if (line === undefined) return undefined
+  const path = await keptPath($, configuredDir, toolUseId)
+  if (path === undefined || !await keep($, path, full)) return undefined
+  const line = footer(path, full)
 
   const result: BashRecord = { ...record, stdout: `${newStdout ?? stdout}\n${line}`, stderr: newStderr ?? stderr }
   if (persisted !== undefined) {
@@ -123,9 +123,34 @@ async function trimRecord(
   return result
 }
 
+/**
+ * The text of a failing command trimmed, or undefined to leave it as it
+ * came: short, not shorter with the file line, or the file cannot be
+ * written. Its first line ("Exit code N") always stays.
+ */
+async function trimFailure(
+  $: EngineInterface,
+  configuredDir: string,
+  toolUseId: string,
+  text: string,
+  settings: TrimSettings,
+): Promise<string | undefined> {
+  if (!isLong(text, settings)) return undefined
+  const trimmed = trimAny(text, settings)
+  if (trimmed === undefined) return undefined
+  const path = await keptPath($, configuredDir, toolUseId)
+  if (path === undefined) return undefined
+  const result = `${trimmed}\n${failureFooter(path, text)}`
+  if (byteLength(result) >= byteLength(text)) return undefined
+  return await keep($, path, text) ? result : undefined
+}
+
 export const register: Register = (on, options) => {
   const settings = settingsFrom(options)
   const configuredDir = typeof options.outputDir === 'string' ? options.outputDir.trim() : ''
+
+  // Failing Bash calls whose result row may be trimmed, by tool_use_id.
+  const failed = new Set<string>()
 
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     const ran = await next(e)
@@ -139,17 +164,40 @@ export const register: Register = (on, options) => {
 
     const toolUseId = typeof e.tool_use_id === 'string' ? e.tool_use_id : 'call'
 
-    // A failing command (non-zero exit) is answered as core gave it. Its
-    // error text holds only the first ~30 KB (no persisted file to read the
-    // rest from), and Claude Code 2.1.319 refuses a hook's rewritten errored
-    // result (`{ isError, result: <text> }` fails the Bash output shape and
-    // the model got no output at all); no documented shape carries
-    // replacement text for an errored call.
-    if (ran.isError === true) return ran
+    // A failing command (non-zero exit) is answered as core gave it: Claude
+    // Code 2.1.319 refuses a hook's rewritten errored result here
+    // (`{ isError, result: <text> }` fails the Bash output shape and the
+    // model got no output at all). Its text is trimmed when the row is
+    // appended to the conversation, below.
+    if (ran.isError === true) {
+      if (typeof e.tool_use_id === 'string') failed.add(e.tool_use_id)
+      return ran
+    }
 
     if (!isBashRecord(ran.result)) return ran
     const result = await trimRecord($, configuredDir, toolUseId, ran.result, settings)
     if (result === undefined) return ran
     return { result, context: ran.context } as ToolCallResult
   }).catch(($, e, next) => next(e))
+
+  // The documented place to change what the model reads of an errored call:
+  // `session.append` may rewrite a tool_result's `content` before the row is
+  // stored and sent. `is_error` is not touched, so the call stays a failure.
+  // A hook that fails here is skipped and core's row stands.
+  on('session.append', { door: 'tool-result' }, async ($, e, next) => {
+    let isChanged = false
+    const content: typeof e.message.content = []
+    for (const block of e.message.content) {
+      const id = block.tool_use_id
+      if (block.type !== 'tool_result' || block.is_error !== true ||
+        typeof block.content !== 'string' || typeof id !== 'string' || !failed.delete(id)) {
+        content.push(block)
+        continue
+      }
+      const text = await trimFailure($, configuredDir, id, block.content, settings)
+      if (text !== undefined) isChanged = true
+      content.push(text === undefined ? block : { ...block, content: text })
+    }
+    return next(isChanged ? { ...e, message: { ...e.message, content } } : e)
+  })
 }

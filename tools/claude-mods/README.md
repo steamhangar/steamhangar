@@ -177,13 +177,9 @@ Never trimmed:
 - commands that already ask for a small range or a count: `head`, `tail`,
   `sed -n`, `grep -c` / `--count`, `wc`;
 - commands that read a kept file back (they name the output directory);
-- anything when the file cannot be written: then the output stays whole;
-- a failing command (non-zero exit): its result is passed on exactly as
-  Claude Code gave it. Its error text holds only the first ~30 KB of the
-  output, with no persisted file to read the rest from, and Claude Code
-  2.1.319 refuses a rewritten errored Bash result (it does not match the
-  Bash output shape and the model gets no output at all); the hook API
-  documents no shape that replaces an errored result's text.
+- anything when the file cannot be written: then the output stays whole.
+
+A failing command (non-zero exit) is trimmed too, see "Failing commands".
 
 | option | default | meaning |
 |---|---|---|
@@ -196,6 +192,33 @@ Never trimmed:
 
 The kept files are not cleaned up by the mod; prune the directory now and
 then.
+
+### Failing commands
+
+Claude Code answers a non-zero exit with an error text ("Exit code N", then
+the output) instead of the Bash record. A `tool.call` hook cannot replace
+that text: Claude Code 2.1.319 refused a rewritten errored result (it does
+not match the Bash output shape) and the model got no output at all. So the
+`tool.call` answer of a failing command stays exactly as Claude Code gave
+it, and the mod trims the text one step later, in a `session.append` hook
+on the call's result row: the hook API documents a `tool_result`'s
+`content` as rewritable there, and the row as answered is what the
+transcript stores and the next request sends. Only `content` changes.
+`is_error` stays set and "Exit code N" stays the first line, so the model
+still reads a failure. The same thresholds and exceptions apply as above.
+
+The last line names the file with the error text as Claude Code reported
+it. That text is not always the whole output, and the mod cannot recover
+the rest: Claude Code keeps no file for a failing command. Seen with
+2.1.352: of the first 30,000 characters the model gets the first and last
+5,000, with a `... [N characters truncated] ...` line between, and anything
+after the first 30,000 (the real end, stderr included) is dropped without a
+mark. When that line is present, the file line repeats it and says to run
+the command again with `> <file> 2>&1` for the whole output. For a long
+test run that may fail, redirect to a file in the first place.
+
+At about 10,000 characters such a text is below the default `maxBytes`, so
+only one with more than `maxLines` lines is trimmed.
 
 ### TAP output
 
@@ -219,8 +242,7 @@ headers, plans (`1..N`) and other `#` comments (node writes a test's
 console output as such comments). A passing run thus shrinks to the
 summary. If the result is still above `maxLines` or `maxBytes` (many
 failures), it is cut once more like any output, the middle lines kept
-being the `not ok` lines, numbered as in the full output. As with spec
-output below, this applies when the command exits zero.
+being the `not ok` lines, numbered as in the full output.
 
 ### spec output
 
@@ -246,10 +268,15 @@ summary. If the result is still above `maxLines` or `maxBytes`, it is cut
 once more like any output, the middle lines kept being the `✖` lines,
 numbered as in the full output.
 
-A failing run exits non-zero, so it reaches the model as Claude Code gave
-it (see "Never trimmed"); the structured trim applies when the command
-itself succeeds, for example `dev.sh test-web || true` or
-`dev.sh test-web; echo "exit $?"`.
+A failing run exits non-zero, so the mod sees only the text Claude Code left
+of it (see "Failing commands"), often without the failures. Spec output is
+trimmed by its structure only when that text still holds the summary,
+otherwise like any output; TAP output always is, as its first lines are
+enough to recognise it. When Claude Code had cut the text, the marker line
+says that its counts cover only what was left, not the whole run: "0 not ok"
+there does not mean that no test failed. To get the structured trim of the
+whole output, let the command itself succeed, for example
+`dev.sh test-web || true` or `dev.sh test-web; echo "exit $?"`.
 
 ## dev-commands
 
