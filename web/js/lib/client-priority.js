@@ -22,6 +22,9 @@
  * - `restored: true` (vault-api restarted with jobs still paused for a
  *   device, no device seen since): `clients` is empty and `last_client_at`
  *   is the restart, so the texts never name a device or claim a sighting;
+ * - a `resume_at` more than {@link RESUME_PAST_GRACE_MS} in the past (clock
+ *   skew, a lagging controller tick) is no longer a promise: the hold texts
+ *   without a time (WP CAP503-NITS-1);
  * - a manual pause keeps the view's existing note (these return `null`).
  *
  * Pure: no DOM, no fetch. The Android app mirrors every literal of
@@ -33,6 +36,10 @@ import { formatClockHHMM } from "./connection-watch.js";
 /** The hold poll's cadence while a job is queued, running or paused; the
  * controller looks every 5 s, so a faster poll would show nothing new. */
 export const CLIENT_PRIORITY_POLL_MS = 5000;
+
+/** WP CAP503-NITS-1: how far in the past `resume_at` may lie and still be
+ * shown as "at about HH:MM"; beyond it the texts name no time. */
+export const RESUME_PAST_GRACE_MS = 30000;
 
 export const WORDING = Object.freeze({
   heldSeen:
@@ -88,28 +95,32 @@ export function holdDevices(cp) {
 
 /**
  * The expected resume time as local "HH:MM" (`resume_at`, the last sighting
- * plus the idle gap), or `null` when the answer has none.
+ * plus the idle gap), or `null` when the answer has none or it is more than
+ * {@link RESUME_PAST_GRACE_MS} in the past.
  * @param {object | null | undefined} cp
+ * @param {number} [nowMs] the current time (tests)
  * @returns {string | null}
  */
-export function holdResumeClock(cp) {
+export function holdResumeClock(cp, nowMs = Date.now()) {
   if (!isHolding(cp) || typeof cp.resume_at !== "string") return null;
   const ms = Date.parse(cp.resume_at);
-  return Number.isNaN(ms) ? null : formatClockHHMM(ms);
+  return Number.isNaN(ms) || nowMs - ms > RESUME_PAST_GRACE_MS ? null : formatClockHHMM(ms);
 }
 
 /**
  * The note of a job paused for a device, or `null` for any other job (a
  * manual pause keeps the view's own note). Without a current hold (the
  * answer not in yet, or the hold just ended and the job is about to be
- * resumed) the note names no device and no time.
+ * resumed), or with a resume time already past, the note names no device
+ * and no time.
  * @param {object} job a `GET /v1/jobs` row
  * @param {object | null | undefined} cp
+ * @param {number} [nowMs] the current time (tests)
  * @returns {string | null}
  */
-export function clientHoldNote(job, cp) {
+export function clientHoldNote(job, cp, nowMs = Date.now()) {
   if (!job || job.status !== "paused" || job.pause_reason !== "client") return null;
-  const time = holdResumeClock(cp);
+  const time = holdResumeClock(cp, nowMs);
   if (time === null) return WORDING.heldPending;
   if (cp.restored === true) return fill(WORDING.heldRestored, { time });
   const devices = holdDevices(cp);
@@ -147,12 +158,13 @@ export function clientOverrideNote(job, cp) {
  * job waits (a job with `client_override` does not wait), else `null`.
  * @param {object[]} queued the queued jobs
  * @param {object | null | undefined} cp
+ * @param {number} [nowMs] the current time (tests)
  * @returns {string | null}
  */
-export function queueHoldNote(queued, cp) {
+export function queueHoldNote(queued, cp, nowMs = Date.now()) {
   if (!isHolding(cp) || !Array.isArray(queued)) return null;
   if (!queued.some((j) => j && j.client_override !== true)) return null;
-  const time = holdResumeClock(cp);
+  const time = holdResumeClock(cp, nowMs);
   if (time === null) return WORDING.queuePending;
   if (cp.restored === true) return fill(WORDING.queueRestored, { time });
   const devices = holdDevices(cp);

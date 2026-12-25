@@ -25,7 +25,9 @@ import java.time.ZoneId
  * runner is held (queued GC jobs wait too, Weg A, [queueHoldNote]); a job
  * resumed during the hold reads "Runs alongside <device> by your choice."
  * ([clientOverrideNote]); a restored hold (vault-api restarted, no device
- * seen since) names no device and claims no sighting; a manual pause keeps
+ * seen since) names no device and claims no sighting; a resume time more
+ * than [RESUME_PAST_GRACE_MS] in the past is no longer a promise and gives
+ * the hold texts without a time (WP CAP503-NITS-1); a manual pause keeps
  * the screen's own note (these return `null`).
  */
 object ClientPriorityWording {
@@ -49,6 +51,11 @@ object ClientPriorityWording {
  * looks every 5 s, so a faster poll would show nothing new. */
 const val CLIENT_PRIORITY_POLL_MS = 5000L
 
+/** WP CAP503-NITS-1: how far in the past `resume_at` may lie and still be
+ * shown as "at about HH:MM" (web `RESUME_PAST_GRACE_MS`); beyond it the
+ * texts name no time. */
+const val RESUME_PAST_GRACE_MS = 30_000L
+
 /** Device names as one phrase: "A", "A and B", "A, B and C". */
 fun joinDevices(names: List<String>): String =
     if (names.size <= 1) names.joinToString("") else "${names.dropLast(1).joinToString(", ")} and ${names.last()}"
@@ -65,12 +72,15 @@ fun holdDevices(cp: ClientPriorityOut?): String? {
 }
 
 /** The expected resume time as local "HH:MM" (24 h, web `formatClockHHMM`),
- * or `null` without a hold or a parseable `resume_at`. */
-fun holdResumeClock(cp: ClientPriorityOut?, zone: ZoneId = ZoneId.systemDefault()): String? {
+ * or `null` without a hold or a parseable `resume_at`, or when that time is
+ * more than [RESUME_PAST_GRACE_MS] before [now]. */
+fun holdResumeClock(cp: ClientPriorityOut?, now: Instant, zone: ZoneId = ZoneId.systemDefault()): String? {
     if (cp == null || !isHolding(cp)) return null
     val iso = cp.resume_at ?: return null
     return try {
-        val t = Instant.parse(iso).atZone(zone)
+        val resume = Instant.parse(iso)
+        if (now.isAfter(resume.plusMillis(RESUME_PAST_GRACE_MS))) return null
+        val t = resume.atZone(zone)
         "${t.hour.toString().padStart(2, '0')}:${t.minute.toString().padStart(2, '0')}"
     } catch (_: DateTimeException) {
         null
@@ -78,11 +88,11 @@ fun holdResumeClock(cp: ClientPriorityOut?, zone: ZoneId = ZoneId.systemDefault(
 }
 
 /** The note of a job paused for a device, or `null` for any other job (a
- * manual pause keeps the screen's own note). Without a current hold it
- * names no device and no time. */
-fun clientHoldNote(job: JobSummary, cp: ClientPriorityOut?, zone: ZoneId = ZoneId.systemDefault()): String? {
+ * manual pause keeps the screen's own note). Without a current hold, or with
+ * a resume time already past, it names no device and no time. */
+fun clientHoldNote(job: JobSummary, cp: ClientPriorityOut?, now: Instant, zone: ZoneId = ZoneId.systemDefault()): String? {
     if (job.status != "paused" || job.pause_reason != "client") return null
-    val time = holdResumeClock(cp, zone) ?: return ClientPriorityWording.HELD_PENDING
+    val time = holdResumeClock(cp, now, zone) ?: return ClientPriorityWording.HELD_PENDING
     if (cp!!.restored) return fillTemplate(ClientPriorityWording.HELD_RESTORED, mapOf("time" to time))
     val devices = holdDevices(cp) ?: return ClientPriorityWording.HELD_PENDING
     return fillTemplate(ClientPriorityWording.HELD_SEEN, mapOf("devices" to devices, "time" to time))
@@ -107,9 +117,9 @@ fun clientOverrideNote(job: JobSummary, cp: ClientPriorityOut?): String? {
 
 /** The note over the queue while the runner is held and at least one
  * queued job waits (a job with `client_override` does not), else `null`. */
-fun queueHoldNote(queued: List<JobSummary>, cp: ClientPriorityOut?, zone: ZoneId = ZoneId.systemDefault()): String? {
+fun queueHoldNote(queued: List<JobSummary>, cp: ClientPriorityOut?, now: Instant, zone: ZoneId = ZoneId.systemDefault()): String? {
     if (!isHolding(cp) || queued.none { !it.client_override }) return null
-    val time = holdResumeClock(cp, zone) ?: return ClientPriorityWording.QUEUE_PENDING
+    val time = holdResumeClock(cp, now, zone) ?: return ClientPriorityWording.QUEUE_PENDING
     if (cp!!.restored) return fillTemplate(ClientPriorityWording.QUEUE_RESTORED, mapOf("time" to time))
     val devices = holdDevices(cp) ?: return ClientPriorityWording.QUEUE_PENDING
     return fillTemplate(ClientPriorityWording.QUEUE_SEEN, mapOf("devices" to devices, "time" to time))
@@ -130,10 +140,11 @@ data class ClientPriorityNotes(
 fun clientPriorityNotes(
     partition: PartitionedJobs,
     cp: ClientPriorityOut?,
+    now: Instant,
     zone: ZoneId = ZoneId.systemDefault(),
 ): ClientPriorityNotes = ClientPriorityNotes(
-    hold = partition.paused.mapNotNull { j -> clientHoldNote(j, cp, zone)?.let { j.id to it } }.toMap(),
+    hold = partition.paused.mapNotNull { j -> clientHoldNote(j, cp, now, zone)?.let { j.id to it } }.toMap(),
     pausing = partition.running.mapNotNull { j -> clientPausingNote(j)?.let { j.id to it } }.toMap(),
     alongside = partition.running.mapNotNull { j -> clientOverrideNote(j, cp)?.let { j.id to it } }.toMap(),
-    queue = queueHoldNote(partition.queued, cp, zone),
+    queue = queueHoldNote(partition.queued, cp, now, zone),
 )

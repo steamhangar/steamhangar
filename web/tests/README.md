@@ -4253,3 +4253,17 @@ Signal (900003) queued, the running 900001 resumed by choice. While it holds
 a new prefill, cached check or GC job stays queued; after 6 job polls the
 hold ends by itself, the paused job resumes and the queue drains; Pause on
 the client-paused job makes it manual, Resume overrides the hold.
+
+### WP CAP503-NITS-1 (rc24): a resume time in the past names no time
+
+`client-priority.test.js`: a `resume_at` up to 30 s in the past
+(`RESUME_PAST_GRACE_MS`, boundary pinned to the millisecond) still reads "at
+about HH:MM"; beyond that the card and the queue show the texts without a
+time, restored holds included. The three functions that show the time take an
+optional `nowMs`; one test runs them on the real clock.
+`downloads-client-priority-wiring.test.js`: with an unchanged answer the time
+drops out on the next hold poll (waits one 5 s tick); its `RESUME` is now
+relative to the real clock. Android twin: `ClientPriorityTest`,
+`ClientPriorityWebTwinTest`, `DownloadsControllerClientPriorityTest`. The
+app also stops the hold poll after a 404 (a server older than the route);
+the web does not, it ships with its API (ADR-0022, addendum 2026-11-21).
