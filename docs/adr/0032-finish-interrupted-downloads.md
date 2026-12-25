@@ -274,6 +274,26 @@ and the `is_cached_and_current` check.
   `cancelled`, `not_owned` and `not_cached` stay closed while the app is
   listed.
 
+**Deleted from the cache**
+
+A game deleted from the cache is not loaded again by a retry.
+`DELETE /v1/cache/{appid}` sets the `open` and `gave_up` rows of every app it
+deletes (packages included) to `cancelled`. It does so once, after its own
+checks (409, cache root) and committed before the first file is removed, so no
+retry starts during a long deletion, and a partly failed one counts too. If
+this step fails, it is logged and the deletion goes on. `apps.status` is no
+substitute: a partly failed deletion leaves `error`, like a failed prefill.
+Garbage collection needs no rule, because it never removes a whole game.
+
+The same unfinished state on a PC does not reopen such a row, and neither does
+further use of that PC. Only these open it again:
+
+- A new cache miss that triggers a prefill (miss feed above).
+- For `agent` rows: no counted PC lists the app any more, so the row goes (see
+  "Remove"), and later a PC lists it as unfinished again.
+
+A prefill started by hand runs as usual, without a row.
+
 **Settle**
 
 An open row without a `job_id` adopts the app's active prefill job (for
@@ -298,7 +318,7 @@ or given a newer job.
 | Miss feed, new row or any existing one | `source` miss, `state` open, `added_at` now, `attempts` 1, `job_id` the new job; clears `next_try_at` and `closed_at`; keeps `first_started_at` |
 | Start, or adopting a job | `job_id`, `attempts` + 1; clears `next_try_at`. A first start for an `agent` row also sets `first_started_at` |
 | Failure, attempts 1 to 4 | `next_try_at` |
-| Close (any reason) | `state`, `closed_at` |
+| Close (any reason), also `gave_up` to `cancelled` by a deletion | `state`, `closed_at` |
 | Reopen after `gave_up` | `state` open, `source` agent, `attempts` 4; clears `job_id`, `next_try_at`, `closed_at`; keeps `first_started_at` |
 
 A row without a job is `done` at once when the cache was confirmed current
@@ -378,7 +398,7 @@ itself.
 
 A normal prefill on Downloads; the server log says why it started. Failures
 and "not owned" show as today. A retry is a new job, so up to five failed jobs
-can appear for one game, and up to five `job.failed` webhooks if one is set.
+can appear for one game, and up to five `job.error` webhooks if one is set.
 The release notes must say this.
 
 Optional follow-up **FINISH-ORIGIN-1**: a reason on the job (`jobs.origin`)
@@ -439,6 +459,8 @@ on the game card.
 >     time.
 >   - `event_sweep.py`: the miss trigger notes the job it queued in the list.
 >     Its guards, cooldown and cap do not change.
+>   - `routers/cache.py`: deleting a game from the cache ends its open retry;
+>     the deletion itself does not change.
 >   - `routers/agent.py`: the field below (v36).
 > - **Routes:** no new route and no changed answer. `POST /v1/agent/installed`
 >   accepts the optional `app_states`: at most 500 entries of `appid`,
@@ -471,6 +493,8 @@ on the game card.
 >   - Failures are retried at the same times, at most five attempts per
 >     listing. After giving up there is one more try each time the PC was used
 >     again, reported the game as still unfinished and went offline.
+> - **Both behaviours:** a game deleted from the cache in the meantime is not
+>   loaded again by a retry.
 > - **Not in the exception:** changes to jobs, the worker, client priority,
 >   the sweep's targets, SteamPrefill, a storage limit, and any UI.
 >
@@ -485,7 +509,7 @@ the accepted exception.
 | Package | Files | Depends on | Tests |
 |---|---|---|---|
 | **FINISH-MEASURE-1** (operator) | none; result goes into this ADR | - | M1 and M5, the rest if possible |
-| **FINISH-API-1b** (schema v35, list core, retry of failed updates) | `db.py`, `finish_list.py`, `event_sweep.py`, `scheduler.py` (call), api/README.md | - | v34 file upgraded and opened twice; failed miss job retried without a new miss, with the window closed and inside the cooldown; every settle row; exactly-once settling; retry times and the fifth failure; one at a time; manual pause does not block; manual Retry adopted; restart during a job in both runner modes; new miss on an open row; trigger guards unchanged; trigger off |
+| **FINISH-API-1b** (schema v35, list core, retry of failed updates) | `db.py`, `finish_list.py`, `event_sweep.py`, `scheduler.py` (call), `routers/cache.py` (call), api/README.md | - | v34 file upgraded and opened twice; failed miss job retried without a new miss, with the window closed and inside the cooldown; every settle row; exactly-once settling; retry times and the fifth failure; one at a time; manual pause does not block; manual Retry adopted; restart during a job in both runner modes; new miss on an open row; trigger guards unchanged; trigger off |
 | **FINISH-API-1c** (schema v36, field, PC feed) | `db.py`, `agent_reports.py`, `routers/agent.py`, `finish_list.py`, `scheduler.py` (snapshots, start time), api/README.md, threat model | 1b | v35 file upgraded; report with and without the field; each range edge, bool, string and float refused; `appids` diff unchanged; the flag rule as one constant function, one case per row of the table above; offline edge; **no PC offline right after a vault-api start**; two PCs; PC returns, uninstalls, is deleted; a row without a job adopts an active one; `miss` over `agent`, also on a closed row; reopen after `gave_up` once per PC session, not with one PC off and one on, not after `done` or `cancelled` |
 | **FINISH-API-1d** (PC start rules) | `finish_list.py`, api/README.md | 1c | window off, open, closed; update of a cached, an uncached and a mapped-only game; cap including unlisted rows, 24-hour edge; space, unknown size, unknown free space; waiting uses no attempt and logs once |
 | **FINISH-AGENT-1** | agent: `acf/acf.go` (bit table), `acf/appmanifest.go`, `acf/discover.go`, `report/report.go`, `client/client.go`, `cmd/vault-agent/main.go`, fixtures, `agent/README.md` | - | flags 4, 6, 1026, 1030; no name; same app complete in another library; every limit; left out when empty; resend only for exactly this field and only once, not when another error is in the list |
