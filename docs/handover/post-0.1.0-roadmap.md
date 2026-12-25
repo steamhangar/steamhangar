@@ -2504,12 +2504,16 @@ questions, each with a recommendation), collected in
   v0.1.0 final and v1.0.0 still need
 - **PLAN-RULES** the standing permissions an unattended run needs (tags,
   freeze exceptions, stop rules, what stays with the operator)
-All six (PLAN-020 to PLAN-060 and PLAN-RULES) are written (2026-12-25), review
-open. PLAN-040 finds v0.4.0 too large (22 packages) and proposes devices in
+All six (PLAN-020 to PLAN-060 and PLAN-RULES) are written (2026-12-25); first
+review: text corrections in all of them, no redesign. PLAN-040 finds v0.4.0 too large (22 packages) and proposes devices in
 v0.4.0 and storage (CACHE-MAX-1, CLEANUP-SUGGEST-1, device history) as a minor
 of its own (open decision Q40-1).
 PLAN-050 likewise proposes the QR login (D2) and several accounts (D3) as two
 minors (open decision Q50-1, to be answered together with Q40-1).
+Proposed order if every split is taken (open, asked as one question): 0.2.0
+rename, 0.3.0 privacy, 0.4.0 devices, 0.5.0 storage, 0.6.0 QR login, 0.7.0
+several accounts, 0.8.0 schedules, fault test and announcement, 0.9.0 contract
+and upgrade tests, 1.0.0.
 Findings of PLAN-050:
 - **STEAM-SSA-1 (open decision):** the Steam Subscriber Agreement (section 4)
   forbids scripts and bots that interact with Steam. Read literally that

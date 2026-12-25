@@ -17,7 +17,8 @@ production is needed.
 - Review findings that need no decision are fixed without asking.
 - A tag needs the operator's yes, except where a run was given it in advance.
 - Every api, core or dns behaviour change needs an ADR-0016 exception until
-  `v0.1.0` final.
+  `v0.1.0` final. After it the freeze is over, so of the versions ahead only
+  rc25 needs one.
 - One minor is one theme; no new packages after its `rc1`; stop before `rc5`
   (ADR-0029).
 
@@ -32,7 +33,19 @@ For each version, in order:
 4. Release notes, `verify full`, green CI on `main`, component versions.
 5. Tag (if Q-R1 allows it), check the publish run and the image digests.
 6. File the rollout request. Production is never changed by the run.
-7. Start the next version on `main`, if Q-R2 allows it.
+7. Start the next version, if Q-R2 allows it.
+
+**Branches.** The next minor starts on `main` once the previous `rc1` is
+published. A fix for that rc is made on a `wp/` branch from its tag, tagged
+from there, and merged forward into `main`. Only v0.2.0 waits for a final tag
+(`v0.1.0`); no later minor does.
+
+**Milestones.** ADR-0029 lets the operator look at the dev instance after each
+milestone. The run rebuilds it, says what to look at and goes on; it waits for
+the look only before `rc1`.
+
+**Rehearsals.** The run cannot start the publish workflow by hand. A plan that
+needs a publish rehearsal lists it as an operator task.
 
 A question that turns up on the way is handled by its kind:
 
@@ -60,7 +73,8 @@ one is run again by the next push and noted.
 
 **Q-R1 Tags. May the run set release-candidate tags itself?**
 - Weg A (recommended): yes for every `-rcN` and `-rcN.M`, when everything in
-  section 3 is green. Final tags (`vX.Y.0`) always wait for the operator.
+  section 3 is green and no open question blocks that tag. Final tags
+  (`vX.Y.0`) always wait for the operator.
 - Weg B: ask before every tag.
 - Default if open: Weg B. The run builds up to the tag and waits there.
 
@@ -71,18 +85,14 @@ one is run again by the next push and noted.
 - Weg C: wait for each rollout. Safest and slowest.
 - Default if open: Weg A.
 
-**Q-R3 Freeze exceptions. How are they given for the versions ahead?**
-- Weg A (recommended): the operator accepts the exact text of each plan in
-  the question session. Anything beyond the text is asked again.
-- Weg B: `v0.1.0` final comes first; the freeze then ends as ADR-0016 says and
-  no exception is needed for v0.2.0 and later.
-- The two do not exclude each other: rc25 needs Weg A in any case.
-- Default if open: no api, core or dns change.
+**Q-R3 Freeze exception for rc25. Is the exact text in ADR-0032 accepted?**
+- Weg A (recommended): yes, as written. Anything beyond the text is asked
+  again.
+- Weg B: no. rc25 is dropped or changed; v0.1.0 final then comes from rc24.1.
+- Default if open: no. rc25 stays on its branch.
 
-**Q-R4 Reports.**
-- Weg A (recommended): one message per tag, per stop and per open decision.
-- Weg B: one summary a day.
-- Default if open: Weg A.
+Settled without a question: the run reports once per tag, per stop and per new
+open decision, not daily.
 
 ## 6. What always stays with the operator
 
