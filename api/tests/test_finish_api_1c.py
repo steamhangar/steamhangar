@@ -32,6 +32,7 @@ from tests.test_finish_api_1b import (  # noqa: F401 - settings and conn are fix
     trigger,
 )
 from vault_api import agent_reports, event_sweep, finish_list, jobs
+from vault_api import scheduler as scheduler_module
 from vault_api.agent_reports import AppState
 from vault_api.db import SCHEMA_VERSION, get_connection, init_db
 from vault_api.schedule_window import parse_window
@@ -122,6 +123,21 @@ def test_v35_database_gains_app_states_and_keeps_its_reports(tmp_path) -> None:
         snapshot = agent_reports.latest_snapshot(c, "pc")
         assert snapshot is not None and (snapshot.appids, snapshot.app_states) == ([440], ())
         assert row(c, 440) is not None
+    finally:
+        c.close()
+
+
+def test_a_v35_database_that_already_has_the_column_is_upgraded(tmp_path) -> None:
+    path = str(tmp_path / "vault.db")
+    init_db(path)
+    c = get_connection(path)
+    try:
+        report(c, T0, [APP])
+        c.execute("UPDATE schema_version SET version = 35")
+        c.commit()
+        init_db(path)
+        assert c.execute("SELECT version FROM schema_version").fetchone()[0] == SCHEMA_VERSION
+        assert agent_reports.latest_snapshot(c, "pc").app_states == (AppState(APP, NEW_GAME),)  # type: ignore[union-attr]
     finally:
         c.close()
 
@@ -238,6 +254,9 @@ def test_an_unusable_stored_value_reads_as_nothing(settings, conn, raw) -> None:
         (1024 | 1, False),  # uninstalled
         (UPDATE | 2048, False),
         (UPDATE | 4096, False),
+        (1026 | 1048576, True),  # bits nobody told us about change nothing
+        (1030 | 64, True),
+        (4294967295, False),
     ],
 )
 def test_the_flag_rule(settings, conn, flags, unfinished) -> None:
@@ -489,6 +508,21 @@ def test_no_reopening_while_one_listing_pc_is_off(settings, conn) -> None:
     assert row(conn)["state"] == "gave_up"  # type: ignore[index]
 
 
+def test_a_restart_of_vault_api_is_not_a_pc_session(settings, conn) -> None:
+    """PC A has been off since T0, PC B is on; both list the game."""
+    closed = T0 + timedelta(hours=10)
+    gave_up(conn, settings, closed)
+    boot = closed + timedelta(hours=1)
+    report(conn, boot, [APP], "pc-b")
+    for minute in (0, 1, 24):
+        tick(conn, settings, boot + minute * MIN, started_at=boot)
+        assert row(conn)["state"] == "gave_up"  # type: ignore[index]
+    # A is used again as well: that is a session.
+    report(conn, boot + 24 * MIN, [APP])
+    tick(conn, settings, boot + 24 * MIN, started_at=boot)
+    assert row(conn)["state"] == "open"  # type: ignore[index]
+
+
 @pytest.mark.parametrize("state", ["done", "cancelled", "not_owned"])
 def test_other_closed_rows_never_reopen_while_listed(settings, conn, state) -> None:
     gave_up(conn, settings, T0 + MIN)
@@ -517,13 +551,40 @@ def test_a_deleted_game_opens_again_only_after_it_left_the_list(settings, conn) 
 # ---------------------------------------------------------------------------
 
 
-def test_trigger_off_notes_nothing(settings, conn) -> None:
+def test_trigger_off_notes_nothing_but_still_drops_rows(settings, conn) -> None:
+    off = replace(settings, miss_trigger_cooldown_minutes=0)
     report(conn, T0, [APP])
-    tick(conn, replace(settings, miss_trigger_cooldown_minutes=0), T0)
+    tick(conn, off, T0)
     assert row(conn) is None
 
+    tick(conn, settings, T0)
+    fail_until_waiting(conn, settings, T0, APP2)
+    report(conn, T0, [APP])  # fail_until_waiting ticks without the PCs
+    tick(conn, settings, T0)
+    tick(conn, off, T0 + MIN)
+    assert row(conn) is not None
+    assert agent_reports.delete_client(conn, "pc")
+    tick(conn, off, T0 + 2 * MIN)
+    assert row(conn) is None
+    assert row(conn, APP2)["state"] == "open"  # type: ignore[index]
 
-@pytest.mark.parametrize("step", ["_feed_clients", "_remove"])
+
+def test_unreadable_reports_leave_the_pc_rows_alone(settings, conn) -> None:
+    report(conn, T0, [APP])
+    tick(conn, settings, T0)
+    fail = finish_list.tick(conn, settings, T0 + MIN, clients=None)
+    assert fail == finish_list.TickResult()
+    assert row(conn)["state"] == "open"  # type: ignore[index]
+
+
+def test_the_log_shows_a_sample_of_many_apps(settings, conn, caplog) -> None:
+    report(conn, T0, list(range(1, 201)))
+    with caplog.at_level(logging.INFO, logger="vault_api.finish_list"):
+        tick(conn, settings, T0)
+    assert "(+150 more)" in caplog.text and "51" not in caplog.text
+
+
+@pytest.mark.parametrize("step", ["_listings", "_feed_clients", "_remove"])
 def test_a_failing_pc_part_does_not_stop_the_retries(
     settings, conn, monkeypatch, caplog, step
 ) -> None:
@@ -538,11 +599,127 @@ def test_a_failing_pc_part_does_not_stop_the_retries(
     assert "simulated" in caplog.text
 
 
+def test_unreadable_not_owned_apps_do_not_stop_the_retries(
+    settings, conn, monkeypatch, caplog
+) -> None:
+    report(conn, T0, [APP2])
+    fail_until_waiting(conn, settings)
+    monkeypatch.setattr(finish_list.jobs, "not_owned_appids", lambda *a: 1 / 0)
+    with caplog.at_level(logging.ERROR):
+        assert tick(conn, settings, T0 + DELAYS[0]).started == APP
+    assert "could not read the not-owned apps" in caplog.text
+
+
+def test_unreadable_reports_do_not_stop_the_schedulers_retries(
+    settings, conn, monkeypatch, caplog
+) -> None:
+    settings = replace(settings, manifest_oracle="off")
+    fail_until_waiting(conn, settings)
+    monkeypatch.setattr(scheduler_module, "fresh_client_snapshots", lambda *a: 1 / 0)
+    scheduler = PrefillScheduler(settings, clock=lambda: T0 + DELAYS[0])
+    try:
+        with caplog.at_level(logging.ERROR):
+            scheduler._tick(conn)
+    finally:
+        scheduler.stop()
+    assert "Could not read the PCs' reports" in caplog.text
+    assert job_count(conn) == 2
+
+
+class FakeTime:
+    """Wall clock and monotonic clock of one scheduler, moved by hand."""
+
+    def __init__(self, settings, conn) -> None:
+        self.wall, self.mono, self._conn = T0, 0.0, conn
+        self.scheduler = PrefillScheduler(
+            replace(settings, manifest_oracle="off"), clock=lambda: self.wall
+        )
+        self.scheduler._monotonic = lambda: self.mono
+
+    def advance(self, wall: timedelta, mono: timedelta | None = None) -> None:
+        self.wall += wall
+        self.mono += (wall if mono is None else mono).total_seconds()
+
+    def ticks(self, minutes: int) -> None:
+        for _ in range(minutes):
+            self.advance(MIN)
+            self.scheduler._tick(self._conn)
+
+    def offline(self) -> bool:
+        clients, _excluded = fresh_client_snapshots(self._conn, self.wall, 7)
+        return finish_list._listings(clients, self.scheduler._started_at, self.wall)[APP].any_offline
+
+
+@pytest.fixture
+def time(settings, conn):  # noqa: F811
+    fake = FakeTime(settings, conn)
+    report(conn, T0, [APP])
+    fake.scheduler._tick(conn)
+    yield fake
+    fake.scheduler.stop()
+
+
+def test_normal_ticks_make_a_silent_pc_offline(time) -> None:
+    time.ticks(25)
+    assert not time.offline()
+    time.ticks(1)
+    assert time.offline()
+
+
+@pytest.mark.parametrize("mono", [timedelta(0), timedelta(hours=8)])
+def test_a_forward_jump_or_a_pause_between_ticks_restarts_the_waiting(time, mono, caplog) -> None:
+    """Clock set forward or host suspended (monotonic stands still), or the
+    process frozen (it runs on)."""
+    time.ticks(5)
+    time.advance(timedelta(hours=8), mono)
+    with caplog.at_level(logging.INFO, logger="vault_api.scheduler"):
+        time.ticks(25)
+    assert not time.offline()
+    assert caplog.text.count("between two ticks") == 1
+    time.ticks(2)
+    assert time.offline()
+
+
+def test_a_clock_set_back_does_not_keep_pcs_online(time) -> None:
+    """The clock was 8 hours ahead at the start, then corrected."""
+    time.ticks(5)
+    time.advance(timedelta(hours=-8))
+    report(time._conn, time.wall, [APP])
+    time.ticks(25)
+    assert not time.offline()
+    time.ticks(2)
+    assert time.offline()
+
+
+def test_a_suspend_during_a_tick_restarts_the_waiting(time, monkeypatch) -> None:
+    time.ticks(5)
+    with monkeypatch.context() as patched:
+        patched.setattr(
+            scheduler_module, "maybe_sweep",
+            lambda *a, **k: time.advance(timedelta(hours=8), MIN),
+        )
+        time.ticks(1)
+    time.ticks(1)
+    assert not time.offline()
+    time.ticks(26)
+    assert time.offline()
+
+
+def test_long_ticks_are_no_pause(time, monkeypatch) -> None:
+    """A sweep of 10 minutes in every tick: the PC still becomes offline."""
+    monkeypatch.setattr(
+        scheduler_module, "maybe_sweep", lambda *a, **k: time.advance(10 * MIN)
+    )
+    time.ticks(3)
+    assert time.scheduler._started_at == T0
+    assert time.offline()
+
+
 def test_the_scheduler_passes_reports_start_time_and_the_cache_check(
     settings, conn, monkeypatch
 ) -> None:
-    """End to end: noted, nothing queued while the PC is off for days, and the
-    start time is the first tick's."""
+    """End to end: noted, nothing queued while the PC is off, and the start time
+    is the first tick's."""
     settings = replace(settings, schedule_window=parse_window("03:00-04:00"), manifest_oracle="off")
     report(conn, T0, [APP])
     seen: list[dict[str, object]] = []
@@ -556,14 +733,14 @@ def test_the_scheduler_passes_reports_start_time_and_the_cache_check(
     clock = [T0 + MIN]
     scheduler = PrefillScheduler(settings, clock=lambda: clock[0])
     try:
-        for hours in (0, 1, 30):
-            clock[0] = T0 + MIN + timedelta(hours=hours)
+        for minute in range(1, 41):
+            clock[0] = T0 + minute * MIN
             scheduler._tick(conn)
     finally:
         scheduler.stop()
     assert row(conn)["state"] == "open"  # type: ignore[index]
     assert job_count(conn) == 0
-    assert [call["started_at"] for call in seen] == [T0 + MIN] * 3
+    assert [call["started_at"] for call in seen] == [T0 + MIN] * 40
     assert seen[0]["is_current"] is event_sweep.is_cached_and_current
     (client,) = seen[0]["clients"]  # type: ignore[misc]
     assert client.app_states == (AppState(APP, NEW_GAME),)

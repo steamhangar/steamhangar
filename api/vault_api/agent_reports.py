@@ -521,7 +521,7 @@ def prune_reports(conn: sqlite3.Connection, client_id: str, keep: int) -> int:
     return int(cursor.rowcount or 0)
 
 
-def _sample(ids: Sequence[int]) -> str:
+def sample_ids(ids: Sequence[int]) -> str:
     """Render an id list for a log line without dumping thousands of numbers."""
     if len(ids) <= _LOG_ID_SAMPLE:
         return str(list(ids))
@@ -639,7 +639,7 @@ def store_report(
             "%s - cache content is NOT deleted and apps.status is NOT changed "
             "(ADR-0002: removals are surfaced; deletion stays a human/API "
             "decision, plan A9)",
-            client_id, len(removed), _sample(removed),
+            client_id, len(removed), sample_ids(removed),
         )
 
     return ReportResult(

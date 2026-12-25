@@ -108,6 +108,7 @@ import logging
 import os
 import sqlite3
 import threading
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Mapping
@@ -152,6 +153,12 @@ logger = logging.getLogger(__name__)
 #: Deliberately not an env var: it is an implementation detail with no
 #: operator-visible effect, and the tests inject it directly.
 DEFAULT_TICK_SECONDS = 60.0
+
+#: WP FINISH-API-1c: how much longer than the usual wait two ticks may be apart,
+#: and how far wall clock and monotonic clock may drift apart within one,
+#: before it counts as a clock jump or a pause. Below the presence rule's own
+#: grace (``agent_reports.PRESENCE_GRACE_SECONDS``).
+TICK_GAP_SLACK_SECONDS = 120.0
 
 #: How long ``stop()`` waits for the thread. A tick does a handful of small
 #: queries, so this only has to cover an in-flight sweep's enqueue loop (which
@@ -1237,10 +1244,16 @@ class PrefillScheduler:
         #: only — mutated only from ``_tick``, same as
         #: ``_warned_cached_sweep_gc_risk`` above.
         self._logged_resolved_schedule = False
-        #: WP FINISH-API-1c (ADR-0032): the first tick's time, i.e. the start
-        #: of vault-api. No PC is judged offline for a silence that vault-api
-        #: itself caused.
+        #: WP FINISH-API-1c (ADR-0032): since when vault-api has been receiving
+        #: reports without a gap: the first tick, or the first one after a
+        #: clock jump or a pause (``_note_tick_start``). No PC is judged offline
+        #: for a silence that vault-api itself caused.
         self._started_at: datetime | None = None
+        #: When the previous tick ended; ``None`` = before the first one, or
+        #: the clock jumped during it.
+        self._last_tick_end: datetime | None = None
+        #: Seam for tests. Does not advance while the host is suspended.
+        self._monotonic: Callable[[], float] = time.monotonic
 
     # -- accessors ---------------------------------------------------------
 
@@ -1351,6 +1364,32 @@ class PrefillScheduler:
         finally:
             conn.close()
 
+    def _note_tick_start(self, now: datetime) -> None:
+        """Restart the uptime when the time since the last tick is not the usual
+        wait: the clock was set, the host was suspended or the process frozen.
+
+        Measured from the END of the last tick, so a long sweep inside a tick
+        never counts as a pause (``_note_tick_end`` covers that part).
+        """
+        if self._last_tick_end is not None:
+            gap = (now - self._last_tick_end).total_seconds()
+            if 0 <= gap <= self._tick_seconds + TICK_GAP_SLACK_SECONDS:
+                return
+            logger.info(
+                "Scheduler: %.0fs between two ticks instead of about %.0fs (clock "
+                "set, host suspended or process paused); PCs count as offline "
+                "only after a full waiting time from now.",
+                gap, self._tick_seconds,
+            )
+        self._started_at = now
+
+    def _note_tick_end(self, now: datetime, began: float) -> None:
+        """A tick may take long. Only when the wall clock and the monotonic
+        clock disagree about how long did the clock jump or the host sleep."""
+        end = self._clock()
+        jump = (end - now).total_seconds() - (self._monotonic() - began)
+        self._last_tick_end = end if abs(jump) <= TICK_GAP_SLACK_SECONDS else None
+
     def _tick(self, conn: sqlite3.Connection) -> None:
         """One decision. Never raises — a bug here must not kill the thread.
 
@@ -1366,8 +1405,8 @@ class PrefillScheduler:
         miss it discovers can enqueue work the prefill sweep would then see.
         """
         now = self._clock()
-        if self._started_at is None:
-            self._started_at = now
+        began = self._monotonic()
+        self._note_tick_start(now)
 
         # Settings-API work package (ADR-0009 decision 6): resolve DB
         # overrides > env > default ONCE per tick, using the connection this
@@ -1441,10 +1480,17 @@ class PrefillScheduler:
         # WP FINISH-API-1b/1c (ADR-0032): retry failed miss-triggered prefills
         # and note what PCs left unfinished. After the event sweep, which feeds
         # the list; own try like the others.
+        clients: list[FreshClientSnapshot] | None = None
         try:
             clients, _excluded = fresh_client_snapshots(
                 conn, now, effective.schedule_client_stale_days
             )
+        except Exception:
+            logger.exception(
+                "Could not read the PCs' reports for the finish list; retries of "
+                "failed prefills go on without them."
+            )
+        try:
             finish_list.tick(
                 conn,
                 effective,
@@ -1524,3 +1570,5 @@ class PrefillScheduler:
                 "Could not start the library metadata fill (WP D23). The "
                 "thread survives and retries next tick."
             )
+
+        self._note_tick_end(now, began)

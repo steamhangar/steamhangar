@@ -17,7 +17,7 @@ tried again on a new miss, which never comes once the PC is off.
   trigger itself) and neither reads nor moves the trigger's cooldown.
 
 On exactly when the miss trigger is on (``Settings.miss_trigger_enabled``).
-While it is off the rows stay as they are.
+While it is off nothing is noted, settled or started; open ``miss`` rows stay.
 
 **A failed job is settled exactly once.** ``next_try_at`` is the marker:
 NULL = the outcome of ``job_id`` has not been counted yet; set = it was a
@@ -113,7 +113,11 @@ class _Listing:
 
     #: Newest ``reported_at`` of the PCs listing it.
     newest_report: str
+    #: Counted from the start of vault-api at the earliest: may it be started?
     any_offline: bool
+    #: By the age of the report alone: is a PC still away after giving up? A
+    #: restart of vault-api must not look like a PC coming back.
+    any_silent: bool
 
 
 @dataclass(frozen=True)
@@ -194,16 +198,23 @@ def _listings(
         reported = jobs.parse_utc_iso(client.reported_at)
         if not appids or reported is None:
             continue
-        silent_since = max(reported, started_at) if started_at is not None else reported
-        state, _offline_after = agent_reports.presence(
-            jobs.to_utc_iso(silent_since), client.report_interval_seconds, now
+
+        def offline_since(moment: datetime, interval: int | None) -> bool:
+            state, _after = agent_reports.presence(jobs.to_utc_iso(moment), interval, now)
+            return state == "offline"
+
+        interval = client.report_interval_seconds
+        silent = offline_since(reported, interval)
+        offline = silent and (
+            started_at is None or offline_since(max(reported, started_at), interval)
         )
         report = jobs.to_utc_iso(reported)
         for appid in appids:
-            known = listings.get(appid, _Listing(report, False))
+            known = listings.get(appid, _Listing(report, False, False))
             listings[appid] = _Listing(
                 newest_report=max(known.newest_report, report),
-                any_offline=known.any_offline or state == "offline",
+                any_offline=known.any_offline or offline,
+                any_silent=known.any_silent or silent,
             )
     return listings
 
@@ -245,7 +256,7 @@ def _feed_clients(
                 row["state"] == STATE_GAVE_UP
                 and row["closed_at"] is not None
                 and listing.newest_report > str(row["closed_at"])
-                and not listing.any_offline
+                and not listing.any_silent
             ):
                 # One more try per PC session, not five.
                 conn.execute(
@@ -256,7 +267,8 @@ def _feed_clients(
                 reopened.append(appid)
     if opened or reopened:
         logger.info(
-            "finish-list: unfinished on a PC: new %s, open again %s.", opened, reopened
+            "finish-list: unfinished on a PC: new %s, open again %s.",
+            agent_reports.sample_ids(opened), agent_reports.sample_ids(reopened),
         )
 
 
@@ -283,12 +295,23 @@ def _remove(conn: sqlite3.Connection, listed: Collection[int], now: datetime) ->
                 )
 
 
+def _try_remove(
+    conn: sqlite3.Connection, listings: dict[int, _Listing] | None, now: datetime
+) -> None:
+    if listings is None:  # unknown is not the same as "no PC lists anything"
+        return
+    try:
+        _remove(conn, listings.keys(), now)
+    except Exception:
+        logger.exception("finish-list: could not drop rows no longer needed.")
+
+
 def tick(
     conn: sqlite3.Connection,
     settings: Settings,
     now: datetime,
     *,
-    clients: Sequence[ClientSnapshot] = (),
+    clients: Sequence[ClientSnapshot] | None = (),
     started_at: datetime | None = None,
     is_current: IsCurrent | None = None,
 ) -> TickResult:
@@ -296,17 +319,24 @@ def tick(
     needed any more, start one retry.
 
     ``clients`` are the newest reports that count (``scheduler`` applies the
-    age limit), ``started_at`` is the start of vault-api.
+    age limit), ``None`` when they could not be read: the PCs' rows then stay
+    as they are. ``started_at`` is the start of vault-api.
     """
-    if not settings.miss_trigger_enabled:
-        return TickResult()
-
-    listings = _listings(clients, started_at, now)
+    enabled = settings.miss_trigger_enabled
+    listings: dict[int, _Listing] | None = None
     try:
-        _feed_clients(conn, listings, now)
+        if clients is not None:
+            listings = _listings(clients, started_at, now)
+            if enabled:
+                _feed_clients(conn, listings, now)
     except Exception:
         # The retries below do not depend on it.
         logger.exception("finish-list: could not take in the PCs' lists.")
+    if not enabled:
+        # Off: nothing is noted, settled or started, but the rows of a PC that
+        # was deleted or lists nothing any more still go.
+        _try_remove(conn, listings, now)
+        return TickResult()
 
     closed: list[tuple[int, str]] = []
     waiting: list[int] = []
@@ -315,12 +345,12 @@ def tick(
         "SELECT appid, job_id FROM finish_list WHERE state = ? ORDER BY added_at, appid",
         (STATE_OPEN,),
     ).fetchall()
-    # Only a row without a job asks for it.
-    not_owned = (
-        jobs.not_owned_appids(conn, now)
-        if any(row["job_id"] is None for row in rows)
-        else set()
-    )
+    not_owned: set[int] = set()
+    if any(row["job_id"] is None for row in rows):  # nothing else asks for it
+        try:
+            not_owned = jobs.not_owned_appids(conn, now)
+        except Exception:
+            logger.exception("finish-list: could not read the not-owned apps.")
     for row in rows:
         appid = int(row["appid"])
         try:
@@ -335,11 +365,7 @@ def tick(
             waiting.append(appid)
         busy = busy or outcome.busy
 
-    try:
-        _remove(conn, listings.keys(), now)
-    except Exception:
-        logger.exception("finish-list: could not drop rows no longer needed.")
-
+    _try_remove(conn, listings, now)
     started = None if busy else _start_one(conn, now)
     return TickResult(closed=tuple(closed), waiting=tuple(waiting), started=started)
 
