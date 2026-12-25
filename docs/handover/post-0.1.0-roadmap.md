@@ -2476,6 +2476,12 @@ through; `verify full` 659/0; release notes reviewed. Left before the tag: a
 fully green CI run including the app's lint and release tests, merge to
 `main`, `component-versions.py write`, the operator's yes.
 
+**rc24 tagged 2026-12-25** (commit 48d6c03, operator's yes to tag before a
+prefill had succeeded on rc23). CI on `main` 51844933000 and publish
+51845666246 green; the four image digests match the registry. Open: the
+rollout, RC23-FIRST-PREFILL-1 (now to be shown on rc23 or rc24), and the
+device checks (rotate the Library, server switch).
+
 Orchestrator defaults, shown to the operator without objection so far:
 DL-STATS-CACHE-1 dropped (lag of at most 30 s); design-check findings of
 size M or larger go to v0.2.0; CI-NIGHTLY-2 waits for the job logs (Antrag
