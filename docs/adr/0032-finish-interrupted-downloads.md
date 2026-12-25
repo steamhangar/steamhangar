@@ -313,6 +313,15 @@ A failed job is settled exactly once: settling sets `next_try_at` (or closes
 the row), and a row with `next_try_at` set is not settled again, only started
 or given a newer job.
 
+A lost Steam login counts as a failure like any other. If nobody logs in again
+within about 17 hours, every waiting row has given up, and a later login
+resumes nothing without a new miss. The QR login planned for a later minor
+version is to let jobs wait for the login instead.
+
+A row whose app has become a Steam tool app (after an upgrade) is closed as
+`cancelled` when its retry is due, because tool apps are never prefilled. An
+error on one row is logged and never holds up the others.
+
 | Transition | Sets |
 |---|---|
 | Miss feed, new row or any existing one | `source` miss, `state` open, `added_at` now, `attempts` 1, `job_id` the new job; clears `next_try_at` and `closed_at`; keeps `first_started_at` |
@@ -477,7 +486,9 @@ on the game card.
 >   a new miss, after 15 minutes, 1, 4 and 12 hours. That is at most five
 >   attempts per trigger, the first one included; a later miss can trigger
 >   again as today. The retries run day or night, ignore the schedule window
->   and may run inside the trigger's 60-minute cooldown.
+>   and may run inside the trigger's 60-minute cooldown. A lost Steam login
+>   counts as a failure: after about 17 hours without a new login the retries
+>   have given up, and logging in later does not resume them.
 > - **Behaviour 2, downloads an offline PC left unfinished:** vault-api starts
 >   them on its own.
 >   - A new game is loaded in full. It waits for the schedule window; without
