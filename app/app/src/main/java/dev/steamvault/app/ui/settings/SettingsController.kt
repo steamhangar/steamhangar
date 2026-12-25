@@ -74,6 +74,8 @@ data class ConnectionSummary(val profileKind: String?, val baseUrl: String?) {
  *    (never the API key); [disconnect] clears the WHOLE store
  *    ("forget this vault" -- [CredentialStore.clear]'s own documented
  *    contract, deliberately broader than [CredentialStore.clearSteamIdentity]),
+ *    then, through [forgetServer], the background poll's notification
+ *    snapshot and the notifications still in the tray (NOTIFY-SWITCH-1),
  *    and relies on the caller ([dev.steamvault.app.MainActivity]) to notice
  *    the connection is gone and swap back to the onboarding gate -- this
  *    controller has no reference to (and does not need one) whatever

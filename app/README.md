@@ -1681,7 +1681,8 @@ first poll of another server and Settings' Disconnect also take down the
 notifications already shown; Disconnect clears the snapshot. A poll that is
 still running during a switch or a disconnect checks the stored address
 after the fetch and again after the save, so it leaves nothing of the old
-server behind.
+server behind. The address is all that is compared: a rebuilt vault-api with
+an empty database at the same address still counts as the same server.
 
 ### Foreground suppression (`NotificationPoster.kt`, `NotificationPollWorker.kt`)
 
