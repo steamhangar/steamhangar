@@ -1,5 +1,5 @@
 import type { On } from 'claude-code'
-import { expect, mock, test } from 'claude-code/testing'
+import { expect, mock, test, type TestBody } from 'claude-code/testing'
 
 type Write = { path: string; text: string }
 
@@ -99,7 +99,7 @@ test('more than 20 KB in few lines is cut per line', async ($, on) => {
 // The error path's shape, pinned: a non-zero exit is answered exactly as
 // core gave it (no rewritten `{ isError, result: <text> }`, which Claude
 // Code 2.1.319 refuses as not matching Bash's output shape).
-test('a long failing command is answered as core gave it, nothing written', async ($, on) => {
+test('a long failing command: the tool.call answer is core\'s, nothing written there', async ($, on) => {
   const long = `Exit code 1\n${numbered(1000, i => (i === 300 ? ' Traceback (most recent call last):' : ''))}`
   const inner = { isError: true as const, result: long, text: long, context: ['inner note'] }
   const writes: Write[] = []
@@ -446,8 +446,9 @@ test('cut generic output whose file cannot be read: core\'s result stays untouch
 })
 
 test('read back but not shorter (few lines, none over 400 chars), with long stderr: core\'s result stays', async ($, on) => {
-  // 100 lines of 300 chars: 30 KB that trimText cannot shorten.
-  const whole = Array.from({ length: 100 }, (_, i) => `${i}:${'y'.repeat(297)}`).join('\n') + '\n'
+  // 100 lines of 300 chars: 30 KB that trimText cannot shorten. No newline at
+  // the end: trimText would drop it and answer a text one byte shorter.
+  const whole = Array.from({ length: 100 }, (_, i) => `${i}:${'y'.repeat(297)}`).join('\n')
   const writes: Write[] = []
   const record = {
     stdout: whole.slice(0, 2000),
@@ -476,6 +477,30 @@ test('read back and trimmed but still above maxBytes: core\'s result stays', asy
   const result = ran.result as Record<string, unknown>
   expect(result.stdout).toBe(whole.slice(0, 30000))
   expect(result.persistedOutputPath).toBe('/home/dev/.claude/projects/p/s/tool-results/xyz.txt')
+  expect(writes.length).toBe(0)
+})
+
+test('read back and trimmed, but stderr alone is above maxBytes: core\'s result stays', async ($, on) => {
+  // stdout trims to ~2 KB; stderr is 100 lines of 300 chars, 30 KB that
+  // trimText cannot shorten, so only its size keeps the result out.
+  const whole = numbered(40000)
+  const record = {
+    stdout: whole.slice(0, 30000),
+    stderr: Array.from({ length: 100 }, (_, i) => `${i}:${'e'.repeat(297)}`).join('\n'),
+    interrupted: false,
+    persistedOutputPath: '/p/tool-results/q.txt',
+    persistedOutputSize: whole.length,
+  }
+  const writes: Write[] = []
+  on('tool.call', () => ({ result: record }))
+  on('fs.read', () => ({ value: whole }))
+  on('fs.write', (_, e) => {
+    writes.push({ path: e.path, text: e.text })
+    return { value: undefined }
+  })
+  mock.env(on, { HOME: '/home/dev' })
+  const ran = await $.tool.call({ tool: 'Bash', command: 'dump' })
+  expect(ran.result).toEqual(record)
   expect(writes.length).toBe(0)
 })
 
@@ -625,3 +650,170 @@ test('not spec: an ℹ tests line and check marks without durations get the gene
   expect(out).toContain('881 lines omitted; 0 matching lines')
   expect(out).not.toContain('[output-trim: spec')
 })
+
+// --- failing commands: the row's text, at session.append ------------------
+
+// The row as Claude Code 2.1.352 stores it for a failing Bash call: one
+// tool_result block, `is_error: true`, the error text as a plain string.
+const errorRow = (id: string, text: string, isError = true) => ({
+  message: {
+    type: 'user' as const,
+    role: 'user' as const,
+    content: [{ type: 'tool_result', tool_use_id: id, content: text, is_error: isError }],
+  },
+  door: 'tool-result' as const,
+  origin: { kind: 'tool' as const, tool: 'Bash' },
+  uuid: '00000000-0000-4000-8000-000000000001',
+})
+
+const failingEngine = (on: On, text: string, canWrite = true) => {
+  const writes: Write[] = []
+  on('tool.call', () => ({ isError: true, result: `Error: ${text}`, text }))
+  on('fs.write', (_, e) => {
+    if (!canWrite) return { deny: 'read-only file system' }
+    writes.push({ path: e.path, text: e.text })
+    return { value: undefined }
+  })
+  mock.env(on, { HOME: '/home/dev' })
+  return { writes, session: mock.session(on) }
+}
+
+// What core hands over: 5,000 characters from the start, its cut line, 5,000
+// from the end of the first 30,000.
+const CUT = '... [18906 characters truncated] ...'
+const coreCut = (whole: string): string => {
+  const text = `Exit code 3\n${whole}`
+  return `${text.slice(0, 5000)}\n\n${CUT}\n\n${text.slice(25000, 30000)}`
+}
+
+test('failing: the row is trimmed, stays an error, keeps the exit code, file and cut named', async ($, on) => {
+  const text = coreCut(numbered(40000, i => (i === 200 ? ' FAILED test_x' : '')))
+  const { writes, session } = failingEngine(on, text)
+  await $.tool.call({ tool: 'Bash', command: 'make check', tool_use_id: 'toolu_1' })
+  expect(writes.length).toBe(0)
+  const row = errorRow('toolu_1', text)
+  await $.session.append(row)
+
+  expect(session.appended().length).toBe(1)
+  const { content: blocks, ...rest } = session.appended()[0]!.message
+  const { content: _, ...sent } = row.message
+  expect(rest).toEqual(sent)
+  expect(blocks.length).toBe(1)
+  const { content, ...block } = blocks[0]!
+  // Everything but the text is as core made it: still a failure, same call.
+  expect(block).toEqual({ type: 'tool_result', tool_use_id: 'toolu_1', is_error: true })
+  const out = content as string
+  expect(out.startsWith('Exit code 3\nline 1\n')).toBe(true)
+  expect(out).toContain('201: line 200 FAILED test_x')
+  expect(out.length).toBeLessThan(text.length / 3)
+  expect(writes.map(w => w.text)).toEqual([text])
+  expect(writes[0]?.path).toContain('/output-trim/bash-')
+  // Never called the full output: core had cut it.
+  expect(out).not.toContain('full output')
+  expect(out).toContain('the command failed; its error text as Claude Code reported it (')
+  expect(out).toContain(`is in ${writes[0]?.path}; Claude Code had already cut that text ("${CUT}")`)
+  expect(out).toContain('run the command again with `> <file> 2>&1`]')
+})
+
+test('failing: a text core did not cut gets the file line without the cut hint', async ($, on) => {
+  const text = `Exit code 1\n${numbered(600)}`
+  const { writes, session } = failingEngine(on, text)
+  await $.tool.call({ tool: 'Bash', command: 'make check', tool_use_id: 'toolu_1' })
+  await $.session.append(errorRow('toolu_1', text))
+  const out = session.appended()[0]!.message.content[0]!.content as string
+  expect(out.endsWith(`(601 lines, ${text.length} bytes) is in ${writes[0]?.path}]`)).toBe(true)
+  expect(out).toContain('line 600\n')
+})
+
+for (const [name, run] of [
+  ['TAP', () => failingTap().text],
+  ['spec', () => failingSpec().text],
+] as const) {
+  test(`failing: a ${name} run is trimmed by its structure below the exit code`, async ($, on) => {
+    const text = `Exit code 1\n${run()}`
+    const { writes, session } = failingEngine(on, text)
+    await $.tool.call({ tool: 'Bash', command: 'dev.sh test-web', tool_use_id: 'toolu_1' })
+    await $.session.append(errorRow('toolu_1', text))
+    const out = session.appended()[0]!.message.content[0]!.content as string
+    expect(out.startsWith('Exit code 1\n')).toBe(true)
+    expect(out).toContain(`[output-trim: ${name}, `)
+    expect(out).toContain(name === 'TAP' ? 'not ok ' : failingSpec().section.join('\n'))
+    expect(writes[0]?.text === text).toBe(true)
+  })
+}
+
+// A failure in the part core removed: "0 not ok" alone would read as a pass.
+for (const [name, whole, counts] of [
+  ['TAP', () => [
+    'TAP version 13',
+    ...Array.from({ length: 600 }, (_, i) =>
+      i === 199 ? notOkBlock('', 200, 'lost') : okPoint('', i + 1, `case ${i + 1}`)).flat(),
+    '1..600',
+    ...summary(600, 1),
+  ].join('\n') + '\n', '0 not ok kept with their blocks'],
+  // About 28,000 characters: the summary is in what core keeps, the failure not.
+  ['spec', () => [
+    ...Array.from({ length: 1400 }, (_, i) => (i === 399 ? '✖ lost (1ms)' : passLine('', `case ${i + 1}`))),
+    ...specSummary(1400, 1),
+  ].join('\n') + '\n', '0 failing tests and suites kept with their parent suites'],
+] as const) {
+  test(`failing: a ${name} run core cut says its counts cover only the rest`, async ($, on) => {
+    const text = coreCut(whole())
+    expect(whole()).toContain('lost')
+    expect(text).not.toContain('lost')
+    const { session } = failingEngine(on, text)
+    await $.tool.call({ tool: 'Bash', command: 'dev.sh test-web', tool_use_id: 'toolu_1' })
+    await $.session.append(errorRow('toolu_1', text))
+    const out = session.appended()[0]!.message.content[0]!.content as string
+    expect(out).toContain(`${counts}; Claude Code had cut this text before,` +
+      ' so the counts cover only what was left of it, not the whole run]')
+    expect(out).toContain(`\n${CUT}\n`)
+  })
+}
+
+test('failing: each call\'s row is trimmed once, a second row with its id stays', async ($, on) => {
+  const { writes, session } = failingEngine(on, longError)
+  await $.tool.call({ tool: 'Bash', command: 'make check', tool_use_id: 'toolu_1' })
+  const row = errorRow('toolu_1', longError)
+  await $.session.append(row)
+  await $.session.append(row)
+  expect(session.appended()[0]!.message.content[0]!.content).not.toBe(longError)
+  expect(session.appended()[1]!.message).toEqual(row.message)
+  expect(writes.length).toBe(1)
+})
+
+const untouched = async (
+  $: Parameters<TestBody>[0],
+  on: On,
+  { text, command = 'make check', rowId = 'toolu_1', isError = true, canWrite = true }: {
+    text: string; command?: string; rowId?: string; isError?: boolean; canWrite?: boolean
+  },
+) => {
+  const { writes, session } = failingEngine(on, text, canWrite)
+  await $.tool.call({ tool: 'Bash', command, tool_use_id: 'toolu_1' })
+  const row = errorRow(rowId, text, isError)
+  await $.session.append(row)
+  expect(session.appended()[0]?.message).toEqual(row.message)
+  expect(writes.length).toBe(0)
+}
+const longError = `Exit code 1\n${numbered(600)}`
+
+// 151 lines: under the threshold, though head + tail alone would be shorter.
+test('failing: a short text stays', ($, on) => untouched($, on, { text: `Exit code 1\n${numbered(150)}` }))
+// Test output has no threshold of its own in the structured trim.
+test('failing: a short spec run stays', ($, on) =>
+  untouched($, on, { text: `Exit code 1\n${passingSpec(150)}` }))
+// 414 bytes: with the marker and the file line it would get longer.
+test('failing: a text that would not get shorter stays, nothing written', ($, on) =>
+  untouched($, on, { text: `Exit code 1\n${'x\n'.repeat(201)}` }))
+test('failing: reading a kept file back stays (default directory)', ($, on) =>
+  untouched($, on, { text: longError, command: 'cat /home/dev/.claude/plugins/data/output-trim/bash-x.log; exit 1' }))
+test('failing: reading a kept file back stays (own directory)', { options: { outputDir: '/srv/kept' } }, ($, on) =>
+  untouched($, on, { text: longError, command: 'cat /srv/kept/x.log; exit 1' }))
+test('failing: a small-range command stays', ($, on) =>
+  untouched($, on, { text: longError, command: 'cat big.log | head -n 600; exit 1' }))
+test('failing: the row stays when the file cannot be written', ($, on) =>
+  untouched($, on, { text: longError, canWrite: false }))
+test('an errored row of a call that was no failing Bash call stays', ($, on) =>
+  untouched($, on, { text: longError, rowId: 'toolu_other' }))
+test('a row that is no error stays', ($, on) => untouched($, on, { text: longError, isError: false }))

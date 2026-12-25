@@ -2194,7 +2194,16 @@ and VERIFY-COLD-1 is prose in the Sunday-test box of the rc19.3 block.
   stderr separately. Follow-up **OUTPUT-TRIM-FAIL-1** (open, low): a long
   failing command still puts ~30 KB into context (core refused the old
   error answer); find an answer shape core accepts for non-zero exits,
-  or document the limit. Nit: TAP drops `#` comments (a failing test's
+  or document the limit. **Done 2026-12-25** (output-trim 0.3.0, review
+  PASS, findings fixed): the mod trims the errored result row in
+  `session.append` and leaves `is_error` alone. Core 2.1.352 itself now
+  cuts a failing command to ~10 KB, so only failures over 200 lines are
+  trimmed in practice. Open: **OUTPUT-TRIM-LIVE-2**, the live check after
+  the operator updates the managed copy. Nits left
+  (**OUTPUT-TRIM-NITS-2**): when core's cut falls inside a nested suite, a
+  later failure may be listed under a suite from before the cut; in
+  `trim.ts` the "TAP: what a line is" comment sits above `CORE_CUT` instead
+  of the TAP patterns. Nit: TAP drops `#` comments (a failing test's
   console output) while spec keeps them (documented).
   Test nits (OUTPUT-TRIM-NITS-1 re-review): the test "read back but not
   shorter" (`tests/output-trim.test.ts`, ~450) passes only through the

@@ -91,6 +91,17 @@ export const trimText = (
 }
 
 // TAP (node --test with the tap reporter): what a line is.
+// The line core puts where it cut the middle out of a failing command's
+// output (Claude Code 2.1.352).
+const CORE_CUT = /^\.\.\. \[\d+ characters truncated\] \.\.\.$/m
+
+// Ends a structured trim's marker when core had cut the text: a failure may
+// have stood in the removed part, so the counts are not those of the run.
+const partial = (text: string): string =>
+  CORE_CUT.test(text)
+    ? '; Claude Code had cut this text before, so the counts cover only what was left of it, not the whole run'
+    : ''
+
 const TAP_VERSION = /^TAP version \d+$/
 const TEST_POINT = /^( *)(not ok|ok)(?= |$)/
 const SUBTEST = /^( *)# Subtest: /
@@ -209,7 +220,7 @@ const keepTap = (text: string): Kept | undefined => {
   const omitted = lines.length - out.length
   if (omitted <= 0) return undefined
   const marker = `[output-trim: TAP, ${omitted} lines omitted: ${passed} ok test points with their` +
-    ` YAML blocks, subtest headers, plans and comments; ${failed} not ok kept with their blocks]`
+    ` YAML blocks, subtest headers, plans and comments; ${failed} not ok kept with their blocks${partial(text)}]`
   const at = markerAt < 0 ? out.length : markerAt
   out.splice(at, 0, marker)
   numbers.splice(at, 0, 0)
@@ -343,7 +354,7 @@ const keepSpec = (text: string): Kept | undefined => {
   const omitted = lines.length - out.length
   if (omitted <= 0) return undefined
   const marker = `[output-trim: spec, ${omitted} lines omitted: ${passed} passed or skipped tests` +
-    ` and suites, suite headers; ${failed} failing tests and suites kept with their parent suites]`
+    ` and suites, suite headers; ${failed} failing tests and suites kept with their parent suites${partial(text)}]`
   const at = markerAt < 0 ? out.length : markerAt
   out.splice(at, 0, marker)
   numbers.splice(at, 0, 0)
@@ -378,3 +389,17 @@ export const fullOutputFile = (stdout: string, stderr: string): string =>
 
 export const footer = (path: string, text: string): string =>
   `[output-trim: full output (${lineCount(text)} lines, ${byteLength(text)} bytes) in ${path}]`
+
+/**
+ * The file line for a failing command. Core hands over only its error text,
+ * never the whole output, so the line says what the file holds and, where
+ * core cut that text, how to get the rest.
+ */
+export const failureFooter = (path: string, text: string): string => {
+  const size = `${lineCount(text)} lines, ${byteLength(text)} bytes`
+  const kept = `[output-trim: the command failed; its error text as Claude Code reported it (${size}) is in ${path}`
+  const cut = CORE_CUT.exec(text)?.[0]
+  if (cut === undefined) return `${kept}]`
+  return `${kept}; Claude Code had already cut that text ("${cut}") and may have dropped its end:` +
+    ' for the whole output run the command again with `> <file> 2>&1`]'
+}
