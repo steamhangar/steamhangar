@@ -134,7 +134,7 @@ class HistoryFilterTest {
     }
 
     @Test
-    fun `MUTATION PIN -- a range change drops the error and a late answer of the range that was left`() = runTest {
+    fun `MUTATION PIN -- a range change drops the error, and clear drops a late answer`() = runTest {
         val repo = FakeRepository(fail = true)
         val filter = HistoryFilter(repo, "all")
         filter.load()
@@ -153,6 +153,36 @@ class HistoryFilterTest {
         testScheduler.advanceUntilIdle()
         assertFalse("the late answer is dropped", filter.loaded)
         assertTrue(filter.jobs.isEmpty())
+    }
+
+    @Test
+    fun `MUTATION PIN -- a fetch still out when the range changes is dropped, whether it answers or fails`() = runTest {
+        for (lateFails in listOf(false, true)) {
+            val repo = FakeRepository()
+            val filter = HistoryFilter(repo, "all")
+            val left = CompletableDeferred<Unit>()
+            repo.gate = left
+            launch { filter.load() }
+            testScheduler.advanceUntilIdle()
+            val chosen = CompletableDeferred<Unit>()
+            repo.gate = chosen
+            filter.selectRange(this, "7d")
+            testScheduler.advanceUntilIdle()
+            assertEquals("both fetches are out", listOf("all" to 200, "7d" to 200), repo.asked)
+
+            repo.fail = lateFails
+            left.complete(Unit)
+            testScheduler.advanceUntilIdle()
+            assertFalse("the left range's answer is not the new one's", filter.loaded)
+            assertTrue(filter.jobs.isEmpty())
+            assertNull("nor is its error", filter.error)
+
+            repo.fail = false
+            chosen.complete(Unit)
+            testScheduler.advanceUntilIdle()
+            assertTrue(filter.loaded)
+            assertEquals(3, filter.jobs.size)
+        }
     }
 
     @Test

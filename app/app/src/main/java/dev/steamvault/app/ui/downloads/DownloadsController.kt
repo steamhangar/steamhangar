@@ -184,11 +184,11 @@ class DownloadsController(
 
     /** Adaptive-cadence poll (fast while a job is active), same decision
      * [PollingIntervals.nextJobsIntervalMs] already makes for the rest of
-     * the app. [onAnswer] runs after every poll that got through. */
+     * the app. [onAnswer] runs after every poll the server
+     * answered, not after a failed one or one skipped for a move in flight. */
     suspend fun pollJobsForever(onAnswer: () -> Unit = {}) {
         while (true) {
-            refreshJobsOnce()
-            if (jobsKnown && loadError == null) onAnswer()
+            if (readJobs()) onAnswer()
             delay(PollingIntervals.nextJobsIntervalMs(jobs))
         }
     }
@@ -248,17 +248,24 @@ class DownloadsController(
     }
 
     suspend fun refreshJobsOnce() {
+        readJobs()
+    }
+
+    /** One `GET /v1/jobs`; `true` only when the server answered. */
+    private suspend fun readJobs(): Boolean {
         // WP D20: while a move request is in flight the optimistic order must
         // not be overwritten by a poll that may predate the move; the
         // request's own refresh follows it.
-        if (moveInFlight) return
+        if (moveInFlight) return false
         try {
             jobs = jobsRepository.list()
             jobsKnown = true
             loadError = null
         } catch (e: VaultApiError) {
             loadError = e.message
+            return false
         }
+        return true
     }
 
     suspend fun refreshGamesOnce() {

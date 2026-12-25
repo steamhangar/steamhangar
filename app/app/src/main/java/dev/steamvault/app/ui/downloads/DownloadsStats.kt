@@ -59,6 +59,7 @@ import dev.steamvault.app.net.model.SeriesOut
 import dev.steamvault.app.net.model.ThroughputOut
 import dev.steamvault.app.repo.TrafficRepository
 import dev.steamvault.app.ui.downloads.logic.HISTORY_FIRST_PAGE
+import dev.steamvault.app.ui.downloads.logic.HISTORY_RETRY_MS
 import dev.steamvault.app.ui.downloads.logic.nextShown
 import dev.steamvault.app.ui.status.StatusIcon
 import dev.steamvault.app.ui.status.StatusIconSize
@@ -272,7 +273,7 @@ class HistoryFilter(
         }
     }
 
-    /** Called after every jobs poll that got through: asks again after a
+    /** Called after every jobs poll the server answered: asks again after a
      * failed fetch, at most every [HISTORY_RETRY_MS], never two at once. */
     fun retryIfDue(scope: CoroutineScope) {
         if (error == null || pending || nowMs() - triedAtMs < HISTORY_RETRY_MS) return
