@@ -2589,6 +2589,9 @@ devices, screen readers, 200 % text zoom, Android rendering. Findings:
   **CCARD-LOADING-1 (web and app, S, open):** at a doubled font size the
   speed in the three-column loading box leaves about 22px for the game
   title. Let the speed wrap under the title.
+  **WEB-SHOT-RETRY-1 (CI, S, open):** one web goldens recording failed on
+  one of 22 shots with "chrome opened no page target" (`tools/web-shot.mjs`
+  ~362, run 51839598419). Retry the browser start once per shot.
 
 **Status 2026-12-25 (nightly check):** no commits between rc23 and rc24.
 CI-NIGHTLY-1 is closed: the first nightly with the IPv6 fix (2026-11-22,
