@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import dataclasses
 import sqlite3
+import time
 from pathlib import Path
 from typing import Any
 
@@ -376,7 +377,7 @@ def test_verify_runs_forced_through_the_worker_and_is_remeasured(
 ) -> None:
     from tests import stub_prefill
     from tests.test_manifests import _bin_manifest_bytes
-    from tests.test_worker import enqueue, make_settings, wait_for_job
+    from tests.test_worker import enqueue, make_settings, wait_for_game, wait_for_job
     from vault_api import oracle
     from vault_api.config import MANIFEST_ORACLE_STEAMCMD_API
 
@@ -389,6 +390,15 @@ def test_verify_runs_forced_through_the_worker_and_is_remeasured(
         raise AssertionError(f"network fetch attempted: {url}")
 
     monkeypatch.setattr(oracle, "http_fetch", no_fetch)
+
+    remeasured: list[int] = []
+    real_remeasure = cache_completeness.remeasure_app
+
+    def remeasure(conn: sqlite3.Connection, settings: Any, appid: int) -> None:
+        real_remeasure(conn, settings, appid)
+        remeasured.append(appid)
+
+    monkeypatch.setattr(cache_completeness, "remeasure_app", remeasure)
 
     cache_root = tmp_path / "cache"
     temp_cache = tmp_path / "steamprefill-cache"
@@ -417,6 +427,13 @@ def test_verify_runs_forced_through_the_worker_and_is_remeasured(
         assert wait_for_job(client, plain)["status"] == "done"
         assert "--force" not in stub_prefill.read_argv(bindir)
 
+        # The worker re-measures after it has finished the job. Both runs must
+        # be through with it, or a late one puts back the row deleted here.
+        deadline = time.monotonic() + 20
+        while len(remeasured) < 2 and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert remeasured == [440, 440]
+
         db = get_connection(settings.db_path)
         try:
             db.execute("DELETE FROM cache_completeness")
@@ -427,7 +444,7 @@ def test_verify_runs_forced_through_the_worker_and_is_remeasured(
         (ref,) = client.post("/v1/prefill/verify", json={"appids": [440]}, headers=AUTH).json()
         assert wait_for_job(client, ref["job_id"])["status"] == "done"
         assert "--force" in stub_prefill.read_argv(bindir)
-        game = client.get("/v1/games/440", headers=AUTH).json()
+        game = wait_for_game(client, 440, lambda g: g["cache_complete_pct"] is not None)
 
     assert game["cache_complete_pct"] == 100  # re-measured after the job
     assert game["needs_force"] is False  # cleared by the forced run's success
