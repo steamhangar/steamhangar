@@ -1316,13 +1316,11 @@ def _loading_sources(
         groups.setdefault(f"agent:{owner}" if owner else f"addr:{addr}", []).append((addr, entry))
     clients: list[LoadingSourceOut] = []
     for key, parts in groups.items():
+        addr = parts[0][0]
+        named = client_names.resolve_source(name_map, owners, addr)
         if key.startswith("agent:"):
-            client_id = key[len("agent:"):]
-            named = client_names.resolve_agent(name_map, owners, client_id)
             clients.append(row("client", key, named.display_name, parts))
         else:
-            addr = parts[0][0]
-            named = client_names.resolve_address(name_map, addr)
             clients.append(
                 row(
                     "client", key, named.display_name, parts,

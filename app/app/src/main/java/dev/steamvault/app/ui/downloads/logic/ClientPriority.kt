@@ -63,12 +63,13 @@ fun joinDevices(names: List<String>): String =
 /** `true` only when the answer says the runner is held right now. */
 fun isHolding(cp: ClientPriorityOut?): Boolean = cp != null && cp.holding
 
-/** The devices of the last sighting (Clients page name, else the address),
- * or `null` when there is none to name: a restored hold, or no device. */
+/** The devices of the last sighting (the server's name as in "Loading now",
+ * else the address), each named once (a PC loading from two addresses is two
+ * rows with one name), or `null` when there is none to name: a restored hold, or no device. */
 fun holdDevices(cp: ClientPriorityOut?): String? {
     if (cp == null || !isHolding(cp) || cp.restored) return null
     val names = cp.clients.map { c -> c.name?.trim()?.takeIf { it.isNotEmpty() } ?: c.addr }.filter { it.isNotEmpty() }
-    return if (names.isEmpty()) null else joinDevices(names)
+    return if (names.isEmpty()) null else joinDevices(names.distinct())
 }
 
 /** The expected resume time as local "HH:MM" (24 h, web `formatClockHHMM`),

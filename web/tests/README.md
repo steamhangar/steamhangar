@@ -4255,6 +4255,12 @@ a new prefill, cached check or GC job stays queued; after 6 job polls the
 hold ends by itself, the paused job resumes and the queue drains; Pause on
 the client-paused job makes it manual, Resume overrides the hold.
 
+### WP CAP503-NAME-1 (rc24): the hold names a device as "Loading now" does
+
+`demo-data-client-hold.test.js`: the demo's hold and its "Loading now" row
+show one name for one address, also after a rename. `client-priority.test.js`:
+a device loading from two addresses is named once.
+
 ### WP CAP503-NITS-1 (rc24): a resume time in the past names no time
 
 `client-priority.test.js`: a `resume_at` up to 30 s in the past

@@ -854,6 +854,15 @@ function demoAddressName(addr) {
   return resolvedName(canonical ? clientNameMap.get(canonical) : null, canonical, addr);
 }
 
+/** CAP503-NAME-1: a demo `client_names.resolve_source` as the
+ * client-priority route sends it: the owning agent's name, else the
+ * address's; `null` when only the address is known. */
+function demoDeviceName(addr) {
+  const agent = handleGetClients().find((a) => a.source_addrs?.[0] === addr);
+  const shown = (agent ? demoAgentName(agent) : demoAddressName(addr)).display_name;
+  return shown === addr ? null : shown;
+}
+
 const CLIENT_NAME_RE = /^\/v1\/client-names\/([^/]+)\/([^/]+)$/;
 
 /** The path key, validated like `routers/client_names.py`'s `_key`. */
@@ -2263,8 +2272,8 @@ const DEMO_HOLD_ADDR = "10.10.0.21";
 /** WP CAP-503-FIX-1b: `GET /v1/client-priority` (CAP-503-FIX-1a). While the
  * hold lasts (`DEMO_HOLD_POLLS` job polls): holding, the device seen just
  * now (the screenshot clock is frozen, so `resume_at` is stable), named like
- * the real route (the Clients page name, `null` when none is set: the UI
- * then shows the address). After it: not holding, the last sighting one
+ * the real route (as in "Loading now": the Clients page name, else the
+ * agent's; `null` = only the address is known). After it: not holding, the last sighting one
  * idle gap before the end. Without the scenario: never held. */
 function handleGetClientPriority() {
   const now = Date.now();
@@ -2279,7 +2288,7 @@ function handleGetClientPriority() {
     resume_at: holding ? utcIsoSeconds(now + 120_000) : null,
     idle_gap_seconds: 120,
     clients: holding
-      ? [{ addr: DEMO_HOLD_ADDR, name: demoAddressName(DEMO_HOLD_ADDR).name, miss_bytes_per_second: 9_400_000 }]
+      ? [{ addr: DEMO_HOLD_ADDR, name: demoDeviceName(DEMO_HOLD_ADDR), miss_bytes_per_second: 9_400_000 }]
       : [],
     paused_job_ids: ids((j) => j.status === "paused" && j.pause_reason === "client"),
     override_job_ids: ids((j) => (j.status === "queued" || j.status === "running") && j.client_override === true),

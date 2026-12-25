@@ -40,6 +40,23 @@ test("the scenario: holding for the online agent's address, one paused for it, o
   assert.equal(byId(list, 900001).client_override, true);
 });
 
+test("MUTATION PIN: the hold and Loading now name the device the same, also after a rename (CAP503-NAME-1)", async () => {
+  const loadingNow = async () => {
+    const live = await demoRequest("GET", "/v1/throughput/live");
+    return live.loading_sources.find((s) => s.addresses.includes("10.10.0.21")).name;
+  };
+  const holdName = async () => (await hold()).clients[0].name;
+  assert.equal(await loadingNow(), "workshop-pc");
+  assert.equal(await holdName(), "workshop-pc");
+  await demoRequest("PUT", "/v1/client-names/ip/10.10.0.21", { body: { name: "Workshop" } });
+  assert.equal(await loadingNow(), "Workshop");
+  assert.equal(await holdName(), "Workshop");
+  await demoRequest("DELETE", "/v1/client-names/ip/10.10.0.21");
+  // Without the agent only the address is left: no name, the text shows the address.
+  await demoRequest("DELETE", "/v1/clients/workshop-pc");
+  assert.equal(await holdName(), null);
+});
+
 test("MUTATION PIN: during the hold a new prefill, a cached check and a GC job stay queued", async () => {
   const [ref] = await demoRequest("POST", "/v1/prefill", { body: { appids: [AURORA] } });
   assert.equal(ref.status, "queued");
