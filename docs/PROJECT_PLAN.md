@@ -526,7 +526,7 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
     - rc24.1, fixes only (night run 2026-12-25, cut by the orchestrator;
       no api, core or dns code, so no ADR-0016 exception):
       - [x] NOTIFY-SWITCH-1 with SERVER-SWITCH-NITS-1 (app)
-      - [ ] WEB-NITS-RC241 (web: CCARD-LOADING-1, DESIGN-NITS-2, -3,
+      - [x] WEB-NITS-RC241 (web: CCARD-LOADING-1, DESIGN-NITS-2, -3,
         STATE-TRUTH-NITS-1, DL-CARD-NITS-2, TOAST-WIDTH-1: a long toast
         on phones took only half the screen)
       - [ ] APP-NITS-RC241 (app: ANDROID-TWIN-NITS-1, STATE-TRUTH-NITS-2,
