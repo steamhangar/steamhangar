@@ -2600,6 +2600,9 @@ FINISH-AGENT-1 in parallel; FINISH-VERIFY-1 last.
 Follow-ups, not in rc25: **FINISH-ORIGIN-1** (show why a job started; web and
 app, own exception), **FINISH-GAP-1** (a download started less than about 10
 minutes before the shutdown is not reported).
+- **AGENT-DUP-LIB-1 (agent, S, older bug):** an unfinished or empty-named
+  manifest in the first Steam library hides a complete copy of the same game
+  in a later one, so the game is missing from the installed list.
 
 **DESIGN-CHECK-1 (done 2026-12-25, audit only):** rc23 demo measured in
 Chromium at 1440/1000/390/320 px, in empty, loading, error and offline
