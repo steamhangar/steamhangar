@@ -346,7 +346,10 @@ import time
 #: failures from before the upgrade are not retried. A v35 file is refused by
 #: older code (the downgrade guard), so a rollback to a v34 build needs the
 #: database backup taken before the upgrade.
-SCHEMA_VERSION = 35
+#: v36 (WP FINISH-API-1c, ADR-0032): ``agent_reports`` gained ``app_states``
+#: (the apps a PC reports as not plainly installed), through the same
+#: unconditional per-column step as v24. No data step; existing rows keep NULL.
+SCHEMA_VERSION = 36
 
 _DDL = """
 CREATE TABLE IF NOT EXISTS schema_version (
@@ -527,7 +530,13 @@ CREATE TABLE IF NOT EXISTS agent_reports (
     -- loopback/link-local). NULL when it stated none (agents from before
     -- v24); correlation then falls back to source_addr unless that is a
     -- forwarding hop (agent_reports.effective_addrs).
-    local_addrs             TEXT
+    local_addrs             TEXT,
+    -- v36 (WP FINISH-API-1c, ADR-0032): the apps whose Steam StateFlags are
+    -- not exactly 4 (plainly installed), a JSON array of
+    -- {"appid", "state_flags"[, "bytes_total"]}. NULL when the agent stated
+    -- none (also every agent from before v36). Raw values: the server decides
+    -- what they mean (finish_list.is_unfinished).
+    app_states              TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_agent_reports_client_time
@@ -1429,13 +1438,16 @@ _POST_V1_AGENT_REPORT_COLUMNS = (
     ("report_interval_seconds", "INTEGER"),
     # v24 (WP AGENT-ADDR-1)
     ("local_addrs", "TEXT"),
+    # v36 (WP FINISH-API-1c)
+    ("app_states", "TEXT"),
 )
 
 
 def _add_missing_agent_report_columns(conn: sqlite3.Connection) -> None:
-    """v1->v24 migration step: add ``agent_reports.source_addr`` (v9, WP 3.11),
-    ``agent_version`` / ``report_interval_seconds`` (v17, WP AGENT-FEAT-1) and
-    ``local_addrs`` (v24, WP AGENT-ADDR-1).
+    """v1->v36 migration step: add ``agent_reports.source_addr`` (v9, WP 3.11),
+    ``agent_version`` / ``report_interval_seconds`` (v17, WP AGENT-FEAT-1),
+    ``local_addrs`` (v24, WP AGENT-ADDR-1) and ``app_states`` (v36, WP
+    FINISH-API-1c).
 
     Guarded per column via ``PRAGMA table_info`` for exactly the reasons
     ``_add_missing_job_columns`` spells out, and carrying an explicit type for

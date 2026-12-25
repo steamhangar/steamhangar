@@ -1,15 +1,18 @@
 """The finish list: prefills vault-api completes on its own (ADR-0032).
 
-This is the list core and the retry of failed miss-triggered prefills (WP
-FINISH-API-1b, behaviour 1 of the ADR's freeze exception). Before it, a
+The list core and the retry of failed miss-triggered prefills came with WP
+FINISH-API-1b (behaviour 1 of the ADR's freeze exception). Before it, a
 miss-triggered prefill that failed ("Timeout connecting to Steam") was only
 tried again on a new miss, which never comes once the PC is off.
 
 * **Feed** (``note_miss_job``): the miss trigger notes every job it queued.
 * **Deletion** (``cancel_deleted``): a game deleted from the cache is not
   loaded again by a retry; only a new miss watches it again.
-* **Tick** (``tick``, once per scheduler tick): reads what became of the noted
-  jobs, then queues at most ONE retry through ``jobs.enqueue_prefill``. A
+* **PC feed** (WP FINISH-API-1c): apps a PC reports as unfinished get a row
+  with source ``agent``. Such a row is watched but NEVER started here: the
+  start rules (offline, window, cap, space) are WP FINISH-API-1d.
+* **Tick** (``tick``, once per scheduler tick): takes in what the PCs report,
+  reads what became of the noted jobs, then queues at most ONE retry through ``jobs.enqueue_prefill``. A
   retry runs day or night (the schedule window is not consulted, like the miss
   trigger itself) and neither reads nor moves the trigger's cooldown.
 
@@ -30,26 +33,38 @@ from __future__ import annotations
 
 import logging
 import sqlite3
-from collections.abc import Collection
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Protocol
 
-from vault_api import jobs, tool_apps
+from vault_api import agent_reports, jobs, tool_apps
 from vault_api.config import Settings
 
 logger = logging.getLogger(__name__)
 
-#: ``finish_list.source``. ``agent`` (a PC lists the app as unfinished) is
-#: reserved for the PC part of ADR-0032.
+#: ``finish_list.source``: the miss trigger, or a PC lists the app as
+#: unfinished.
 SOURCE_MISS = "miss"
+SOURCE_AGENT = "agent"
 
-#: ``finish_list.state``. Everything but ``open`` is closed. The ADR's other
-#: closed states (``not_cached``, ``unlisted``) belong to the PC part.
+#: ``finish_list.state``. Everything but ``open`` is closed. The ADR's
+#: ``not_cached`` belongs to the start rules (WP FINISH-API-1d).
 STATE_OPEN = "open"
 STATE_DONE = "done"
 STATE_NOT_OWNED = "not_owned"
 STATE_CANCELLED = "cancelled"
 STATE_GAVE_UP = "gave_up"
+#: No PC lists the app any more, but it was started for a PC within
+#: ``STARTED_WINDOW`` and must still count for the daily cap.
+STATE_UNLISTED = "unlisted"
+
+#: How long a start for a PC is remembered (``first_started_at``).
+STARTED_WINDOW = timedelta(hours=24)
+
+#: Steam ``StateFlags`` bits (assumptions of ADR-0032, to be measured).
+_UPDATE_STARTED = 1024
+_NOT_UNFINISHED = 1 | 2048 | 4096
 
 #: Wait after the first, second, third and fourth failure. The next failure
 #: gives up. Constants on purpose (ADR-0032: no new settings).
@@ -68,6 +83,37 @@ _CLOSING_STATES = {
     jobs.STATUS_NOT_OWNED: STATE_NOT_OWNED,
     jobs.STATUS_CANCELLED: STATE_CANCELLED,
 }
+
+
+def is_unfinished(state_flags: int) -> bool:
+    """Has Steam started, and not finished, downloading this app? The one place
+    that interprets ``StateFlags``."""
+    return bool(state_flags & _UPDATE_STARTED) and not state_flags & _NOT_UNFINISHED
+
+
+class ClientSnapshot(Protocol):
+    """What the list needs of a PC's newest report
+    (``scheduler.FreshClientSnapshot``)."""
+
+    @property
+    def reported_at(self) -> str: ...
+    @property
+    def report_interval_seconds(self) -> int | None: ...
+    @property
+    def app_states(self) -> tuple[agent_reports.AppState, ...]: ...
+
+
+#: ``event_sweep.is_cached_and_current``: (conn, appid, since).
+IsCurrent = Callable[[sqlite3.Connection, int, str], bool]
+
+
+@dataclass(frozen=True)
+class _Listing:
+    """One app at least one PC lists as unfinished."""
+
+    #: Newest ``reported_at`` of the PCs listing it.
+    newest_report: str
+    any_offline: bool
 
 
 @dataclass(frozen=True)
@@ -130,24 +176,155 @@ def cancel_deleted(conn: sqlite3.Connection, appids: Collection[int]) -> list[in
     return cancelled
 
 
-def tick(conn: sqlite3.Connection, settings: Settings, now: datetime) -> TickResult:
-    """One step: settle every open row, drop the closed ones, start one retry."""
+def _listings(
+    clients: Sequence[ClientSnapshot], started_at: datetime | None, now: datetime
+) -> dict[int, _Listing]:
+    """The unfinished apps of all PCs. Steam tool apps are left out.
+
+    A PC is offline by ``agent_reports.presence``, counted from its last report
+    or from the start of vault-api, whichever is later.
+    """
+    listings: dict[int, _Listing] = {}
+    for client in clients:
+        appids = [
+            state.appid
+            for state in client.app_states
+            if is_unfinished(state.state_flags) and not tool_apps.is_tool_app(state.appid)
+        ]
+        reported = jobs.parse_utc_iso(client.reported_at)
+        if not appids or reported is None:
+            continue
+        silent_since = max(reported, started_at) if started_at is not None else reported
+        state, _offline_after = agent_reports.presence(
+            jobs.to_utc_iso(silent_since), client.report_interval_seconds, now
+        )
+        report = jobs.to_utc_iso(reported)
+        for appid in appids:
+            known = listings.get(appid, _Listing(report, False))
+            listings[appid] = _Listing(
+                newest_report=max(known.newest_report, report),
+                any_offline=known.any_offline or state == "offline",
+            )
+    return listings
+
+
+def _feed_clients(
+    conn: sqlite3.Connection, listings: dict[int, _Listing], now: datetime
+) -> None:
+    """Open a row for every listed app that has none, and reopen a row that
+    gave up once somebody uses the PC again. Every other row stays as it is;
+    a ``miss`` row in particular keeps its source."""
+    if not listings:
+        return
+    opened: list[int] = []
+    reopened: list[int] = []
+    with jobs.immediate_transaction(conn):
+        rows = {
+            int(row["appid"]): row
+            for row in conn.execute("SELECT appid, state, closed_at FROM finish_list")
+        }
+        for appid in sorted(listings):
+            listing = listings[appid]
+            row = rows.get(appid)
+            if row is None or row["state"] == STATE_UNLISTED:
+                # Listed (again): a new count; first_started_at is kept, so a
+                # listing that comes and goes cannot get around the daily cap.
+                conn.execute(
+                    """
+                    INSERT INTO finish_list (appid, source, state, added_at, attempts)
+                    VALUES (?, ?, ?, ?, 0)
+                    ON CONFLICT(appid) DO UPDATE SET
+                        source = excluded.source, state = excluded.state,
+                        added_at = excluded.added_at, attempts = excluded.attempts,
+                        job_id = NULL, next_try_at = NULL, closed_at = NULL
+                    """,
+                    (appid, SOURCE_AGENT, STATE_OPEN, jobs.to_utc_iso(now)),
+                )
+                opened.append(appid)
+            elif (
+                row["state"] == STATE_GAVE_UP
+                and row["closed_at"] is not None
+                and listing.newest_report > str(row["closed_at"])
+                and not listing.any_offline
+            ):
+                # One more try per PC session, not five.
+                conn.execute(
+                    "UPDATE finish_list SET state = ?, source = ?, attempts = ?, "
+                    "job_id = NULL, next_try_at = NULL, closed_at = NULL WHERE appid = ?",
+                    (STATE_OPEN, SOURCE_AGENT, MAX_ATTEMPTS - 1, appid),
+                )
+                reopened.append(appid)
+    if opened or reopened:
+        logger.info(
+            "finish-list: unfinished on a PC: new %s, open again %s.", opened, reopened
+        )
+
+
+def _remove(conn: sqlite3.Connection, listed: Collection[int], now: datetime) -> None:
+    """Drop the rows no PC lists any more, except open ``miss`` rows. A row
+    started for a PC in the last 24 hours stays as ``unlisted`` until then."""
+    remembered = jobs.to_utc_iso(now - STARTED_WINDOW)
+    with jobs.immediate_transaction(conn):
+        for row in conn.execute(
+            "SELECT appid, source, state, first_started_at FROM finish_list"
+        ).fetchall():
+            appid = int(row["appid"])
+            if appid in listed or (
+                row["source"] == SOURCE_MISS and row["state"] == STATE_OPEN
+            ):
+                continue
+            started = row["first_started_at"]
+            if started is None or str(started) <= remembered:
+                conn.execute("DELETE FROM finish_list WHERE appid = ?", (appid,))
+            elif row["state"] != STATE_UNLISTED:
+                conn.execute(
+                    "UPDATE finish_list SET state = ?, closed_at = ? WHERE appid = ?",
+                    (STATE_UNLISTED, jobs.to_utc_iso(now), appid),
+                )
+
+
+def tick(
+    conn: sqlite3.Connection,
+    settings: Settings,
+    now: datetime,
+    *,
+    clients: Sequence[ClientSnapshot] = (),
+    started_at: datetime | None = None,
+    is_current: IsCurrent | None = None,
+) -> TickResult:
+    """One step: take in the PCs' lists, settle every open row, drop what is not
+    needed any more, start one retry.
+
+    ``clients`` are the newest reports that count (``scheduler`` applies the
+    age limit), ``started_at`` is the start of vault-api.
+    """
     if not settings.miss_trigger_enabled:
         return TickResult()
+
+    listings = _listings(clients, started_at, now)
+    try:
+        _feed_clients(conn, listings, now)
+    except Exception:
+        # The retries below do not depend on it.
+        logger.exception("finish-list: could not take in the PCs' lists.")
 
     closed: list[tuple[int, str]] = []
     waiting: list[int] = []
     busy = False
-    appids = [
-        int(row["appid"])
-        for row in conn.execute(
-            "SELECT appid FROM finish_list WHERE state = ? ORDER BY added_at, appid",
-            (STATE_OPEN,),
-        )
-    ]
-    for appid in appids:
+    rows = conn.execute(
+        "SELECT appid, job_id FROM finish_list WHERE state = ? ORDER BY added_at, appid",
+        (STATE_OPEN,),
+    ).fetchall()
+    # Only a row without a job asks for it.
+    not_owned = (
+        jobs.not_owned_appids(conn, now)
+        if any(row["job_id"] is None for row in rows)
+        else set()
+    )
+    for row in rows:
+        appid = int(row["appid"])
         try:
-            outcome = _settle(conn, appid, now)
+            outcome = _settle(conn, appid, now, is_current, not_owned)
         except Exception:
             # One bad row must not keep the others from being settled.
             logger.exception("finish-list: could not settle app %d; skipped.", appid)
@@ -158,14 +335,10 @@ def tick(conn: sqlite3.Connection, settings: Settings, now: datetime) -> TickRes
             waiting.append(appid)
         busy = busy or outcome.busy
 
-    if conn.execute(
-        "SELECT 1 FROM finish_list WHERE state != ? LIMIT 1", (STATE_OPEN,)
-    ).fetchone():
-        # No PC lists apps yet (the ADR's PC part), so a closed row (also one
-        # closed by a deletion) has no further use: the next trigger writes a
-        # fresh one.
-        with jobs.immediate_transaction(conn):
-            conn.execute("DELETE FROM finish_list WHERE state != ?", (STATE_OPEN,))
+    try:
+        _remove(conn, listings.keys(), now)
+    except Exception:
+        logger.exception("finish-list: could not drop rows no longer needed.")
 
     started = None if busy else _start_one(conn, now)
     return TickResult(closed=tuple(closed), waiting=tuple(waiting), started=started)
@@ -180,21 +353,32 @@ class _Outcome:
     busy: bool = False
 
 
-def _settle(conn: sqlite3.Connection, appid: int, now: datetime) -> _Outcome:
+def _settle(
+    conn: sqlite3.Connection,
+    appid: int,
+    now: datetime,
+    is_current: IsCurrent | None,
+    not_owned: Collection[int],
+) -> _Outcome:
     """Apply the outcome of the app's newest prefill job to its open row.
+
+    A row without a job (from a PC) adopts the app's active one; without any,
+    it is over when the cache was confirmed current since the row was added,
+    or when the account does not own the app.
 
     Read and write share one ``BEGIN IMMEDIATE``: a manual Retry arrives on an
     HTTP thread and must land either before or after this decision.
     """
     with jobs.immediate_transaction(conn):
         row = conn.execute(
-            "SELECT job_id, attempts, next_try_at FROM finish_list "
+            "SELECT job_id, attempts, next_try_at, added_at FROM finish_list "
             "WHERE appid = ? AND state = ?",
             (appid, STATE_OPEN),
         ).fetchone()
-        if row is None or row["job_id"] is None:
+        if row is None:
             return _Outcome()
-        job_id = int(row["job_id"])
+        # 0 = no job yet; real ids start at 1.
+        job_id = int(row["job_id"] or 0)
         attempts = int(row["attempts"])
         counted = row["next_try_at"] is not None
 
@@ -206,6 +390,19 @@ def _settle(conn: sqlite3.Connection, appid: int, now: datetime) -> _Outcome:
             """,
             (appid, jobs.JOB_TYPE_PREFILL, job_id),
         ).fetchone()
+
+        if job_id == 0 and (job is None or job["status"] not in jobs.ACTIVE_STATUSES):
+            if is_current is not None and is_current(conn, appid, str(row["added_at"])):
+                over = STATE_DONE
+            elif appid in not_owned:
+                over = STATE_NOT_OWNED
+            else:
+                return _Outcome()
+            conn.execute(
+                "UPDATE finish_list SET state = ?, closed_at = ? WHERE appid = ?",
+                (over, jobs.to_utc_iso(now), appid),
+            )
+            return _Outcome(closed=over)
 
         if job is not None and int(job["id"]) > job_id:
             # A manual Retry, a sweep, or our own retry whose job_id a crash
@@ -267,15 +464,19 @@ def _settle(conn: sqlite3.Connection, appid: int, now: datetime) -> _Outcome:
 def _start_one(conn: sqlite3.Connection, now: datetime) -> int | None:
     """Queue the oldest due retry; ``None`` when nothing is due.
 
+    ``miss`` rows only: a PC's row must pass the start rules of ADR-0032 first,
+    and those come with WP FINISH-API-1d.
+
     A row that cannot be queued is skipped, so it never blocks the next one.
     """
     rows = conn.execute(
         """
         SELECT appid, attempts FROM finish_list
-        WHERE state = ? AND next_try_at IS NOT NULL AND next_try_at <= ?
+        WHERE state = ? AND source = ?
+          AND next_try_at IS NOT NULL AND next_try_at <= ?
         ORDER BY added_at, appid
         """,
-        (STATE_OPEN, jobs.to_utc_iso(now)),
+        (STATE_OPEN, SOURCE_MISS, jobs.to_utc_iso(now)),
     ).fetchall()
     for row in rows:
         appid = int(row["appid"])

@@ -861,6 +861,13 @@ nothing new in kind — the same LAN addresses are already in the event log and
 the access logs — but they now reach the database for every agent PC even
 when the event log is off.
 
+**Agents also report unfinished games (WP FINISH-API-1c, ADR-0032).** Since
+schema v36 a report may carry `app_states` (app id, Steam's state number and
+download size of games that are not plainly installed), so vault-api also
+learns which games somebody has only started to install; it is stored and
+deleted with the report, appears in no API answer, and holds no path, file name
+or Steam account.
+
 **The plain access logs carry the same addresses (WP D15a).** Every line of
 vault-core's human-readable `vault` access log (port 80, on stdout, i.e.
 `docker logs vault-core`) ends with `client=$remote_addr`, the same field

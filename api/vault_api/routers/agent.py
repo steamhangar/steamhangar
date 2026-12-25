@@ -25,10 +25,13 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, field_v
 
 from vault_api import agent_reports, is_valid_version
 from vault_api.agent_reports import (
+    MAX_APP_STATES,
     MAX_APPIDS_PER_REPORT,
+    MAX_BYTES_TOTAL,
     MAX_CLIENT_ID_LENGTH,
     MAX_LOCAL_ADDRS,
     MAX_REPORT_INTERVAL_SECONDS,
+    MAX_UINT32,
     MIN_REPORT_INTERVAL_SECONDS,
 )
 from vault_api.auth import require_api_key
@@ -36,6 +39,18 @@ from vault_api.deps import DbOpener, db_opener, get_agent_report_keep
 from vault_api.validation import AppId
 
 router = APIRouter(dependencies=[Depends(require_api_key)], tags=["agent"])
+
+
+class AppStateIn(BaseModel):
+    """One app whose Steam ``StateFlags`` are not exactly 4 (ADR-0032). Whole
+    JSON numbers only: ``true``, ``6.0`` and ``"6"`` are refused."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    appid: Annotated[StrictInt, Field(ge=1, le=MAX_UINT32)]
+    state_flags: Annotated[StrictInt, Field(ge=0, le=MAX_UINT32)]
+    #: The size of the whole download, when Steam knows it.
+    bytes_total: Annotated[StrictInt, Field(ge=1, le=MAX_BYTES_TOTAL)] | None = None
 
 
 class InstalledReportRequest(BaseModel):
@@ -79,6 +94,12 @@ class InstalledReportRequest(BaseModel):
     #: unspecified, multicast and zone ids are refused (the agent never sends
     #: them). Absent, ``null`` or ``[]``: fall back to the TCP peer.
     local_addrs: list[StrictStr] | None = Field(default=None, max_length=MAX_LOCAL_ADDRS)
+
+    #: WP FINISH-API-1c (schema v36, ADR-0032), optional: the apps that are not
+    #: plainly installed, with Steam's raw state, so vault-api can finish a
+    #: download the PC left behind. Never part of ``appids`` or of the diff.
+    #: Absent, ``null`` or ``[]``: this PC states nothing.
+    app_states: list[AppStateIn] | None = Field(default=None, max_length=MAX_APP_STATES)
 
     @field_validator("local_addrs")
     @classmethod
@@ -211,6 +232,10 @@ def report_installed_apps(
             agent_version=body.agent_version,
             report_interval_seconds=body.report_interval_seconds,
             local_addrs=body.local_addrs,
+            app_states=[
+                agent_reports.AppState(state.appid, state.state_flags, state.bytes_total)
+                for state in body.app_states or ()
+            ],
         )
 
     return InstalledReportResponse(

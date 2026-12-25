@@ -366,6 +366,9 @@ class FreshClientSnapshot:
     client_id: str
     reported_at: str
     appids: list[int]
+    #: WP FINISH-API-1c: for ``finish_list`` only, like ``app_states``.
+    report_interval_seconds: int | None = None
+    app_states: tuple[agent_reports.AppState, ...] = ()
 
 
 def fresh_client_snapshots(
@@ -439,6 +442,8 @@ def fresh_client_snapshots(
                 client_id=client_id,
                 reported_at=snapshot.reported_at,
                 appids=snapshot.appids,
+                report_interval_seconds=snapshot.report_interval_seconds,
+                app_states=snapshot.app_states,
             )
         )
 
@@ -1232,6 +1237,10 @@ class PrefillScheduler:
         #: only — mutated only from ``_tick``, same as
         #: ``_warned_cached_sweep_gc_risk`` above.
         self._logged_resolved_schedule = False
+        #: WP FINISH-API-1c (ADR-0032): the first tick's time, i.e. the start
+        #: of vault-api. No PC is judged offline for a silence that vault-api
+        #: itself caused.
+        self._started_at: datetime | None = None
 
     # -- accessors ---------------------------------------------------------
 
@@ -1357,6 +1366,8 @@ class PrefillScheduler:
         miss it discovers can enqueue work the prefill sweep would then see.
         """
         now = self._clock()
+        if self._started_at is None:
+            self._started_at = now
 
         # Settings-API work package (ADR-0009 decision 6): resolve DB
         # overrides > env > default ONCE per tick, using the connection this
@@ -1427,10 +1438,21 @@ class PrefillScheduler:
                 self._tick_seconds,
             )
 
-        # WP FINISH-API-1b (ADR-0032): retry failed miss-triggered prefills.
-        # After the event sweep, which feeds the list; own try like the others.
+        # WP FINISH-API-1b/1c (ADR-0032): retry failed miss-triggered prefills
+        # and note what PCs left unfinished. After the event sweep, which feeds
+        # the list; own try like the others.
         try:
-            finish_list.tick(conn, effective, now)
+            clients, _excluded = fresh_client_snapshots(
+                conn, now, effective.schedule_client_stale_days
+            )
+            finish_list.tick(
+                conn,
+                effective,
+                now,
+                clients=clients,
+                started_at=self._started_at,
+                is_current=event_sweep.is_cached_and_current,
+            )
         except Exception:
             logger.exception(
                 "Finish list failed (ADR-0032). The thread survives and retries "

@@ -70,6 +70,12 @@ MAX_SOURCE_ADDR_LENGTH = 64
 #: host name with several A/AAAA records; mirrored by ``agent/go/report``.
 MAX_LOCAL_ADDRS = 8
 
+#: Limits of ``app_states`` (schema v36, WP FINISH-API-1c, ADR-0032), mirrored
+#: by the agent, which filters before it sends.
+MAX_APP_STATES = 500
+MAX_UINT32 = 4_294_967_295
+MAX_BYTES_TOTAL = 1_000_000_000_000_000
+
 #: How many removed/added ids a single log line prints before it summarizes.
 _LOG_ID_SAMPLE = 50
 
@@ -96,6 +102,17 @@ Presence = Literal["online", "offline"]
 
 
 @dataclass(frozen=True)
+class AppState:
+    """One app a PC reports as not plainly installed (raw Steam values)."""
+
+    appid: int
+    #: ``StateFlags`` of the app's manifest, uninterpreted.
+    state_flags: int
+    #: ``BytesToDownload``: the whole download, not what is left.
+    bytes_total: int | None = None
+
+
+@dataclass(frozen=True)
 class StoredSnapshot:
     """One ``agent_reports`` row as read back.
 
@@ -111,6 +128,8 @@ class StoredSnapshot:
     #: would have accepted (a hand-edited row) -- see ``_stored_version``.
     agent_version: str | None = None
     report_interval_seconds: int | None = None
+    #: Schema v36; ``()`` when the agent stated none or the value is unusable.
+    app_states: tuple[AppState, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -254,6 +273,56 @@ def _decode_local_addrs(raw: object) -> list[str] | None:
     except (ValueError, TypeError):
         return None
     return addrs or None
+
+
+def _in_range(value: object, low: int, high: int) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
+
+
+def normalize_app_states(states: Iterable[AppState]) -> list[AppState]:
+    """Validate an ``app_states`` list; sorted by app id, the first entry of a
+    repeated app wins. Raises ``ValueError`` outside the ADR-0032 limits."""
+    by_appid: dict[int, AppState] = {}
+    for count, state in enumerate(states, start=1):
+        if count > MAX_APP_STATES:
+            raise ValueError(f"app_states holds at most {MAX_APP_STATES} entries")
+        if not (
+            _in_range(state.appid, 1, MAX_UINT32)
+            and _in_range(state.state_flags, 0, MAX_UINT32)
+            and (state.bytes_total is None or _in_range(state.bytes_total, 1, MAX_BYTES_TOTAL))
+        ):
+            raise ValueError("app_states entry outside its allowed range")
+        by_appid.setdefault(state.appid, state)
+    return [by_appid[appid] for appid in sorted(by_appid)]
+
+
+def _encode_app_states(states: Sequence[AppState]) -> str | None:
+    """The stored form; ``None`` ("stated nothing") for an empty list."""
+    if not states:
+        return None
+    entries = []
+    for state in states:
+        entry = {"appid": state.appid, "state_flags": state.state_flags}
+        if state.bytes_total is not None:
+            entry["bytes_total"] = state.bytes_total
+        entries.append(entry)
+    return json.dumps(entries, separators=(",", ":"))
+
+
+def _decode_app_states(raw: object) -> tuple[AppState, ...]:
+    """A stored ``app_states`` column. A value the API would not have accepted
+    (a hand-edited row) reads as "the agent said nothing"."""
+    if not isinstance(raw, str):
+        return ()
+    try:
+        return tuple(
+            normalize_app_states(
+                AppState(entry["appid"], entry["state_flags"], entry.get("bytes_total"))
+                for entry in json.loads(raw)
+            )
+        )
+    except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
+        return ()
 
 
 def effective_addrs(
@@ -402,7 +471,7 @@ def latest_snapshot(conn: sqlite3.Connection, client_id: str) -> StoredSnapshot 
     row = conn.execute(
         """
         SELECT rowid AS rowid, reported_at, appids,
-               agent_version, report_interval_seconds
+               agent_version, report_interval_seconds, app_states
         FROM agent_reports
         WHERE client_id = ?
         ORDER BY rowid DESC
@@ -419,6 +488,7 @@ def latest_snapshot(conn: sqlite3.Connection, client_id: str) -> StoredSnapshot 
         appids=_decode_appids(row["appids"], client_id, rowid),
         agent_version=_stored_version(row["agent_version"]),
         report_interval_seconds=_stored_interval(row["report_interval_seconds"]),
+        app_states=_decode_app_states(row["app_states"]),
     )
 
 
@@ -467,6 +537,7 @@ def store_report(
     agent_version: str | None = None,
     report_interval_seconds: int | None = None,
     local_addrs: Sequence[str] | None = None,
+    app_states: Sequence[AppState] | None = None,
 ) -> ReportResult:
     """Store one full-list snapshot and diff it against the previous one.
 
@@ -511,12 +582,15 @@ def store_report(
         json.dumps(stated_addrs, separators=(",", ":")) if stated_addrs else None
     )
 
+    # Schema v36 (WP FINISH-API-1c): same again. No part of the diff below.
+    states = normalize_app_states(app_states or ())
+
     with immediate_transaction(conn):
         previous = latest_snapshot(conn, client_id)
         conn.execute(
             "INSERT INTO agent_reports (client_id, reported_at, appids, source_addr, "
-            "agent_version, report_interval_seconds, local_addrs) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "agent_version, report_interval_seconds, local_addrs, app_states) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 client_id,
                 reported_at,
@@ -525,6 +599,7 @@ def store_report(
                 agent_version,
                 report_interval_seconds,
                 stored_local,
+                _encode_app_states(states),
             ),
         )
         pruned = prune_reports(conn, client_id, keep)
@@ -543,13 +618,14 @@ def store_report(
     logger.info(
         "agent-report client=%r stored snapshot: reported_at=%s apps=%d "
         "first_report=%s added=%d removed=%d pruned=%d agent_version=%s "
-        "report_interval_seconds=%s source_addr=%s local_addrs=%s",
+        "report_interval_seconds=%s source_addr=%s local_addrs=%s app_states=%d",
         client_id, reported_at, len(stored), first_report,
         len(added), len(removed), pruned,
         agent_version if agent_version is not None else "-",
         report_interval_seconds if report_interval_seconds is not None else "-",
         stored_addr if stored_addr is not None else "-",
         ",".join(stated_addrs) if stated_addrs else "-",
+        len(states),
     )
     if removed:
         # Audit line, deliberately separate and explicit about the boundary:

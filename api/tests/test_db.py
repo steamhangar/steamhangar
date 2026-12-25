@@ -171,6 +171,8 @@ def test_agent_reports_is_one_row_per_report_snapshot(tmp_path) -> None:
             "report_interval_seconds",
             # schema v24 (WP AGENT-ADDR-1): the agent's stated LAN addresses.
             "local_addrs",
+            # schema v36 (WP FINISH-API-1c): apps not plainly installed.
+            "app_states",
         }
 
         conn.execute(
