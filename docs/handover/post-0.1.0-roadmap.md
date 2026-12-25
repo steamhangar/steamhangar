@@ -2825,7 +2825,8 @@ Follow-up of the rc23 wave 2 reviews (2026-11-21), rc24:
   `test_job_size_1`); `_with_eta` reports `eta_bytes_per_second=0.0` with
   source `live` for a non-running preview job whose ring rate is 0
   (cosmetic, clients ignore 0). **Done 2026-12-25** except the `_with_eta`
-  value (review PASS; open decision ETA-ZERO-1). Nits
+  value (review PASS), which followed as ETA-ZERO-1 (**done 2026-12-25**,
+  review PASS). Nits
   (**DL-STATS-NITS-2**): no test covers the rounding of `covered_seconds`
   with a fractional clock; at some narrow widths the caption wraps to a
   second line while the highest bucket is still running.

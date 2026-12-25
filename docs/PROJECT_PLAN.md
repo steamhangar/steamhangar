@@ -514,7 +514,7 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       - [x] CAP503-NAME-1
       - [x] DL-CARD-NITS-1 (with APP-DL-CARD-SHOT-1)
       - [ ] STATE-TRUTH-1-ANDROID
-      - [ ] ETA-ZERO-1 (ADR-0016 exception)
+      - [x] ETA-ZERO-1 (ADR-0016 exception)
       - [ ] META-PANEL-STALE-1
       - [ ] ANDROID-TWIN-DETAIL-1a
       - [ ] ANDROID-TWIN-DETAIL-1b
