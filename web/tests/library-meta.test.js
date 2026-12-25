@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import {
   applyMetaFilter,
   availableGenres,
+  metaChanged,
   normalizeMetaFilter,
   unknownNote,
   DEFAULT_META_FILTER,
@@ -151,6 +152,16 @@ test("availableGenres lists the ids in the data with labels", () => {
   const out = availableGenres([game(1, meta({ genres: [3, 1] })), game(2, meta({ genres: [999] })), game(3, null)]);
   assert.deepEqual(out.map((g) => g.id), [1, 999, 3]);
   assert.deepEqual(out.map((g) => g.label), ["Action", "Genre 999", "RPG"]);
+});
+
+test("metaChanged: only a change of `meta` counts, a missing meta equals null", () => {
+  const upd = (prev, curr) => ({ updated: [{ prev, curr }] });
+  assert.equal(metaChanged(upd(game(1, null), game(1, meta()))), true);
+  assert.equal(metaChanged(upd(game(1, meta()), game(1, meta({ genres: [2] })))), true);
+  assert.equal(metaChanged(upd(game(1, meta()), { ...game(1, meta()), size_bytes: 5 })), false);
+  assert.equal(metaChanged(upd({ appid: 1 }, game(1, null))), false);
+  assert.equal(metaChanged({ updated: [] }), false);
+  assert.equal(metaChanged(undefined), false);
 });
 
 test("wiring: library.js persists the filter in try/catch, says so in the panel without meta, shows the note", () => {
