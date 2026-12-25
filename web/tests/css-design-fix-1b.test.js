@@ -88,11 +88,12 @@ test("E-15: the /kit page's grids may shrink below the 400px frame", () => {
 });
 
 test("Shift+Tab: the root's top scroll padding is the topbar's height plus a gap", () => {
-  const pad = /scroll-padding-top:calc\((\d+)px \+ var\(--sp-3\) \+ env\(safe-area-inset-top, 0px\)\)/.exec(decls(app, ":root"));
-  assert.ok(pad, "scroll-padding-top on :root");
+  assert.match(decls(app, ":root"), /scroll-padding-top:calc\(var\(--topbar-h\) \+ var\(--sp-3\) \+ env\(safe-area-inset-top, 0px\)\)/);
+  const height = /--topbar-h:(\d+)px/.exec(decls(theme, ":root"));
+  assert.ok(height, "--topbar-h on :root");
   const bar = decls(app, ".topbar");
   const padding = Number(/padding:(\d+)px var\(--sp-4\)/.exec(bar)[1]);
   const border = Number(/border-bottom:(\d+)px/.exec(bar)[1]);
   const bell = Number(/height:(\d+)px/.exec(decls(app, ".iconbtn"))[1]);
-  assert.equal(Number(pad[1]), bell + 2 * padding + border);
+  assert.equal(Number(height[1]), bell + 2 * padding + border);
 });

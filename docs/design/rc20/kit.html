@@ -134,7 +134,8 @@ code{font:var(--fs-2) var(--mono);background:var(--raised);padding:1px 6px;borde
 .upd b{display:block;font-weight:500;color:var(--text)}
 .upd span{color:var(--dim)}
 .upd .btn{grid-column:2;justify-self:start}
-.now{background:color-mix(in srgb,var(--accent) 8%,var(--surface));border:1px solid color-mix(in srgb,var(--accent) 30%,var(--line));border-radius:var(--r-m);padding:10px 12px;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.now{background:color-mix(in srgb,var(--accent) 8%,var(--surface));border:1px solid color-mix(in srgb,var(--accent) 30%,var(--line));border-radius:var(--r-m);padding:10px 12px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--sp-1) 10px;align-items:center}
+.now>div{flex:1 1 4em;min-width:0}
 .now b{display:block;font-weight:500}
 .now span{font-size:var(--fs-2);color:var(--dim)}
 .now .spd{font:500 var(--fs-4) var(--mono);color:var(--accent);white-space:nowrap}

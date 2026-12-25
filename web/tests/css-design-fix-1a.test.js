@@ -43,9 +43,15 @@ const RING = /outline:2px solid var\(--accent\); outline-offset:2px/;
 test("E-1: on a phone the Filters popover and the update menu hang on the full row, not on their button", () => {
   const phone = blocks(kit, "@container lib (max-width:560px)").join("\n");
   assert.ok(phone, "the Library's phone container block");
-  for (const sel of [".kit .lib-filtersbtn", ".kit .lib-split"]) assert.match(decls(phone, sel), /position:static/, sel);
-  for (const sel of [".kit .lib-tools", ".kit .lib-head"]) assert.match(decls(phone, sel), /position:relative/, sel);
-  assert.match(decls(phone, ".kit .lib-meta.pop"), /left:0; right:auto/);
+  assert.match(decls(phone, ".kit .lib-split"), /position:static/);
+  assert.match(decls(phone, ".kit .lib-head"), /position:relative/);
+  // DESIGN-NITS-2: the Filters popover leaves its button only where the
+  // button (ends at 411px, 429px with touch sizes) can wrap to a second row.
+  assert.doesNotMatch(phone, /lib-filtersbtn|lib-meta/);
+  const narrow = blocks(kit, "@container lib (max-width:440px)").join("\n");
+  assert.match(decls(narrow, ".kit .lib-filtersbtn"), /position:static/);
+  assert.match(decls(narrow, ".kit .lib-tools"), /position:relative/);
+  assert.match(decls(narrow, ".kit .lib-meta.pop"), /left:0; right:auto/);
   // The popover never outgrows that row.
   assert.match(decls(kit, ".kit .lib-meta.pop"), /max-width:calc\(100cqi - 2 \* var\(--sp-2\)\)/);
 });

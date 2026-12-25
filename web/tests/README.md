@@ -4304,3 +4304,14 @@ the table. `about-android-twin.test.js`: the three new notes equal
   first answer after it does not announce "restored".
 - `clients-sheet-loading.test.js` (new): the PCs sheet does not say "No clients have
   reported yet." before an answer.
+
+### WP WEB-NITS-RC241 (rc24.1): small web nits
+
+- `web-nits-rc241.test.js` (new): the client card's speed wraps under the
+  title at doubled text; a long toast uses its max-width; onboarding's 44px touch targets; focus stops above
+  the Library's bulk bar; the Settings side nav sticks below the topbar.
+- `library-owned-wiring.test.js`: a stray "-" in a year field is cleared on
+  blur; Clear filters right after emptying the last year keeps the focus.
+- `downloads-state-truth.test.js`: the History retry gap ignores the wall
+  clock. `clients-sheet-loading.test.js`: the PCs sheet names the error.
+  `job-card-design.test.js`: a narrow pill copies its visible label only.

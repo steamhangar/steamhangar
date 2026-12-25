@@ -174,6 +174,8 @@ test("kit.css: the short label shows under 380px of the title row, the full word
   assert.ok(full, ".pfull rule");
   assert.match(full[1], /position:absolute;[^]*clip:rect\(0,0,0,0\);/);
   assert.doesNotMatch(full[1], /display:none|visibility/, "display:none would drop the accessible name");
+  // DL-CARD-NITS-2: copying a narrow pill takes the visible label only.
+  assert.match(full[1], /-webkit-user-select:none; user-select:none/);
 });
 
 test("MUTATION PIN: the Downloads view writes the speed line through fillJobSpeed", () => {

@@ -260,9 +260,13 @@
 .kit .ccard .upd .btn{ grid-column:2; justify-self:start; white-space:normal; text-align:left; line-height:1.2; }
 .kit .ccard .now{
   background:color-mix(in srgb, var(--accent) 8%, var(--surface)); border:1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
-  border-radius:var(--r-m); padding:10px var(--sp-3); display:flex; justify-content:space-between; gap:10px; align-items:center;
+  border-radius:var(--r-m); padding:10px var(--sp-3); display:flex; flex-wrap:wrap; justify-content:space-between; gap:var(--sp-1) 10px; align-items:center;
 }
-.kit .ccard .now > div{ min-width:0; }
+/* The title keeps at least 4em beside the speed; with less (doubled text in
+   the three-column card left it 22px) the speed goes under it. 64px at 100 %
+   text: fits beside a 99px speed in the narrowest box, 220px
+   (CCARD-LOADING-1; the Android card uses the same 4em). */
+.kit .ccard .now > div{ flex:1 1 4em; min-width:0; }
 .kit .ccard .now b{ display:block; font-weight:500; overflow-wrap:anywhere; }
 .kit .ccard .now span{ font-size:var(--fs-2); color:var(--dim); }
 .kit .ccard .now .spd{ font:500 var(--fs-4) var(--mono); color:var(--accent); white-space:nowrap; }
@@ -593,6 +597,7 @@
   .kit .job .pill .pfull{
     position:absolute; width:1px; height:1px; padding:0;
     overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0;
+    -webkit-user-select:none; user-select:none; /* copying takes the visible label only (DL-CARD-NITS-2) */
   }
 }
 .kit .job .nm{ font-size:var(--fs-4); font-weight:500; overflow-wrap:anywhere; }
@@ -714,7 +719,8 @@
 
 /* Section nav: flat items, no card borders; the state sits on the same
    line, right-aligned; selection is the accent glow. */
-.kit.view-settings .snav{ position:sticky; top:var(--sp-4); display:flex; flex-direction:column; gap:2px; min-width:0; }
+/* Sticks --sp-4 below the topbar, not behind it (DESIGN-NITS-3). */
+.kit.view-settings .snav{ position:sticky; top:calc(var(--topbar-h) + var(--sp-4) + env(safe-area-inset-top, 0px)); display:flex; flex-direction:column; gap:2px; min-width:0; }
 .kit.view-settings .snav-list{ display:flex; flex-direction:column; gap:2px; min-width:0; }
 .kit.view-settings .snav-item{
   display:flex; align-items:center; gap:10px; width:100%; min-width:0; text-align:left;
@@ -1114,13 +1120,10 @@
   .kit .lib-chips .fchip{ flex:none; }
   .kit .lib-chips .fchip:focus-visible{ outline-offset:-2px; }
   .kit .lib-tools{ margin-left:0; }
-  /* DESIGN-FIX-1a (E-1): both popovers are wider than what lies to the left
-     of their button here, so `right:0` on the button pushed them off the
-     screen. They hang on the full row instead: Filters from the left edge
-     of the tools, the update menu from the right edge of the page head. */
-  .kit .lib-filtersbtn, .kit .lib-split{ position:static; }
-  .kit .lib-tools, .kit .lib-head{ position:relative; }
-  .kit .lib-meta.pop{ left:0; right:auto; }
+  /* DESIGN-FIX-1a (E-1): the update menu can be wider than what lies to the
+     left of its button, so it hangs on the page head's right edge. */
+  .kit .lib-split{ position:static; }
+  .kit .lib-head{ position:relative; }
   .kit .sortg select{ max-width:150px; }
   .kit .lib-tools .btn{ padding-inline:10px; }
   /* The status line stacks: a "·" would start a wrapped line. */
@@ -1129,6 +1132,17 @@
      plain `> *::before`. */
   .kit .lib-stat > *::before,
   .kit .lib-stat > *:not([hidden]):not(:empty) ~ *:not([hidden]):not(:empty)::before{ display:none; }
+}
+
+/* E-1 for the Filters popover (340px): once its button can wrap to the start
+   of a second tools row, `right:0` on the button would push the popover off
+   the screen, so it hangs on the left edge of the tools. The button ends at
+   411px (429px with touch sizes) in the row; above that the popover stays at
+   its button (DESIGN-NITS-2). */
+@container lib (max-width:440px){
+  .kit .lib-filtersbtn{ position:static; }
+  .kit .lib-tools{ position:relative; }
+  .kit .lib-meta.pop{ left:0; right:auto; }
 }
 
 /* bulk bar text follows the scale; the bar's geometry stays app.css's */
