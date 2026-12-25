@@ -10,7 +10,10 @@
 //	{"client_id": "<1-64 char id>", "appids": [<int ge=1>, ...],
 //	 "agent_version": "<VER-1 grammar>",       (optional, WP AGENT-FEAT-1)
 //	 "report_interval_seconds": <60..86400>,   (optional, WP AGENT-FEAT-1)
-//	 "local_addrs": ["<IP literal>", ...]}     (optional, WP AGENT-ADDR-1)
+//	 "local_addrs": ["<IP literal>", ...],     (optional, WP AGENT-ADDR-1)
+//	 "app_states": [{"appid": <int>, "state_flags": <int>,
+//	                 "bytes_total": <int, optional>}, ...]}
+//	                                           (optional, WP FINISH-AGENT-1)
 //
 // The two optional presence fields are attached with Payload.WithPresence
 // and are only ever sent when they pass the server's own rules (see
@@ -20,11 +23,17 @@
 // the LAN addresses this PC uses toward the vault (agent/go/localaddr),
 // filtered to what the server accepts.
 //
-// A server that predates one of these optional fields (vault-api older than
+// app_states (WP FINISH-AGENT-1, ADR-0032) is attached with
+// Payload.WithAppStates: the raw StateFlags of every app that is not
+// plainly installed. The agent draws no conclusion from them.
+//
+// A server that predates one of the first three fields (vault-api older than
 // v0.1.0-rc17) rejects the whole report with a 422. The agent does not
 // resend without them (WP AGENT-RC8-COMPAT-1): agent/go/client returns an
 // error telling the operator to update vault-api (see that package's
 // "Servers older than this agent" section and client.MinServerVersion).
+// app_states is the one exception: a report refused for that field alone is
+// resent once without it.
 //
 // BuildReport mirrors the server's validation rules LOCALLY, so a
 // misconfigured agent fails fast with a clear message instead of spending a
@@ -61,6 +70,15 @@ const (
 	MaxReportIntervalSeconds = 24 * 60 * 60
 )
 
+// Limits of app_states (WP FINISH-AGENT-1, ADR-0032): the server answers
+// 422 for the whole report outside them, so WithAppStates filters first.
+const (
+	MaxAppStates  = 500
+	MaxStateAppID = 1<<32 - 1
+	MaxStateFlags = 1<<32 - 1
+	MaxBytesTotal = 1_000_000_000_000_000
+)
+
 // agentVersionGrammar mirrors vault_api's VER-1 version grammar
 // (api/vault_api/__init__.py _VERSION_GRAMMAR, also publish.yml's version
 // step): a letter or digit, then letters, digits and ". _ + -", at most 64
@@ -84,20 +102,89 @@ func ValidAgentVersion(v string) bool {
 // with omitempty: a value the server would refuse is left out rather than
 // sent (WithPresence), and a left-out field reads as "unknown" server-side.
 //
-// LocalAddrs (WP AGENT-ADDR-1) is omitted when empty (no usable address).
+// LocalAddrs (WP AGENT-ADDR-1) is omitted when empty (no usable address),
+// AppStates (WP FINISH-AGENT-1) when every app is plainly installed.
 type Payload struct {
-	ClientID              string   `json:"client_id"`
-	AppIDs                []int    `json:"appids"`
-	AgentVersion          *string  `json:"agent_version,omitempty"`
-	ReportIntervalSeconds *int     `json:"report_interval_seconds,omitempty"`
-	LocalAddrs            []string `json:"local_addrs,omitempty"`
+	ClientID              string     `json:"client_id"`
+	AppIDs                []int      `json:"appids"`
+	AgentVersion          *string    `json:"agent_version,omitempty"`
+	ReportIntervalSeconds *int       `json:"report_interval_seconds,omitempty"`
+	LocalAddrs            []string   `json:"local_addrs,omitempty"`
+	AppStates             []AppState `json:"app_states,omitempty"`
+}
+
+// AppState is one app_states entry: Steam's raw StateFlags of an app that
+// is not plainly installed, and the total size of its pending download
+// (BytesToDownload) when the manifest states a usable one.
+type AppState struct {
+	AppID      int  `json:"appid"`
+	StateFlags int  `json:"state_flags"`
+	BytesTotal *int `json:"bytes_total,omitempty"`
 }
 
 // OptionalFields are the JSON keys of the optional fields, in the order
 // they were added. agent/go/client names them in its "server too old"
 // error when a vault-api that predates one of them refuses it as unknown
-// (WP AGENT-RC8-COMPAT-1: the agent no longer resends without them).
-var OptionalFields = []string{"agent_version", "report_interval_seconds", "local_addrs"}
+// (WP AGENT-RC8-COMPAT-1: the agent no longer resends without them, except
+// for a report refused for app_states alone, WP FINISH-AGENT-1).
+var OptionalFields = []string{"agent_version", "report_interval_seconds", "local_addrs", "app_states"}
+
+// WithAppStates returns a copy of p carrying app_states (WP FINISH-AGENT-1,
+// ADR-0032): one entry per app whose StateFlags is not exactly 4, sorted by
+// app id, plus one note when entries were left out for the server's limits.
+//
+// apps and unnamed are acf.Discovery's Apps and Unnamed. Each app gets at
+// most one entry, taken from the manifest that also decides appids: the
+// first one in apps. A manifest without a name counts only when no manifest
+// with a name exists for the app, so it never contradicts a complete copy
+// in another library.
+//
+// An entry the server would refuse is dropped, an unusable bytes_total is
+// left out of its entry, and above MaxAppStates the highest app ids go: one
+// odd manifest must not cost the whole report. appids is not touched.
+func (p Payload) WithAppStates(apps, unnamed []acf.InstalledApp) (Payload, []string) {
+	p.AppStates = nil
+	seen := map[int]struct{}{}
+	var states []AppState
+	dropped := 0
+	for _, list := range [][]acf.InstalledApp{apps, unnamed} {
+		for _, app := range list {
+			id, err := strconv.Atoi(app.AppID)
+			if err != nil {
+				dropped++
+				continue
+			}
+			if _, dup := seen[id]; dup {
+				continue
+			}
+			seen[id] = struct{}{}
+			if app.StateFlags == acf.StateFlagFullyInstalled {
+				continue
+			}
+			if id < 1 || id > MaxStateAppID || app.StateFlags < 0 || app.StateFlags > MaxStateFlags {
+				dropped++
+				continue
+			}
+			state := AppState{AppID: id, StateFlags: app.StateFlags}
+			if b := app.BytesToDownload; b != nil && *b >= 1 && *b <= MaxBytesTotal {
+				total := *b
+				state.BytesTotal = &total
+			}
+			states = append(states, state)
+		}
+	}
+	sort.Slice(states, func(i, j int) bool { return states[i].AppID < states[j].AppID })
+	if len(states) > MaxAppStates {
+		dropped += len(states) - MaxAppStates
+		states = states[:MaxAppStates]
+	}
+	p.AppStates = states
+	if dropped > 0 {
+		return p, []string{fmt.Sprintf(
+			"%d app state(s) not sent: outside the value ranges or above the limit of %d entries", dropped, MaxAppStates)}
+	}
+	return p, nil
+}
 
 // WithLocalAddrs returns a copy of p carrying addrs as local_addrs (WP
 // AGENT-ADDR-1), keeping only entries the server accepts

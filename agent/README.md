@@ -512,6 +512,45 @@ newer ..."`. Update vault-api first, then the agents. (An old agent against
 a new server needs nothing: the fields are optional.) See "Server version
 required" below.
 
+### Unfinished downloads in every report (WP FINISH-AGENT-1)
+
+Every report also carries `app_states`: one entry per app whose `StateFlags`
+is not exactly `4`, so vault-api can finish a download a PC started and did
+not complete (`docs/adr/0032-finish-interrupted-downloads.md`):
+
+```json
+"app_states": [{"appid": 480, "state_flags": 1026, "bytes_total": 123456789}]
+```
+
+- **Raw values, no decision.** `state_flags` is Steam's own number and
+  `bytes_total` is `BytesToDownload` (the whole download, not what is left).
+  What they mean is decided by vault-api (ADR-0002).
+- **`appids` is unchanged.** An unfinished new game appears only in
+  `app_states`. An installed game with a pending update appears in both.
+- **A manifest without a `name`** (Steam may write one early in a download)
+  is used for `app_states` only, and only when no manifest with a name exists
+  for the same app. It never hides a complete copy in another library.
+- **One entry per app.** With several manifests of an app, the one that also
+  decides `appids` counts: the first one found.
+- **Limits**, the same as the server's, because one refused value would reject
+  the whole report:
+
+  | Value | Sent when | Otherwise |
+  |---|---|---|
+  | `appid` | 1 to 4294967295 | entry dropped |
+  | `state_flags` | 0 to 4294967295 | entry dropped |
+  | `bytes_total` | 1 to 1000000000000000 | this value left out |
+  | entries | at most 500, lowest app id first | the rest dropped |
+
+- **Left out when empty**, i.e. when every app is plainly installed.
+- **A manifest Steam is just writing** is read half and skipped with a
+  warning, like any corrupt one. The next report has it again.
+- **Against a vault-api that does not know the field:** the report is resent
+  once without `app_states`, see "Server version required" below.
+- **Log:** `report built` shows `app_states_count=...`. `report app states
+  note=...` says when entries were dropped or the server did not know the
+  field.
+
 ### LAN address in every report (WP AGENT-ADDR-1)
 
 Every report also carries `local_addrs`: the LAN address(es) this PC uses
@@ -655,7 +694,14 @@ code 1 in one-shot mode; `--loop` logs it every interval and keeps
 running) with the log line `report send failed error="server returned HTTP 422:
 vault-api is older than this agent and refuses the report field(s) ... -
 update vault-api to v0.1.0-rc17 or newer ..."`, which names the refused
-fields. Every other `422` is shown unchanged and never resent.
+fields. Every other `422` is shown unchanged and not resent, with one
+exception:
+
+**`app_states` (WP FINISH-AGENT-1)** is newer than rc17 and does not raise the
+minimum. When a server refuses the report and its `422` lists **nothing but**
+`app_states` as unknown, the report is resent **once**, at once, without that
+field, and is accepted as before. If the list holds any other error, nothing
+is resent.
 
 ### Exit codes
 
@@ -673,16 +719,23 @@ not exiting on one).
 
 ### What gets sent (ADR-0002) and the privacy boundary
 
-Every `report` run sends exactly two things to **your own vault-api, over
+Every `report` run sends the following to **your own vault-api, over
 your own network** (Tailscale/VPN/your reverse proxy — see plan §10; never
-to any third party, never to Valve): the **complete** list of currently
-installed Steam app ids (`go/acf.DiscoverInstalled` → `go/report.BuildReport`
-— filtered to `StateFlags & 4`, de-duplicated, sorted), and the configured
-`client_id`. Nothing else about the machine — no game names, no file
-paths, no usernames, no Steam account/session identifiers — leaves it;
-`InstalledApp.Name` is used only for local log/error messages
-(`go/report`'s validation errors), never included in the wire payload
-(`report.Payload` has exactly two JSON fields: `client_id`, `appids`).
+to any third party, never to Valve), and nothing else (`report.Payload`):
+
+- the configured `client_id`;
+- `appids`: the **complete** list of currently installed Steam app ids
+  (`go/acf.Discover` → `go/report.BuildReport` — filtered to
+  `StateFlags & 4`, de-duplicated, sorted);
+- the agent's version and report interval, and this PC's LAN address(es)
+  toward the vault (see the sections above);
+- `app_states`: app id, Steam's state number and the download size of games
+  that are not plainly installed. This includes a game somebody has only
+  started to install.
+
+No game names, no file paths, no usernames, no Steam account/session
+identifiers leave the machine; `InstalledApp.Name` is used only for local
+log/error messages (`go/report`'s validation errors).
 
 The agent is **stateless and dumb by design**: it does not remember what
 it reported last time, does not compute what changed, and does not decide
@@ -724,8 +777,9 @@ meaningfully protect a server from) — pinned by
 `TestReportInstalled_RetryAfterHeaderIsIgnored`, which sets a 3600s
 `Retry-After` and asserts the retry still happens almost immediately.
 Every OTHER `4xx` response (`401` bad key, `422` rejected body) is
-**never** retried — resending the identical request cannot fix either, and
-hammering the server on a genuine auth/validation failure would be
+**never** retried (a `422` for `app_states` alone is resent once without that
+field, see "Server version required" above) — resending the identical request
+cannot fix either, and hammering the server on a genuine auth/validation failure would be
 actively harmful. The backoff sleep itself is cancellable mid-wait (not
 just checked before it starts) — canceling the context passed to
 `ReportInstalled` (e.g. on SIGTERM in `--loop` mode) interrupts a pending
@@ -2085,7 +2139,7 @@ exactly what was just observed.
 format (VDF/ACF), used for:
 
 - `steamapps/appmanifest_<appid>.acf` — one installed app's metadata
-  (appid, name, StateFlags, SizeOnDisk).
+  (appid, name, StateFlags, SizeOnDisk, BytesToDownload).
 - `steamapps/libraryfolders.vdf` — the list of library folders (drives)
   Steam knows about.
 
@@ -2124,7 +2178,8 @@ The full documented bit table (SteamKit's `EAppState` enum, widely
 mirrored across community Steam tooling — only bit 4 was independently
 verified here) is reproduced next to `StateFlagFullyInstalled` in
 `go/acf/acf.go` (not `appmanifest.go`, where the constant is only
-*used*, not defined).
+*used*, not defined). Until WP FINISH-AGENT-1 that table listed the bits
+above 4096 three bits too low; nothing used them.
 
 `appid` and `StateFlags` are validated against a strict ASCII-digit
 grammar (see "Integer field grammar" below) — a value like `" 480 "` or
@@ -2153,7 +2208,7 @@ itself is platform-specific.
 
 ## Integer field grammar
 
-`appid`, `StateFlags`, and `SizeOnDisk` are validated with a strict
+`appid`, `StateFlags`, `SizeOnDisk` and `BytesToDownload` are validated with a strict
 grammar (`parseStrictUint` in `go/acf/strictuint.go`):
 
 **Accepted:** one or more ASCII digit characters (`0`-`9`), nothing else.
@@ -2171,8 +2226,8 @@ what it means for `SizeOnDisk`/`StateFlags`/`appid` specifically.
 validated with the same grammar; a value that fails it makes the whole
 manifest return a `*ParseError` (`DiscoverInstalled` then warns and skips
 that file, per the resilience contract below). `StateFlags` is likewise
-required and errors. `SizeOnDisk` is the one field that is tolerated —
-missing or ungrammatical, it becomes `nil` rather than failing the whole
+required and errors. `SizeOnDisk` and `BytesToDownload` are tolerated —
+missing or ungrammatical, they become `nil` rather than failing the whole
 record.
 
 This grammar mirrors `api/vault_api/deletion.py`'s `coerce_positive_id`
@@ -2226,11 +2281,12 @@ degrades instead:
 |---|---|
 | Missing/corrupt `libraryfolders.vdf` | Warn, fall back to treating `libraryRoot` as the only library |
 | Missing/corrupt `appmanifest_*.acf` (incl. non-grammatical `appid`/`StateFlags`) | Warn, skip that file |
+| `appmanifest_*.acf` without a `name`, otherwise valid | Warn, not in the installed list; kept in `Discovery.Unnamed` for `app_states` |
 | Library path listed but missing on disk | Warn, skip that library (`Discover` counts it as probed, not read; `report` refuses to post when **no** library was readable unless `--allow-empty` is given — see "vault-agent CLI" → "Configuration") |
 | Manifest listed by the directory scan but gone by the time it is read (dangling link, Steam mid-uninstall) | Warn with distinct "vanished between listing and reading it" wording (`errors.Is(err, fs.ErrNotExist)`), skip that file |
 | Duplicate appid across libraries | Warn, first occurrence wins |
 | Duplicate key at the same KeyValues nesting level (incl. a duplicated numbered library index) | Last occurrence silently wins (no warning — this is map-level parsing, not file discovery) |
-| Missing/non-grammatical `SizeOnDisk` | `SizeOnDisk` is `nil`, record still returned |
+| Missing/non-grammatical `SizeOnDisk` or `BytesToDownload` | That value is `nil`, record still returned |
 | Nesting deeper than 100 levels | Whole file treated as corrupt (`*ParseError` -> warn + skip) |
 | Leading UTF-8 BOM | Stripped transparently, no warning |
 | Invalid UTF-8 in the file | `*ParseError` -> warn + skip (Go-only stricter-than-spec divergence, see above) |

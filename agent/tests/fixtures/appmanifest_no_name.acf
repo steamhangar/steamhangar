@@ -1,0 +1,11 @@
+"AppState"
+{
+	"appid"		"999023"
+	"universe"		"1"
+	"StateFlags"		"1026"
+	"installdir"		"VaultTest999023"
+	"SizeOnDisk"		"0"
+	"buildid"		"0"
+	"BytesToDownload"		"7000000001"
+	"BytesDownloaded"		"512000"
+}

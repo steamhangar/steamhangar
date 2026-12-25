@@ -1,0 +1,12 @@
+"AppState"
+{
+	"appid"		"999022"
+	"universe"		"1"
+	"name"		"Vault Test Game U"
+	"StateFlags"		"1030"
+	"installdir"		"VaultTest999022"
+	"SizeOnDisk"		"1234567890"
+	"buildid"		"0"
+	"BytesToDownload"		"250000000"
+	"BytesDownloaded"		"512000"
+}

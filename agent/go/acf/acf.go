@@ -60,14 +60,18 @@ import (
 //	1024     UpdateStarted
 //	2048     Uninstalling
 //	4096     BackupRunning
-//	8192     Reconfiguring
-//	16384    Validating
-//	32768    AddingFiles
-//	65536    Preallocating
-//	131072   Downloading
-//	262144   Staging
-//	524288   Committing
-//	1048576  UpdateStopping
+//	65536    Reconfiguring
+//	131072   Validating
+//	262144   AddingFiles
+//	524288   Preallocating
+//	1048576  Downloading
+//	2097152  Staging
+//	4194304  Committing
+//	8388608  UpdateStopping
+//
+// The values above 4096 were listed three bits too low here until WP
+// FINISH-AGENT-1; they now match the sources named in ADR-0032. Nothing in
+// the agent decides on them: every bit but 4 is passed on raw (app_states).
 const StateFlagFullyInstalled = 4
 
 // maxNestingDepth caps how deep _parse_object (parseObject) will recurse

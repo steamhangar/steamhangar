@@ -37,6 +37,13 @@ type Discovery struct {
 	Apps     []InstalledApp
 	Warnings []Warning
 
+	// Unnamed holds the manifests that have a valid appid and StateFlags
+	// but no 'name' (WP FINISH-AGENT-1). They are kept apart so they never
+	// count as installed and never hide a manifest of the same app in
+	// another library; only report.Payload.WithAppStates reads them. May
+	// contain an app that is also in Apps, and the same app twice.
+	Unnamed []InstalledApp
+
 	// LibrariesProbed lists every distinct library path whose steamapps/
 	// directory Discover tried to list, in discovery order - the paths
 	// from libraryfolders.vdf, or just libraryRoot when that file was
@@ -73,6 +80,7 @@ func DiscoverInstalled(libraryRoot string) ([]InstalledApp, []Warning) {
 //   - Missing or corrupt libraryfolders.vdf falls back to treating
 //     libraryRoot as the only library.
 //   - Missing or corrupt appmanifest files are skipped.
+//   - Appmanifest files without a name go to Unnamed, not Apps.
 //   - Missing library directories on disk are skipped.
 //   - Duplicate app IDs across libraries: first one found wins, later
 //     ones are skipped.
@@ -121,7 +129,7 @@ func Discover(libraryRoot string) Discovery {
 		}
 	}
 
-	var apps []InstalledApp
+	var apps, unnamed []InstalledApp
 	seenAppIDs := map[string]string{} // appid -> library path that won
 	librariesRead := 0
 
@@ -176,7 +184,7 @@ func Discover(libraryRoot string) Discovery {
 		sort.Strings(manifestPaths)
 
 		for _, manifestPath := range manifestPaths {
-			app, parseErr := ParseAppManifestFile(manifestPath, lib)
+			app, named, parseErr := parseManifestFile(manifestPath, lib)
 			if parseErr != nil {
 				// *ParseError wraps the OS error (Unwrap), so a manifest
 				// that vanished between the directory listing above and
@@ -195,6 +203,13 @@ func Discover(libraryRoot string) Discovery {
 				continue
 			}
 
+			if !named {
+				warnings = append(warnings, Warning{fmt.Sprintf(
+					"manifest %s has no 'name' (Steam still creating it?), left out of the installed list", manifestPath)})
+				unnamed = append(unnamed, app)
+				continue
+			}
+
 			if firstLib, dup := seenAppIDs[app.AppID]; dup {
 				warnings = append(warnings, Warning{fmt.Sprintf(
 					"duplicate appid %s in library %s, keeping first occurrence from %s",
@@ -210,6 +225,7 @@ func Discover(libraryRoot string) Discovery {
 	return Discovery{
 		Apps:            apps,
 		Warnings:        warnings,
+		Unnamed:         unnamed,
 		LibrariesProbed: orderedLibraries,
 		LibrariesRead:   librariesRead,
 	}
