@@ -622,7 +622,7 @@ def test_a_successful_prefill_job_through_the_worker_stores_a_row(
     the row can only come from the hook."""
     from tests import stub_prefill
     from tests.test_manifests import _bin_manifest_bytes
-    from tests.test_worker import enqueue, make_settings, wait_for_job
+    from tests.test_worker import enqueue, make_settings, wait_for_game, wait_for_job
     from vault_api import oracle
     from vault_api.config import MANIFEST_ORACLE_STEAMCMD_API
 
@@ -662,7 +662,8 @@ def test_a_successful_prefill_job_through_the_worker_stores_a_row(
     with TestClient(create_app(settings)) as client:
         (job_id,) = enqueue(client, 440)
         assert wait_for_job(client, job_id)["status"] == "done"
-        game = client.get("/v1/games/440", headers=AUTH).json()
+        # The hook runs after the job is finished.
+        game = wait_for_game(client, 440, lambda g: g["cache_complete_pct"] is not None)
 
     conn = get_connection(settings.db_path)
     try:

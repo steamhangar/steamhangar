@@ -120,6 +120,10 @@ node tools/png-diff.mjs --expected web/tests/goldens --actual /tmp/web-shots --d
 `--[no-]reduced-motion`, `--[no-]hide-scrollbars`, `--[no-]block-offsite`.
 A page the server answers with 404 is skipped with a warning (the `kit`
 page exists only once UI-KIT-1 has landed); any other failure exits 1.
+A browser that does not start (no DevTools port, no page target, no
+websocket) is started once more with a fresh profile, after a warning in the
+log (an annotation on GitHub Actions); a second failure is an error, and
+nothing after a successful start is retried.
 
 `png-diff.mjs` flags: `--threshold 0.002` (fraction of differing pixels a
 pair may have), `--tolerance 8` (per-channel delta below which a pixel is
@@ -191,7 +195,7 @@ differing pixels red, size overflow magenta) are the artifacts.
 ### Tests
 
 ```
-node --test web/tests/png-diff.test.js web/tests/web-serve.test.js web/tests/web-shot-config.test.js
+node --test web/tests/png-diff.test.js web/tests/web-serve.test.js web/tests/web-shot-config.test.js web/tests/web-shot-start.test.js
 ```
 
 The CI contract (jobs, pins, the executed validate / commit / push steps) is

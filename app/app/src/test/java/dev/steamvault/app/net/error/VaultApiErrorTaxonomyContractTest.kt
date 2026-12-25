@@ -2,6 +2,8 @@ package dev.steamvault.app.net.error
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.io.IOException
+import java.net.SocketTimeoutException
 
 /**
  * Literal cross-frontend wire-name contract (WP 4b.2 brief), same
@@ -106,5 +108,29 @@ class VaultApiErrorTaxonomyContractTest {
         assertEquals("not_found", error.kind)
         assertEquals(404, error.status)
         assertEquals("Unknown appid 999999", error.detail)
+    }
+
+    @Test
+    fun `MUTATION PIN -- a connect timeout reads the same on every try, IPv4, IPv6 and named`() {
+        for ((to, from) in listOf(
+            "/10.0.0.5" to "/10.0.0.9",
+            "/2001:db8::5" to "/2001:db8::9",
+            "/fe80::5%wlan0" to "/fe80::9%wlan0",
+            "vault.example/10.0.0.5" to "localhost/127.0.0.1",
+            "/2001:db8::5" to "/::",
+        )) {
+            for (port in listOf(0, 45678)) {
+                val e = SocketTimeoutException("failed to connect to $to (port 8080) from $from (port $port) after 10000ms")
+                val error = VaultApiError.network("GET", "/v1/jobs", e)
+                assertEquals("GET /v1/jobs failed: failed to connect to $to (port 8080) after 10000ms", error.message)
+                assertEquals(e, error.cause)
+            }
+        }
+    }
+
+    @Test
+    fun `other network messages stay as they are, a missing one is named`() {
+        assertEquals("GET /v1/jobs failed: Read error from peer (port 1)", VaultApiError.network("GET", "/v1/jobs", IOException("Read error from peer (port 1)")).message)
+        assertEquals("GET /v1/jobs failed: network error", VaultApiError.network("GET", "/v1/jobs", IOException()).message)
     }
 }

@@ -22,9 +22,7 @@ class InMemoryCredentialStoreTest {
     @Test
     fun `set then get round-trips each value independently`() {
         val store = InMemoryCredentialStore()
-        store.setApiKey("test-key-123")
-        store.setBaseUrl("http://10.0.0.50:8080")
-        store.setProfileKind(ProfileKind.SYSTEM_VPN)
+        store.setConnection("http://10.0.0.50:8080", ProfileKind.SYSTEM_VPN, "test-key-123")
         store.setSteamId64("76561198042117903")
         store.setSteamPersonaName("Example Persona")
 
@@ -38,19 +36,17 @@ class InMemoryCredentialStoreTest {
     @Test
     fun `setting a value to null clears it, not just overwrites with an empty string`() {
         val store = InMemoryCredentialStore()
-        store.setApiKey("test-key-123")
+        store.setSteamPersonaName("Example Persona")
 
-        store.setApiKey(null)
+        store.setSteamPersonaName(null)
 
-        assertNull(store.getApiKey())
+        assertNull(store.getSteamPersonaName())
     }
 
     @Test
     fun `clear removes every value, including Steam identity`() {
         val store = InMemoryCredentialStore()
-        store.setApiKey("k")
-        store.setBaseUrl("http://host")
-        store.setProfileKind(ProfileKind.PUBLIC_DOMAIN)
+        store.setConnection("http://host", ProfileKind.PUBLIC_DOMAIN, "k")
         store.setSteamId64("76561198042117903")
         store.setSteamPersonaName("Example Persona")
 
@@ -66,9 +62,7 @@ class InMemoryCredentialStoreTest {
     @Test
     fun `clearSteamIdentity clears only the Steam fields, leaving the vault connection untouched`() {
         val store = InMemoryCredentialStore()
-        store.setApiKey("k")
-        store.setBaseUrl("http://host")
-        store.setProfileKind(ProfileKind.SYSTEM_VPN)
+        store.setConnection("http://host", ProfileKind.SYSTEM_VPN, "k")
         store.setSteamId64("76561198042117903")
         store.setSteamPersonaName("Example Persona")
 

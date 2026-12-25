@@ -32,8 +32,12 @@
 // Exit status: 0 when every requested page that the server serves was
 // captured at every width; a page the server answers with 404 is skipped
 // with a warning (UI-KIT-1 adds /kit in a parallel package); any other
-// failure makes the exit status non-zero.
+// failure makes the exit status non-zero. A browser that does not start (no
+// DevTools port, page target or websocket) is started once more with a fresh
+// profile, with a warning (WEB-SHOT-RETRY-1); nothing after the start is
+// ever retried.
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { readdirSync } from "node:fs";
 import { tmpdir, homedir } from "node:os";
@@ -177,6 +181,8 @@ export const DEFAULTS = Object.freeze({
   waitSelector: "#view-root .view",
   timeoutMs: 20000,
   settleMs: 400,
+  startTimeoutMs: 30000, // browser start: DevTools port, then websocket (no flag)
+  targetTimeoutMs: 5000, // browser start: the page target (no flag)
   clock: "2026-10-17T12:00:00.000Z",
   timezone: "UTC",
   locale: "en-US",
@@ -320,6 +326,24 @@ export function bootstrapScript(clockIso, storage) {
   })();`;
 }
 
+/** The browser did not start: no DevTools port, page target or websocket.
+ * The only failure startBrowser() retries. */
+class ChromeStartError extends Error {}
+
+const hasExited = (child) => child.exitCode !== null || child.signalCode !== null;
+
+/** Send `signal`, SIGKILL after 5 s; returns once the process is gone. */
+async function endChild(child, signal) {
+  if (hasExited(child)) return;
+  const exited = new Promise((r) => child.once("exit", r));
+  child.kill(signal);
+  const kill = setTimeout(() => child.kill("SIGKILL"), 5000);
+  await exited;
+  clearTimeout(kill);
+}
+
+/** Start one browser and connect to its page. On any failure the process is
+ * gone before this throws. */
 async function launchChrome(opts, width, userDataDir) {
   const args = [
     "--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
@@ -343,26 +367,73 @@ async function launchChrome(opts, width, userDataDir) {
     env.FONTCONFIG_FILE = resolve(opts.fontsConf);
   }
   const child = spawn(opts.chrome, args, { stdio: ["ignore", "ignore", "pipe"], env });
+  if (child.pid === undefined) throw (await once(child, "error"))[0]; // e.g. not executable: not retried
+  const closed = once(child, "close"); // exited and its stderr read to the end
   let stderr = "";
   child.stderr.on("data", (d) => { stderr += d; if (stderr.length > 20000) stderr = stderr.slice(-20000); });
-  const portFile = join(userDataDir, "DevToolsActivePort");
-  const deadline = Date.now() + 30000;
-  while (!existsSync(portFile)) {
-    if (child.exitCode !== null) throw new Error(`chrome exited early (${child.exitCode}):\n${stderr}`);
-    if (Date.now() > deadline) { child.kill("SIGKILL"); throw new Error(`chrome did not open its DevTools port:\n${stderr}`); }
+  try {
+    const cdp = await connect(opts, child, join(userDataDir, "DevToolsActivePort"));
+    return { child, cdp, ws: cdp.ws };
+  } catch (err) {
+    await endChild(child, "SIGKILL");
+    await Promise.race([closed, sleep(2000)]); // a helper process can hold stderr a little longer
+    if (err instanceof ChromeStartError && stderr) err.message += `:\n${stderr}`;
+    throw err;
+  }
+}
+
+async function connect(opts, child, portFile) {
+  const portDeadline = Date.now() + opts.startTimeoutMs;
+  let port = 0;
+  // The file can exist for a moment before its first line is written.
+  while (!(port = existsSync(portFile) ? Number(readFileSync(portFile, "utf8").split("\n")[0]) : 0)) {
+    if (hasExited(child)) throw new ChromeStartError(`chrome exited early (${child.exitCode ?? child.signalCode})`);
+    if (Date.now() > portDeadline) throw new ChromeStartError("chrome did not open its DevTools port");
     await sleep(100);
   }
-  const port = Number(readFileSync(portFile, "utf8").split("\n")[0]);
-  let targets = [];
-  for (let i = 0; i < 50 && !targets.some((t) => t.type === "page"); i += 1) {
-    try { targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json(); } catch { /* retry */ }
-    if (!targets.some((t) => t.type === "page")) await sleep(100);
+  const targetDeadline = Date.now() + opts.targetTimeoutMs;
+  let page;
+  for (;;) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(opts.targetTimeoutMs) });
+      page = (await res.json()).find((t) => t.type === "page");
+    } catch { /* retry */ }
+    if (page) break;
+    if (Date.now() > targetDeadline) throw new ChromeStartError("chrome opened no page target");
+    await sleep(100);
   }
-  const page = targets.find((t) => t.type === "page");
-  if (!page) { child.kill("SIGKILL"); throw new Error("chrome opened no page target"); }
   const ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((ok, reject) => { ws.onopen = ok; ws.onerror = () => reject(new Error("CDP websocket failed")); });
-  return { child, cdp: new Cdp(ws), ws, stderrText: () => stderr };
+  let timer;
+  try {
+    await new Promise((ok, reject) => {
+      ws.onopen = ok;
+      ws.onerror = () => reject(new ChromeStartError("CDP websocket failed"));
+      timer = setTimeout(() => reject(new ChromeStartError("CDP websocket did not open")), opts.startTimeoutMs);
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+  return new Cdp(ws);
+}
+
+/** launchChrome() in a fresh profile directory, with ONE more try when the
+ * browser did not start (WEB-SHOT-RETRY-1). The failed process is gone and
+ * its profile removed before the second start; a second failure is thrown. */
+async function startBrowser(opts, width, what, log) {
+  for (let attempt = 1; ; attempt += 1) {
+    const userDataDir = mkdtempSync(join(tmpdir(), "web-shot-"));
+    try {
+      return { ...await launchChrome(opts, width, userDataDir), userDataDir };
+    } catch (err) {
+      await removeProfile(userDataDir, log);
+      if (!(err instanceof ChromeStartError)) throw err;
+      if (attempt === 2) throw new Error(`browser start failed twice: ${err.message}`);
+      log.warn(`warning: ${what}: ${err.message}`);
+      const note = `${what}: browser start failed (${err.message.split("\n")[0]}), trying once more with a fresh profile`;
+      // An annotation can be read without access to the job log.
+      log.warn(process.env.GITHUB_ACTIONS === "true" ? `::warning title=web-shot retry::${note}` : `warning: ${note}`);
+    }
+  }
 }
 
 async function preparePage(cdp, opts, width, { touch = false } = {}) {
@@ -459,17 +530,15 @@ async function captureCase(cdp, opts, spec, url) {
   return { png: Buffer.from(data, "base64"), height: opts.viewportHeight };
 }
 
-/** Stop a launched browser and remove its profile directory. */
-async function stopChrome(chrome, userDataDir, log) {
-  if (chrome) {
-    try { chrome.ws.close(); } catch { /* already closed */ }
-    const exited = new Promise((r) => chrome.child.once("exit", r));
-    chrome.child.kill("SIGTERM");
-    if (await Promise.race([exited.then(() => true), sleep(5000).then(() => false)]) === false) {
-      chrome.child.kill("SIGKILL");
-      await exited;
-    }
-  }
+/** Stop a browser from startBrowser() and remove its profile directory. */
+async function stopChrome(chrome, log) {
+  if (!chrome) return; // never started: startBrowser() has cleaned up
+  try { chrome.ws.close(); } catch { /* already closed */ }
+  await endChild(chrome.child, "SIGTERM");
+  await removeProfile(chrome.userDataDir, log);
+}
+
+async function removeProfile(userDataDir, log) {
   // Chrome's helper processes can still be flushing the profile for a
   // moment after the main process exits; retry briefly, then warn.
   for (let attempt = 0; existsSync(userDataDir); attempt += 1) {
@@ -509,10 +578,9 @@ export async function run(opts, log = console) {
   const failures = [];
   const written = [];
   for (const width of opts.widths) {
-    const userDataDir = mkdtempSync(join(tmpdir(), "web-shot-"));
     let chrome;
     try {
-      chrome = await launchChrome(opts, width, userDataDir);
+      chrome = await startBrowser(opts, width, `width ${width}`, log);
       await preparePage(chrome.cdp, opts, width);
       for (const page of served) {
         const name = `${page}-${width}.png`;
@@ -530,7 +598,7 @@ export async function run(opts, log = console) {
       failures.push(`width ${width}: ${err.message}`);
       log.error(`error: width ${width}: ${err.message}`);
     } finally {
-      await stopChrome(chrome, userDataDir, log);
+      await stopChrome(chrome, log);
     }
   }
   // Overlay cases: one browser per case (touch emulation is per target and
@@ -541,10 +609,9 @@ export async function run(opts, log = console) {
       if (!skipped.includes(spec.page)) log.warn(`warning: case ${name} skipped (page ${spec.page} not requested)`);
       continue;
     }
-    const userDataDir = mkdtempSync(join(tmpdir(), "web-shot-"));
     let chrome;
     try {
-      chrome = await launchChrome(opts, spec.width, userDataDir);
+      chrome = await startBrowser(opts, spec.width, `${name}.png`, log);
       await preparePage(chrome.cdp, opts, spec.width, { touch: spec.touch });
       const { png, height } = await captureCase(chrome.cdp, opts, spec, `${opts.base}/${spec.page}`);
       writeFileSync(join(opts.out, `${name}.png`), png);
@@ -554,7 +621,7 @@ export async function run(opts, log = console) {
       failures.push(`${name}.png: ${err.message}`);
       log.error(`error: ${name}.png: ${err.message}`);
     } finally {
-      await stopChrome(chrome, userDataDir, log);
+      await stopChrome(chrome, log);
     }
   }
   return { written, skipped, failures };

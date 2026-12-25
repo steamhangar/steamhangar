@@ -34,6 +34,10 @@ class InMemoryNotificationSnapshotStore : NotificationSnapshotStore {
         raw = Json.encodeToString(snapshot)
     }
 
+    override fun clear() {
+        raw = null
+    }
+
     /** Test-only: inject an arbitrary raw string, including malformed JSON. */
     fun putRawForTest(value: String) {
         raw = value

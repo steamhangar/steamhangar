@@ -237,7 +237,7 @@ test("Preview: 409 -> the shared no-key text, 422 -> the typed-id validation tex
   const s = await render();
   const errlines = () => s.querySelectorAll("p.errline").map((p) => p.textContent);
   server.ownedStatus = 409;
-  await click(previewBtn(s), () => errlines().includes("No Steam Web API key configured. Library queries answer 409 until one is set."));
+  await click(previewBtn(s), () => errlines().includes("No Steam Web API key is set. The server needs one to list the games you own."));
   server.ownedStatus = 422;
   await click(previewBtn(s), () => errlines().includes("That does not look like a valid SteamID64 (17 digits)."));
   server.ownedStatus = 502;

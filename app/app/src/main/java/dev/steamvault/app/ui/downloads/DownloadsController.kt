@@ -96,6 +96,15 @@ class DownloadsController(
         private set
     var loadError by mutableStateOf<String?>(null)
         private set
+
+    /** WP STATE-TRUTH-NITS-2: no jobs answer yet and the last poll failed.
+     * The banner states the cause; the rest of the page only says that it
+     * is not loaded. */
+    val firstLoadFailed: Boolean get() = !jobsKnown && loadError != null
+
+    /** Runs with the jobs answer that ends [firstLoadFailed], in the same
+     * step, so the page never shows an older failure of its other requests. */
+    var onRecovered: () -> Unit = {}
     var toast by mutableStateOf<String?>(null)
         private set
 
@@ -259,8 +268,10 @@ class DownloadsController(
         if (moveInFlight) return false
         try {
             jobs = jobsRepository.list()
+            val recovered = firstLoadFailed
             jobsKnown = true
             loadError = null
+            if (recovered) onRecovered()
         } catch (e: VaultApiError) {
             loadError = e.message
             return false

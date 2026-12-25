@@ -231,7 +231,7 @@ test("relay 409: vault games still show, the notice carries the existing no-key 
     const s = await openLibrary();
     await until(() => /Showing vault games only/.test(noticeText(s)), "error notice");
     assert.deepEqual(cardAppids(s).sort(), [10, 20, 30], "the failure must not empty the library");
-    assert.equal(noticeText(s), "No Steam Web API key configured. Library queries answer 409 until one is set. Showing vault games only.");
+    assert.equal(noticeText(s), "No Steam Web API key is set. The server needs one to list the games you own. Showing vault games only.");
     assert.equal(subText(s), "3 games on the vault · 2 on the cache");
   } finally {
     server.owned = { status: 200, data: { configured: true, game_count: 3, games: [{ appid: 10, name: "Ten" }, { appid: 40, name: "Owned Forty" }, { appid: 50, name: "Owned Fifty" }] } };
@@ -627,6 +627,51 @@ test("DESIGN-NITS-3: a partial or bad year never replaces the stored one; an emp
     commit("", { badInput: false });
     assert.equal(storedFilter().yearTo, null);
     assert.equal(year.value, "");
+  });
+});
+
+test("DESIGN-NITS-3: a stray \"-\" is cleared when an empty year field is left (no change event fires)", async () => {
+  await withMetaPolls(async ({ panel, poll }) => {
+    await poll({ 10: META });
+    const year = panel.querySelector('[data-role="yearFrom"]');
+    year.focus();
+    year.value = "-"; // stands in for the browser's visible bad input
+    year.dispatchEvent({ type: "blur" });
+    assert.equal(year.value, "");
+    year.value = "2015";
+    year.dispatchEvent({ type: "change" });
+    year.dispatchEvent({ type: "blur" });
+    assert.equal(year.value, "2015", "a kept year stays");
+  });
+});
+
+test("DESIGN-NITS-3: Clear filters pressed right after emptying the last year keeps the focus off <body>", async () => {
+  await withMetaPolls(async ({ panel, poll, filtersBtn }) => {
+    await poll({ 10: META });
+    const year = panel.querySelector('[data-role="yearFrom"]');
+    const clear = panel.querySelector('[data-role="clear-meta"]');
+    year.focus();
+    year.value = "2015";
+    year.dispatchEvent({ type: "change" });
+    year.value = "";
+    let prevented = false;
+    clear.dispatchEvent({ type: "mousedown", preventDefault: () => (prevented = true) });
+    assert.equal(prevented, true, "the press does not take the focus, so the field does not commit under the pointer");
+    assert.equal(clear.hidden, false, "the click still finds the button");
+    // A browser commits the field when the click handler moves the focus.
+    const focus = filtersBtn.focus;
+    filtersBtn.focus = function () {
+      year.dispatchEvent({ type: "change" });
+      focus.call(this);
+    };
+    try {
+      clear.dispatchEvent({ type: "click" });
+    } finally {
+      filtersBtn.focus = focus;
+    }
+    assert.equal(dom.document.activeElement === filtersBtn, true);
+    assert.equal(storedFilter().yearFrom, null);
+    assert.equal(clear.hidden, true);
   });
 });
 

@@ -74,6 +74,8 @@ data class ConnectionSummary(val profileKind: String?, val baseUrl: String?) {
  *    (never the API key); [disconnect] clears the WHOLE store
  *    ("forget this vault" -- [CredentialStore.clear]'s own documented
  *    contract, deliberately broader than [CredentialStore.clearSteamIdentity]),
+ *    then, through [forgetServer], the background poll's notification
+ *    snapshot and the notifications still in the tray (NOTIFY-SWITCH-1),
  *    and relies on the caller ([dev.steamvault.app.MainActivity]) to notice
  *    the connection is gone and swap back to the onboarding gate -- this
  *    controller has no reference to (and does not need one) whatever
@@ -115,6 +117,9 @@ class SettingsController(
     /** WP ANDROID-RC21-1-TWINS: `GET /v1/cache/summary` for the Expert
      * panel's storage balance card; `null` = no card. */
     private val cacheRepository: CacheRepository? = null,
+    /** WP NOTIFY-SWITCH-1: drops what the background poll keeps and shows
+     * for the server; [disconnect] calls it after clearing the credentials. */
+    private val forgetServer: () -> Unit = {},
 ) {
     var loading by mutableStateOf(true)
         private set
@@ -575,6 +580,7 @@ class SettingsController(
     /** See this class's kdoc for exactly what "forget this vault" clears and why. */
     fun disconnect() {
         credentialStore.clear()
+        forgetServer()
     }
 }
 

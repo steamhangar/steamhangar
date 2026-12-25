@@ -15,7 +15,7 @@ import dev.steamvault.app.net.model.JobSummary
  * ## Idempotency design (WP 4b.8 brief: "a crashed run must not
  * double-notify")
  *
- * [NotificationPollWorker.doWork] calls [evaluate] once per run, then (a)
+ * [runNotificationPoll] calls [evaluate] once per run, then (a)
  * posts [NotificationPollResult.events] through [NotificationPoster], THEN
  * (b) calls `NotificationSnapshotStore.save(NotificationPollResult.snapshotToPersist)`
  * -- notify-then-persist, in that order, never the reverse. The two crash
@@ -43,16 +43,28 @@ import dev.steamvault.app.net.model.JobSummary
  * transition that already happened can never be re-derived) -- a strictly
  * worse failure mode than an occasional harmless repost of the same
  * notification.
+ *
+ * ## One snapshot, one server (WP NOTIFY-SWITCH-1)
+ *
+ * [evaluate] compares only with a snapshot of the same `server`. Any other
+ * one counts as "no snapshot": the poll records the state and reports
+ * nothing, as on a fresh install. That includes a snapshot without an
+ * address (written before rc24.1): the user may have switched servers since
+ * it was written, and nothing in it tells. The price is paid once, on the
+ * first poll after the app update: what finished since the last poll of the
+ * old version is not reported. Taking the snapshot over for the current
+ * server instead could report another server's jobs.
  */
 object NotificationPollLogic {
     fun evaluate(
         prevSnapshot: NotificationSnapshot?,
+        server: String,
         jobs: List<JobSummary>,
         games: List<GameSummary>,
         clients: List<ClientOut>,
     ): NotificationPollResult {
-        val currSnapshot = buildSnapshot(jobs, games, clients)
-        val events = diffSnapshots(prevSnapshot, currSnapshot)
+        val currSnapshot = buildSnapshot(jobs, games, clients).copy(server = server)
+        val events = diffSnapshots(prevSnapshot?.takeIf { it.server == server }, currSnapshot)
         return NotificationPollResult(events, currSnapshot)
     }
 }

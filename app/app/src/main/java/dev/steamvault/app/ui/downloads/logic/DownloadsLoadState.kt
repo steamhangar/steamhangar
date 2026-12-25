@@ -9,8 +9,13 @@ import dev.steamvault.app.ui.traffic.logic.emptyHistoryText
  * load ..." after a failed one. Once an answer is in, a failed refresh
  * changes nothing here: the older data stays on screen.
  *
+ * WP STATE-TRUTH-NITS-2, deviation from the web: while the first jobs poll
+ * has failed, the page's error banner states the cause once and whatever
+ * else has not loaded says only [NOT_LOADED_TEXT] (still not "empty"). A
+ * failure of its own, with a jobs answer in, keeps its full sentence.
+ *
  * **Verbatim-port exception (app/README.md "String resources").** Every
- * literal is the web view's own, pinned by equality in
+ * other literal is the web view's own, pinned by equality in
  * `DownloadsLoadStateTest` and against the web source in
  * `StateTruthWiringTest`. Pure: no Compose.
  */
@@ -18,16 +23,22 @@ import dev.steamvault.app.ui.traffic.logic.emptyHistoryText
 /** A failed History fetch is asked again by a jobs poll, at most this often (web `HISTORY_RETRY_MS`). */
 const val HISTORY_RETRY_MS = 15_000L
 
-/** The line of an empty Active or Queue list (web `emptyJobsText`); [what] is "downloads" or "the queue". */
+/** Under the page's error banner, which has the cause. */
+const val NOT_LOADED_TEXT = "Not loaded."
+
+/** The line of an empty Active or Queue list (web `emptyJobsText`); [what] is
+ * "downloads" or "the queue". [error] is the jobs poll's, which the banner shows. */
 fun emptyJobsText(what: String, emptyText: String, known: Boolean, error: String?): String = when {
     known -> emptyText
-    error != null -> "Could not load $what: $error"
+    error != null -> NOT_LOADED_TEXT
     else -> "Loading $what…"
 }
 
-/** The same for the History list, which has its own `?range=` fetch (web `emptyHistoryBoxText`). */
-fun emptyHistoryBoxText(range: String, loaded: Boolean, error: String?): String = when {
+/** The same for the History list, which has its own `?range=` fetch (web
+ * `emptyHistoryBoxText`); [pageFailed] = the first jobs poll failed too. */
+fun emptyHistoryBoxText(range: String, loaded: Boolean, error: String?, pageFailed: Boolean): String = when {
     loaded -> emptyHistoryText(range)
+    error != null && pageFailed -> NOT_LOADED_TEXT
     error != null -> "Could not load history: $error"
     else -> "Loading history…"
 }

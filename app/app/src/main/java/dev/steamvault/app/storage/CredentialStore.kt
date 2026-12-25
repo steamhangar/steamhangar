@@ -20,17 +20,14 @@ package dev.steamvault.app.storage
  */
 interface CredentialStore {
     fun getApiKey(): String?
-    fun setApiKey(key: String?)
-
     fun getBaseUrl(): String?
-    fun setBaseUrl(url: String?)
 
     /** One of [ProfileKind]'s constants, or `null` if never configured. */
     fun getProfileKind(): String?
-    fun setProfileKind(kind: String?)
 
     /** Replaces address, connection kind and key in one write
-     * (WP SERVER-SWITCH-1), so no half-stored connection ever exists. */
+     * (WP SERVER-SWITCH-1), so no half-stored connection ever exists. The
+     * only way to store one; [clear] is the only way to drop it. */
     fun setConnection(baseUrl: String, profileKind: String, apiKey: String)
 
     // ---- WP 4b.3: Steam identity -----------------------------------------

@@ -334,8 +334,8 @@ class ControlColorsPinTest {
         )
         // SNACKBAR-LIVE-1: every toast is a polite live region (TalkBack reads it), set once here.
         assertTrue(
-            "VaultSnackbar: the Surface modifier needs `.fillMaxWidth().wrapContentWidth().widthIn(max = VaultToastMaxWidth)`, then `.semantics { liveRegion = LiveRegionMode.Polite }`",
-            Regex("""modifier = modifier\s*\.fillMaxWidth\(\)\s*\.wrapContentWidth\(\)\s*\.widthIn\(max = VaultToastMaxWidth\)\s*\.semantics \{ liveRegion = LiveRegionMode\.Polite \}""").containsMatchIn(toast),
+            "VaultSnackbar: the Surface modifier needs `.fillMaxWidth().wrapContentWidth().widthIn(min = VaultToastMinWidth, max = VaultToastMaxWidth)`, then `.semantics { liveRegion = LiveRegionMode.Polite }`",
+            Regex("""modifier = modifier\s*\.fillMaxWidth\(\)\s*\.wrapContentWidth\(\)\s*\.widthIn\(min = VaultToastMinWidth, max = VaultToastMaxWidth\)\s*\.semantics \{ liveRegion = LiveRegionMode\.Polite \}""").containsMatchIn(toast),
         )
         val snackbarCalls = calls("VaultSnackbar")
         // Five call sites (Detail, Downloads, Library, two Clients notices); the declaration matches too.
@@ -346,11 +346,15 @@ class ControlColorsPinTest {
                 !call.args.contains("liveRegion"),
             )
         }
+        // ANDROID-TWIN-NITS-1: every page keeps the web's margin; only the detail sheet's toast sits inside the sheet's padding.
+        for (call in snackbarCalls.filter { "ClientsScreen" in it.file || "DownloadsScreen" in it.file || "LibraryScreen" in it.file }) {
+            assertTrue("${call.file}:${call.line} VaultSnackbar without `Modifier.padding(VaultToastMargin)`", call.args.contains("Modifier.padding(VaultToastMargin)"))
+        }
         assertTrue("VaultSnackbar: `.toast-key` 3px", toast.contains(".width(3.dp)") && toast.contains(".fillMaxHeight()"))
         // ANDROID-TWIN-DETAIL-1a: web `.toast` padding, gap and text; the ground stays the inverse slots.
         for (literal in listOf(
             "color = MaterialTheme.colorScheme.inverseSurface,", "contentColor = MaterialTheme.colorScheme.inverseOnSurface,",
-            ".padding(VaultToastPadding)", ".width(VaultToastGap)", "style = VaultToastTextStyle,",
+            ".padding(VaultToastPadding)", ".width(VaultToastGap)", "style = VaultToastTextStyle,", "Modifier.weight(1f, fill = false)",
         )) assertTrue("VaultSnackbar.kt lacks `$literal` (web `.toast`)", toast.contains(literal))
         assertTrue("VaultSnackbar: key accent, stale on warn", toast.contains("if (warn) VaultColors.StatusStale else VaultColors.Accent"))
         val code = stripComments(File("src/main/java/dev/steamvault/app/ui/theme/ControlColors.kt").readText(Charsets.UTF_8))
@@ -365,6 +369,11 @@ class ControlColorsPinTest {
             ".border(1.dp, VaultColors.Line, RoundedCornerShape(8.dp))",
             ".padding(horizontal = 10.dp, vertical = 8.dp)",
         )) assertTrue("ControlColors.kt lacks `$literal` (ANDROID-SHEET-BG-1 web twin)", code.contains(literal))
+        // ANDROID-TWIN-NITS-1: web `.sheet .body` and `.kit .gd-body`.
+        for ((path, literal) in listOf("clients/ClientsSheet.kt" to ".padding(VaultSheetBodyPadding)", "detail/GameDetailSheet.kt" to ".padding(vaultDetailSheetPadding(sheetWidth))")) {
+            val sheet = stripComments(File("src/main/java/dev/steamvault/app/ui/$path").readText(Charsets.UTF_8))
+            assertTrue("$path: the sheet's content lacks `$literal`", sheet.contains(literal))
+        }
         val downloads = stripComments(File("src/main/java/dev/steamvault/app/ui/downloads/DownloadsScreen.kt").readText(Charsets.UTF_8))
         val hint = downloads.substring(downloads.indexOf("private fun FailureHintBlock("))
         assertTrue("FailureHintBlock: the command box is `.vaultCommandBox()` (web `.kit .hpanel .cmd`)", hint.substringBefore("\nprivate fun ").contains(".vaultCommandBox()"))
@@ -384,16 +393,16 @@ class ControlColorsPinTest {
         val gap = "verticalArrangement = Arrangement.spacedBy(VaultTileGap),"
         val expected = listOf(
             Triple(clients, "SectionLabel", listOf("style = VaultSectionLabelStyle,")),
-            Triple(clients, "StatCell", listOf("Text(stat.label, style = VaultTileKeyStyle)", "FigureText(stat.value, stat.unit, VaultStatValueStyle, Modifier.padding(top = VaultStatValueTopGap))")),
-            Triple(clients, "FigureText", listOf("withStyle(VaultTileUnitStyle)", "style = style,")),
+            Triple(clients, "StatCell", listOf("Text(stat.label, style = VaultTileKeyStyle)", "FigureText(stat.value, stat.unit, VaultStatValueStyle, room, Modifier.padding(top = VaultStatValueTopGap))")),
+            Triple(clients, "FigureText", listOf("withStyle(VaultTileUnitStyle)", "style = vaultFittingFigure(value, style, room),")),
             Triple(
                 clients, "TileView",
-                listOf("Text(tile.label, style = VaultTileKeyStyle)", "FigureText(tile.value, tile.unit, VaultTileValueStyle)", "Text(tile.detail, style = VaultTileNoteStyle)", gap),
+                listOf("Text(tile.label, style = VaultTileKeyStyle)", "FigureText(tile.value, tile.unit, VaultTileValueStyle, room)", "Text(tile.detail, style = VaultTileNoteStyle)", gap),
             ),
             Triple(stats, "SectionLabel", listOf("style = VaultSectionLabelStyle,", "heading()")),
             Triple(
                 stats, "HeroTileView",
-                listOf("Text(tile.label, style = VaultTileKeyStyle)", "withStyle(VaultTileUnitStyle)", "style = VaultTileValueStyle,", "Text(tile.caption, style = VaultTileNoteStyle)", gap),
+                listOf("Text(tile.label, style = VaultTileKeyStyle)", "withStyle(VaultTileUnitStyle)", "style = vaultFittingFigure(tile.figure.value, VaultTileValueStyle, room),", "Text(tile.caption, style = VaultTileNoteStyle)", gap),
             ),
             Triple(
                 "settings/SettingsScreen.kt", "StorageBalanceCard",
@@ -479,10 +488,12 @@ class ControlColorsPinTest {
         val views = code("clients/ClientCardViews.kt")
         for (literal in listOf(
             "private val BoxShape = RoundedCornerShape(VaultRadiusM)", "private val IconTileShape = RoundedCornerShape(VaultRadiusS)",
-            ".clip(IconTileShape)", "dashedBorder(radius: Dp = VaultRadiusM)",
+            ".clip(IconTileShape)", "dashedBorder(radius: Dp = VaultRadiusM, color: Color = VaultColors.Line)",
             "val columns = vaultClientCardColumns(maxWidth)",
             "private val ChipRadius = 999.dp", "private val ChipShape = RoundedCornerShape(percent = 50)",
-            "Modifier.clip(ChipShape).background(VaultColors.Raised)", "Modifier.dashedBorder(ChipRadius)",
+            "PaddingValues(horizontal = 10.dp, vertical = 6.dp)",
+            "Modifier.clip(ChipShape).background(VaultColors.Raised).border(1.dp, VaultColors.LineSoft, ChipShape).padding(ChipPadding)",
+            "Modifier.dashedBorder(ChipRadius, VaultColors.LineSoft).padding(ChipPadding)",
             "Arrangement.spacedBy(VaultClientCardStatGap)", "stat.meter?.let { Meter(it, Modifier.padding(top = VaultMeterTopGap)) }",
         )) assertTrue("ClientCardViews.kt lacks `$literal` (web `.kit .ccard`)", views.contains(literal))
         val agent = views.substring(views.indexOf("private fun AgentHealthRow(")).substringBefore("\nprivate fun ")

@@ -34,13 +34,15 @@ class InMemoryCredentialStore(seed: Map<String, String> = emptyMap()) : Credenti
     internal fun containsRawKeyForTest(key: String): Boolean = values.containsKey(key)
 
     override fun getApiKey(): String? = values[KEY_API_KEY]
-    override fun setApiKey(key: String?) = set(KEY_API_KEY, key)
-
     override fun getBaseUrl(): String? = values[KEY_BASE_URL]
-    override fun setBaseUrl(url: String?) = set(KEY_BASE_URL, url)
-
     override fun getProfileKind(): String? = values[KEY_PROFILE_KIND]
-    override fun setProfileKind(kind: String?) = set(KEY_PROFILE_KIND, kind)
+
+    // Test-only: seed one value, so a test can start from an incomplete
+    // connection. [CredentialStore] itself has [setConnection] only
+    // (SERVER-SWITCH-NITS-1).
+    fun setApiKey(key: String?) = set(KEY_API_KEY, key)
+    fun setBaseUrl(url: String?) = set(KEY_BASE_URL, url)
+    fun setProfileKind(kind: String?) = set(KEY_PROFILE_KIND, kind)
 
     override fun setConnection(baseUrl: String, profileKind: String, apiKey: String) {
         values.putAll(mapOf(KEY_BASE_URL to baseUrl, KEY_PROFILE_KIND to profileKind, KEY_API_KEY to apiKey))

@@ -195,7 +195,7 @@ test("G2: a live download stops counting as 'on the cache' (same dispKind rule a
 // ---------------------------------------------------------------------
 
 test("G3: the reused strings are the Settings view's exact wording", () => {
-  assert.equal(NO_STEAM_KEY_MESSAGE, "No Steam Web API key configured. Library queries answer 409 until one is set.");
+  assert.equal(NO_STEAM_KEY_MESSAGE, "No Steam Web API key is set. The server needs one to list the games you own.");
   assert.equal(INVALID_STEAMID64_MESSAGE, "That does not look like a valid SteamID64 (17 digits).");
 });
 
