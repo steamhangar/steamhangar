@@ -24,6 +24,7 @@ from vault_api import (
     cache_completeness,
     cache_repair,
     deletion,
+    finish_list,
     group_delete,
     jobs,
     storage_balance,
@@ -589,6 +590,18 @@ def delete_cached_app(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)
         ) from exc
+
+    # WP FINISH-API-1b (ADR-0032): end the open retries of everything deleted
+    # here, committed before the first file goes, so the scheduler cannot
+    # start one meanwhile. Never a reason to refuse or change the deletion.
+    try:
+        with open_db() as conn:
+            finish_list.cancel_deleted(conn, sorted(delete_set.members))
+    except Exception:
+        logger.exception(
+            "cache-delete appid=%s: could not end its open retries; deleting "
+            "anyway. A waiting retry may load the game again.", appid,
+        )
 
     if with_packages:
         logger.info(

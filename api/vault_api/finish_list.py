@@ -6,6 +6,8 @@ miss-triggered prefill that failed ("Timeout connecting to Steam") was only
 tried again on a new miss, which never comes once the PC is off.
 
 * **Feed** (``note_miss_job``): the miss trigger notes every job it queued.
+* **Deletion** (``cancel_deleted``): a game deleted from the cache is not
+  loaded again by a retry; only a new miss watches it again.
 * **Tick** (``tick``, once per scheduler tick): reads what became of the noted
   jobs, then queues at most ONE retry through ``jobs.enqueue_prefill``. A
   retry runs day or night (the schedule window is not consulted, like the miss
@@ -28,6 +30,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -101,6 +104,32 @@ def note_miss_job(
         )
 
 
+def cancel_deleted(conn: sqlite3.Connection, appids: Collection[int]) -> list[int]:
+    """The operator deletes these apps from the cache: no retry may reload them.
+
+    Called by ``DELETE /v1/cache/{appid}`` before the first file is removed.
+    ``apps.status`` cannot replace this call: a partly failed deletion leaves
+    'error', exactly like a failed prefill. A ``gave_up`` row is closed for
+    good too, so the PC part's reopening rule cannot bring the game back.
+    Returns the apps whose row was closed.
+    """
+    if not appids:
+        return []
+    marks = ", ".join("?" for _ in appids)
+    with jobs.immediate_transaction(conn):
+        rows = conn.execute(
+            f"UPDATE finish_list SET state = ?, closed_at = ? "
+            f"WHERE appid IN ({marks}) AND state IN (?, ?) RETURNING appid",
+            (STATE_CANCELLED, jobs.utcnow_iso(), *appids, STATE_OPEN, STATE_GAVE_UP),
+        ).fetchall()
+    cancelled = sorted(int(row["appid"]) for row in rows)
+    if cancelled:
+        logger.info(
+            "finish-list: no further retries for %s, deleted from the cache.", cancelled
+        )
+    return cancelled
+
+
 def tick(conn: sqlite3.Connection, settings: Settings, now: datetime) -> TickResult:
     """One step: settle every open row, drop the closed ones, start one retry."""
     if not settings.miss_trigger_enabled:
@@ -124,9 +153,12 @@ def tick(conn: sqlite3.Connection, settings: Settings, now: datetime) -> TickRes
             waiting.append(appid)
         busy = busy or outcome.busy
 
-    if closed:
-        # No PC lists apps yet (the ADR's PC part), so a closed row has no
-        # further use: the next trigger writes a fresh one.
+    if conn.execute(
+        "SELECT 1 FROM finish_list WHERE state != ? LIMIT 1", (STATE_OPEN,)
+    ).fetchone():
+        # No PC lists apps yet (the ADR's PC part), so a closed row (also one
+        # closed by a deletion) has no further use: the next trigger writes a
+        # fresh one.
         with jobs.immediate_transaction(conn):
             conn.execute("DELETE FROM finish_list WHERE state != ?", (STATE_OPEN,))
 

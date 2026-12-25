@@ -4804,6 +4804,9 @@ logs one warning. A later miss triggers again as before and starts a new count.
   the retries of other games.
 - A manual Retry or a sweep job for the same game is taken over and counts.
   `done` and `not_owned` end the row; so does a cancel.
+- A game deleted from the cache (`DELETE /v1/cache/{appid}`, also as a package
+  of a grouped delete or when a depot could not be removed) is not loaded again
+  by a retry. A new miss triggers as usual.
 - A job lost to a restart counts as failed. So does one whose row was deleted
   from the history before its outcome was read.
 - Each retry is a normal prefill job, so client priority applies, and up to

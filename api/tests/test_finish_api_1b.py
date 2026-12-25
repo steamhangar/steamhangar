@@ -15,7 +15,18 @@ from pathlib import Path
 import pytest
 
 from tests.test_event_sweep import append_log, event_line, make_settings, map_depot, write_log
-from vault_api import event_sweep, finish_list, history, jobs
+from tests.test_tool_apps_2b_group_delete import (
+    AUTH,
+    D_HD2_OWN,
+    HD2,
+    OUTSIDE,
+    PKG_A,
+    _app,
+    _grouped,
+    _on_disk,
+    hd2,  # noqa: F401 - fixture
+)
+from vault_api import deletion, event_sweep, finish_list, history, jobs
 from vault_api.config import Settings
 from vault_api.db import SCHEMA_VERSION, get_connection, init_db
 from vault_api.schedule_window import parse_window
@@ -448,3 +459,124 @@ def test_a_failing_list_does_not_stop_the_nightly_sweep(settings, conn, monkeypa
         scheduler.stop()
     assert "list exploded" in caplog.text
     assert newest(conn, APP2) == 1
+
+
+# ---------------------------------------------------------------------------
+# Deleted from the cache: no retry brings the game back
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def cache(hd2, settings):  # noqa: F811
+    """The grouped-delete cache and its API, plus trigger settings on its DB."""
+    client, root, api_settings = hd2
+    connection = get_connection(api_settings.db_path)
+    try:
+        yield client, root, replace(settings, db_path=api_settings.db_path), connection
+    finally:
+        connection.close()
+
+
+def test_a_deletion_while_a_retry_waits_ends_it_before_files_go(cache, monkeypatch) -> None:
+    client, root, settings, conn = cache
+    fail_until_waiting(conn, settings, T0, HD2)
+    due = T0 + timedelta(hours=1)
+    seen: list[object] = []
+    real = deletion.remove_depot_dir_settling
+
+    def during_deletion(path):
+        # The scheduler ticks on its own connection while files are removed.
+        other = get_connection(settings.db_path)
+        try:
+            found = row(other, HD2)
+            seen.append((found and found["state"], tick(other, settings, due).started))
+        finally:
+            other.close()
+        return real(path)
+
+    monkeypatch.setattr(deletion, "remove_depot_dir_settling", during_deletion)
+    assert client.delete(f"/v1/cache/{HD2}", headers=AUTH).status_code == 200
+    assert not _on_disk(root, D_HD2_OWN)
+    assert seen[0] == ("cancelled", None)
+    assert row(conn, HD2) is None
+    assert tick(conn, settings, T0 + timedelta(days=2)) == finish_list.TickResult()
+    assert job_count(conn) == 1
+
+    # A new miss watches the game again, from the first attempt.
+    later = T0 + timedelta(days=3)
+    job_id = trigger(conn, settings, later, HD2)
+    assert (row(conn, HD2)["job_id"], row(conn, HD2)["attempts"]) == (job_id, 1)  # type: ignore[index]
+    finish(conn, job_id)
+    assert tick(conn, settings, later).waiting == (HD2,)
+    assert tick(conn, settings, later + DELAYS[0]).started == HD2
+
+
+def test_a_partly_failed_deletion_ends_the_retry_too(cache, monkeypatch) -> None:
+    client, _root, settings, conn = cache
+    fail_until_waiting(conn, settings, T0, HD2)
+    monkeypatch.setattr(
+        deletion,
+        "remove_depot_dir_settling",
+        lambda path: (False, PermissionError("simulated")),
+    )
+    assert client.delete(f"/v1/cache/{HD2}", headers=AUTH).json()["failed"]
+    conn.commit()
+    assert conn.execute("SELECT status FROM apps WHERE appid = ?", (HD2,)).fetchone()[0] == "error"
+    assert tick(conn, settings, T0 + timedelta(days=1)).started is None
+    assert job_count(conn) == 1
+
+
+def test_a_grouped_deletion_ends_the_retries_of_its_members_only(cache) -> None:
+    client, _root, settings, conn = cache
+    fail_until_waiting(conn, settings, T0, PKG_A)
+    fail_until_waiting(conn, settings, T0, OUTSIDE)
+    assert _grouped(client, HD2).status_code == 200
+    # The other game failed as well, and is still retried.
+    assert tick(conn, settings, T0 + timedelta(hours=1)).started == OUTSIDE
+    assert row(conn, PKG_A) is None
+
+
+def test_a_refused_deletion_keeps_the_retry(cache) -> None:
+    client, _root, settings, conn = cache
+    fail_until_waiting(conn, settings, T0, HD2)
+    gc_job, _created = jobs.enqueue_gc(conn, HD2, execute=False)
+    assert client.delete(f"/v1/cache/{HD2}", headers=AUTH).status_code == 409
+    finish(conn, int(gc_job["id"]), jobs.STATUS_CANCELLED)  # type: ignore[call-overload]
+    assert tick(conn, settings, T0 + timedelta(hours=1)).started == HD2
+
+
+def test_given_up_is_closed_for_good_and_other_rows_stay(settings, conn) -> None:
+    for appid, state in ((1, "open"), (2, "gave_up"), (3, "done"), (4, "open")):
+        conn.execute(
+            "INSERT INTO finish_list (appid, source, state, added_at) VALUES (?, 'miss', ?, 'x')",
+            (appid, state),
+        )
+    conn.commit()
+    assert finish_list.cancel_deleted(conn, [1, 2, 3]) == [1, 2]
+    assert finish_list.cancel_deleted(conn, []) == []
+    states = dict(conn.execute("SELECT appid, state FROM finish_list").fetchall())
+    assert states == {1: "cancelled", 2: "cancelled", 3: "done", 4: "open"}
+
+
+@pytest.mark.parametrize("broken", [False, True])
+def test_the_deletion_and_its_answer_do_not_change(cache, monkeypatch, caplog, broken) -> None:
+    """Whether a row waits, and even when the list update fails."""
+    client, root, settings, conn = cache
+    fail_until_waiting(conn, settings, T0, HD2)
+    if broken:
+        def explode(*args, **kwargs):
+            raise sqlite3.OperationalError("database is locked")
+
+        monkeypatch.setattr(finish_list, "cancel_deleted", explode)
+    with caplog.at_level(logging.ERROR):
+        response = client.delete(f"/v1/cache/{HD2}", headers=AUTH)
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body) == {
+        "appid", "deleted_depots", "skipped_shared", "failed", "total_bytes_freed",
+    }
+    assert D_HD2_OWN in [depot["depotid"] for depot in body["deleted_depots"]]
+    assert body["failed"] == []
+    assert not _on_disk(root, D_HD2_OWN)
+    assert _app(settings, HD2)["status"] == "idle"
+    assert ("could not end its open retries" in caplog.text) is broken
