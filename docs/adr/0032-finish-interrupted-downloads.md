@@ -153,7 +153,9 @@ An app counts when both hold:
    (`agent_reports.presence`, api: `agent_reports.py:311`), i.e. no report
    for 2 x interval + 5 minutes. That is 25 minutes with the default of 10
    (agent/packaging/windows/install-task.ps1:257). The time counts from the
-   last report or from the start of vault-api, whichever is later.
+   last report or from the start of vault-api, whichever is later. A clock jump
+   or a pause of the server (suspended host, frozen container) counts as a new
+   start: during it no report could arrive, or the age of one is unknown.
 
 A reboot or a short sleep ends within the 25 minutes. While the PC is online
 it finishes its own download.
@@ -177,6 +179,9 @@ it finishes its own download.
 
 **Known limits**
 
+- A renamed PC leaves its old id behind. The old id counts as offline until its
+  last report is 7 days old or the client is deleted, so a game it listed can
+  be started although the PC is on. Client priority still protects the PC.
 - A new game started less than one report interval (10 minutes) before the
   shutdown is not reported and not finished. Follow-up **FINISH-GAP-1**.
   Updates of cached games are not affected (miss trigger).
@@ -271,8 +276,10 @@ and the `is_cached_and_current` check.
   it has none. An existing `miss` row stays `miss`. Steam tool apps are
   skipped.
 - *Reopen.* A `gave_up` row goes back to `open`, source `agent`, when a
-  listing PC has reported after `closed_at` and no listing PC is offline:
-  somebody uses the PC again and the game is still unfinished. It keeps 4
+  listing PC has reported after `closed_at` and no listing PC is offline
+  (here by the age of its report alone, so that a restart of vault-api is not
+  mistaken for a PC coming back): somebody uses the PC again and the game is
+  still unfinished. It keeps 4
   attempts, so each further PC session gives one more try, not five. `done`,
   `cancelled`, `not_owned` and `not_cached` stay closed while the app is
   listed.
@@ -302,7 +309,8 @@ A prefill started by hand runs as usual, without a row.
 An open row without a `job_id` adopts the app's active prefill job (for
 example one started by hand). A prefill job newer than `job_id` is adopted the
 same way, so a manual Retry counts too. Adopting counts as an attempt. The job
-then decides:
+then decides. If the app's newest prefill job was cancelled by hand after the
+row was added, the row is `cancelled` even when no tick saw the job active.
 
 | Job | Row |
 |---|---|
@@ -364,7 +372,9 @@ not touch that cooldown.
    queueing.
 3. **New game (bit 4 clear):** no window is set, or the window is open.
 4. **Cap:** the list has started fewer than **3** games for PCs in the last 24
-   hours. Retries of a started game do not count.
+   hours. Retries of a started game do not count. A game that leaves the list
+   and comes back is a new start, not a retry, and one game is started at most
+   once in 24 hours, so a list that comes and goes cannot get around the cap.
 5. **Space:** free space minus `bytes_total` is at least **10 GiB**. If the
    size or the free space (`sizes.free_disk_bytes`) is unknown, a new game
    waits and an update may start, as it does today through the miss trigger.

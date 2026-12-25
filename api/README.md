@@ -4822,8 +4822,8 @@ storm shape the setting exists to prevent and is therefore not selectable.
 
 A miss-triggered prefill that fails is tried again **without a new miss**:
 15 minutes, 1 hour, 4 hours and 12 hours after each failure. That is at most
-**five jobs per trigger**, the first one included and manual ones aside; then vault-api gives up and
-logs one warning. A later miss triggers again as before and starts a new count.
+**five jobs per trigger**, the first one included (a manual Retry is taken over
+and uses up one of them); then vault-api gives up and logs one warning. A later miss triggers again as before and starts a new count.
 
 - The retries run day or night: like the miss trigger they ignore the schedule
   window. They may run inside the trigger's cooldown and do not change it.
@@ -4846,7 +4846,8 @@ logs one warning. A later miss triggers again as before and starts a new count.
 - Each retry is a normal prefill job, so client priority applies, and up to
   five failed jobs (and `job.error` webhooks, if set) can appear for one game.
 - On exactly when the miss trigger is on: `VAULT_MISS_TRIGGER_COOLDOWN_MINUTES=0`
-  turns both off. The rows are kept and continue when it is turned on again.
+  turns both off. Waiting retries are kept and continue when it is turned on
+  again.
 
 ### Bypass detection — fail toward NOT accusing
 
