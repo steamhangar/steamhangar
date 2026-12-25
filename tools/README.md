@@ -149,7 +149,9 @@ page goldens. `clients-pair-400` turns demo mode off only for the click that
 opens "Add a device" (demo mode hides the pairing options), answers
 that sheet's `GET /v1/dist` from the demo fixture and stores a
 stand-in key; `clients-pair-shown-400` also taps the stand-in (reveal
-overlay) and shows the QR of that stand-in key, never a real one. The push job below
+overlay) and shows the QR of that stand-in key, never a real one.
+`library-filters-400` opens the Library's Filters popover on demo games that
+its setup gives store metadata (the demo library has none). The push job below
 accepts `<case>.png` for every name on the one-line `DEFAULT_CASES`; a case
 is one file, not a width of its page. `--cases none` skips them.
 

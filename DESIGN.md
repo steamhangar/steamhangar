@@ -65,7 +65,8 @@ up to 0.026 (mid tones), lightness kept from the previous ramp
 
 - **Action:** the primary button (`.btn.pri`, `--accent-ink` on accent),
   links.
-- **Focus:** the 2 px `:focus-visible` outline everywhere.
+- **Focus:** the 2 px `:focus-visible` outline everywhere; a control that
+  fills a bordered field (search, sort, `.inp`) draws it on the field.
 - **Selection:** current nav item, pressed chips and segments, the current
   tab or Settings section, a checked switch, picked cards; tinted with
   `--accent-glow` or a 10-14 % mix into `--surface`.
@@ -210,7 +211,8 @@ with the pinned `tools/web-shot-fonts.conf`. Android uses
   filled or bordered box.
 - **Touch** (MOBILE-1b): under `pointer:coarse` controls grow to `--ctl-h`
   (38 px) and an invisible `::after` extends the hit area to `--hit`
-  (44 px).
+  (44 px). A button inside a field is a real `--hit` box instead, so it
+  does not cover the end of the input.
 - Layout widths and breakpoints are the spatial tokens in `theme.css`
   (`--w-page`, `--rail-w`, `--w-sheet` ...), redefined only in `app.css`'s
   breakpoint blocks.

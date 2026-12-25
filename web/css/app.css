@@ -252,6 +252,10 @@
   transition:border-color .15s;
 }
 .search:focus-within{ border-color:var(--accent); }
+/* The input fills the field without a border of its own, so its focus ring
+   is drawn on the field (DESIGN-FIX-1a, E-9); same for `.inp` below. Keyed
+   on the input, so the button inside shows only its own ring. */
+.search:has(input:focus-visible), .inp:has(input:focus-visible){ outline:2px solid var(--accent); outline-offset:2px; }
 .search .mag{ color:var(--dim-2); display:grid; place-items:center; flex:none; }
 .search:focus-within .mag{ color:var(--accent); }
 .search input{
@@ -579,6 +583,7 @@ input.inp, .inp input{
 }
 input.inp.txt{ background:var(--bg); border:1px solid var(--line-strong); border-radius:var(--r-s); padding:10px 11px; width:100%; }
 input.inp.txt:focus{ border-color:var(--accent); }
+input.inp.txt:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
 input.inp.txt:disabled{ opacity:.55; }
 
 .srow{
@@ -626,6 +631,11 @@ input.inp.txt:disabled{ opacity:.55; }
 
 .risky-list{ margin:0 0 var(--sp-3); }
 
+/* The page scrolls on the root under the sticky bottom nav, so a control
+   that receives focus must stop above the nav, not behind it (WCAG 2.4.11;
+   DESIGN-FIX-1a, E-8). At BP-L --nav-h is 0px and only the gap remains. */
+:root{ scroll-padding-bottom:calc(var(--nav-h) + var(--sp-3) + env(safe-area-inset-bottom, 0px)); }
+
 /* ---------- Settings save bar (WP WEB-FIX-8; WP SETTINGS-2) ----------
    The bar itself is kit.css's `.kit.view-settings .savebar`, sticky at the
    bottom of the Settings column. Review fix (WCAG 2.4.11 focus not
@@ -668,7 +678,9 @@ body.onboarding .nav{ display:none; }
 
 .onb h2{ margin:0 0 6px; font-size:24px; letter-spacing:-.6px; text-wrap:balance; }
 .onb .lede{ margin:0 0 18px; font-size:12.8px; line-height:1.55; color:var(--dim); }
-.onb .rest{ flex:1; min-height:0; overflow-y:auto; scrollbar-width:none; }
+/* 4px side padding, taken back by the margin: the scroll box would clip
+   the 2px + 2px focus ring of its full-width fields and buttons. */
+.onb .rest{ flex:1; min-height:0; overflow-y:auto; scrollbar-width:none; padding-inline:var(--sp-1); margin-inline:calc(-1 * var(--sp-1)); }
 .onb .rest::-webkit-scrollbar{ display:none; }
 .ostep{ display:none; }
 .ostep.on{ display:block; }
@@ -1948,6 +1960,18 @@ body::before{
   .sheet .grab::before{ inset:-20px -60px -20px; }
   .dialog .row .btn{ position:relative; }
   .dialog .row .btn::after{ content:""; position:absolute; left:0; right:0; top:calc(50% - var(--hit) / 2); bottom:calc(50% - var(--hit) / 2); }
+  /* DESIGN-FIX-1a (E-10): the shell's bell and banner buttons get the same
+     extender, centred both ways; `min()` keeps a wider text button's own
+     width. The banner row's 16px gap leaves room for it. */
+  .banner .acts button, .banner .banner-x{ position:relative; }
+  .topbar .iconbtn::after, .banner .acts button::after, .banner .banner-x::after{
+    content:""; position:absolute;
+    top:calc(50% - var(--hit) / 2); bottom:calc(50% - var(--hit) / 2);
+    left:min(0px, calc(50% - var(--hit) / 2)); right:min(0px, calc(50% - var(--hit) / 2));
+  }
+  /* The key field's eye is a real 44px box so that it does not cover the
+     end of the input; the margins keep the field's height and right edge. */
+  .inp button{ width:var(--hit); height:var(--hit); margin:calc(-1 * var(--sp-4)) calc(-1 * var(--sp-3)) calc(-1 * var(--sp-4)) calc(-1 * var(--sp-2)); }
 }
 
 /* Decision Q7: a short landscape screen (a phone on its side) puts the

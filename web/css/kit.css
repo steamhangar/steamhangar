@@ -894,6 +894,9 @@
 /* sort: one fused box, select + icon-only direction button */
 .kit .sortg{ display:inline-flex; align-items:stretch; height:var(--ctl-h); background:var(--surface); border:1px solid var(--line-strong); border-radius:var(--r-s); overflow:hidden; }
 .kit .sortg:focus-within{ border-color:var(--accent); }
+/* The select's ring goes on the fused box (DESIGN-FIX-1a, E-9); the
+   direction button keeps its own inset ring below. */
+.kit .sortg:has(select:focus-visible){ outline:2px solid var(--accent); outline-offset:2px; }
 .kit .sortg select{ background:none; border:0; outline:0; padding:0 var(--sp-2) 0 var(--sp-3); font:400 var(--fs-3) var(--ui); color:var(--text); min-width:0; max-width:190px; cursor:pointer; }
 .kit .sortg select option{ background:var(--raised-2); color:var(--text); }
 .kit .sortg button{ display:grid; place-items:center; width:40px; background:none; border:0; border-left:1px solid var(--line); color:var(--dim); cursor:pointer; padding:0; }
@@ -1074,6 +1077,13 @@
   .kit .lib-chips .fchip{ flex:none; }
   .kit .lib-chips .fchip:focus-visible{ outline-offset:-2px; }
   .kit .lib-tools{ margin-left:0; }
+  /* DESIGN-FIX-1a (E-1): both popovers are wider than what lies to the left
+     of their button here, so `right:0` on the button pushed them off the
+     screen. They hang on the full row instead: Filters from the left edge
+     of the tools, the update menu from the right edge of the page head. */
+  .kit .lib-filtersbtn, .kit .lib-split{ position:static; }
+  .kit .lib-tools, .kit .lib-head{ position:relative; }
+  .kit .lib-meta.pop{ left:0; right:auto; }
   .kit .sortg select{ max-width:150px; }
   .kit .lib-tools .btn{ padding-inline:10px; }
   /* The status line stacks: a "·" would start a wrapped line. */
@@ -1336,6 +1346,14 @@
     content:""; position:absolute; left:0; right:0;
     top:calc(50% - var(--hit) / 2); bottom:calc(50% - var(--hit) / 2);
   }
+  /* The search field is a label with controls of its own: its extender goes
+     BEHIND them, or it swallows every tap on "Clear search" (and on the
+     text). `isolation` keeps the -1 inside the field. The clear button is a
+     real 44px box, not an extender over the end of the input; the negative
+     margins take back the field's padding and gap (DESIGN-FIX-1a, E-2). */
+  .kit .lib-search{ isolation:isolate; }
+  .kit .lib-search::after{ z-index:-1; }
+  .kit .lib-search .qx{ width:var(--hit); height:var(--hit); margin:0 calc(-1 * var(--sp-3)) 0 calc(-1 * var(--sp-2)); }
   .kit .sortg select{ align-self:center; height:var(--hit); }
   .kit .sortg button::after, .kit .split-more::after{ left:calc(50% - var(--hit) / 2); right:calc(50% - var(--hit) / 2); }
   /* The Settings section strip scrolls on a phone (@container settings
