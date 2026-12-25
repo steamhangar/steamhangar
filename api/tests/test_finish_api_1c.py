@@ -1,5 +1,6 @@
 """FINISH-API-1c (ADR-0032): PCs report unfinished downloads; vault-api notes
-them. Nothing is started because of such a row (the start rules are 1d).
+them. The reports here state no size, so nothing is started (the start rules
+have their own file, ``test_finish_api_1d.py``).
 
 Explicit times and the scheduler's clock seam: no sleeps, no thread.
 """
@@ -318,7 +319,7 @@ def test_a_listed_app_gets_one_open_row_without_a_job(settings, conn, caplog) ->
     assert len(caplog.records) == 1
 
 
-def test_nothing_starts_because_of_a_pc_row(settings, conn) -> None:
+def test_a_new_game_of_unknown_size_never_starts(settings, conn) -> None:
     """The PC is offline, the row is due, also after a counted failure."""
     report(conn, T0, [APP])
     assert tick(conn, settings, T0).started is None

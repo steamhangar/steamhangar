@@ -390,7 +390,7 @@ on every process start — uses `CREATE TABLE IF NOT EXISTS` and only seeds
 | `client_cache_stats` | `client_addr`, `window_at`, `requests`, `hits`, `misses`, `bypasses`, `errors`, `bytes_served`, `last_seen`, PK `(client_addr, window_at)` | **v9**, WP 3.11. One row per client address per sweep window (plan §5/§6 "per-client hit stats"). `requests = hits + misses + bypasses + errors` by construction; the three cache counters and `bytes_served` include **2xx responses only** (event-log field 9). Retention: `VAULT_CLIENT_STATS_KEEP` windows per address |
 | `depot_miss_stats` | `depotid` (PK), `miss_count`, `mapped`, `first_seen`, `last_seen`   | **v9**, WP 3.11. Which depots are being MISSed, and whether a mapping existed at the last sighting. ADR-0008's "misses on unmapped depots are counted but trigger nothing" is what this table counts. Bounded to `event_sweep.MAX_DEPOT_MISS_ROWS` (500) least-recently-seen-first |
 | `miss_trigger_state` | `appid` (PK), `last_triggered_at`, `trigger_count`                | **v9**, WP 3.11. The miss trigger's per-app cooldown, persisted so a restart cannot become "re-trigger everything that misses next" |
-| `finish_list` | `appid` (PK), `source`, `state`, `added_at`, `closed_at`, `attempts`, `next_try_at`, `job_id`, `first_started_at` | **v35**, WP FINISH-API-1b (ADR-0032). Prefills vault-api completes on its own: one row per miss-triggered prefill until it succeeded, ended for good or was given up. `next_try_at` set = the last failure is counted, earliest retry. `first_started_at` is written by the start rules for PCs (WP FINISH-API-1d). See "Retry of failed miss-triggered prefills". Plain `CREATE TABLE IF NOT EXISTS`, no data step |
+| `finish_list` | `appid` (PK), `source`, `state`, `added_at`, `closed_at`, `attempts`, `next_try_at`, `job_id`, `first_started_at` | **v35**, WP FINISH-API-1b (ADR-0032). Prefills vault-api completes on its own: one row per miss-triggered prefill until it succeeded, ended for good or was given up. `next_try_at` set = the last failure is counted, earliest retry. `first_started_at` is when the app was first started for an offline PC (daily cap). See "Retry of failed miss-triggered prefills". Plain `CREATE TABLE IF NOT EXISTS`, no data step |
 | `client_bypass_state` | `client_id` (PK), `bypass_suspected`, `updated_at`               | **v10**, WP 3.13. One row per client holding the LAST computed `bypass_suspected` verdict, so the cache-event sweep can fire `client.bypass_suspected`/`client.bypass_resolved` only on the TRANSITION (either direction), never on the steady state. Only populated when `VAULT_WEBHOOK_URL` is set and at least one of the two events is enabled — see "Webhooks" below |
 | `steam_relay_key` | `id` (PK, `CHECK (id = 1)`), `api_key`, `updated_at`               | **v12**, WP 4a.6r. Single-row: the opt-in Steam Web API relay's one revocable, read-scoped Web API key (ADR-0004 addendum), entered by the operator in the web UI and set via `PUT /v1/steam/key`. Never a password. See "Steam Web API relay" below |
 | `settings` | `key` (PK), `value`, `updated_at` | **v13**, settings-API work package (ADR-0009). One row per OVERRIDDEN key only — a key with no row falls through to its env value or built-in default. `value` is TEXT in the same string grammar the corresponding `VAULT_*` env var uses. See "Persisted settings" below |
@@ -3514,10 +3514,36 @@ field is not part of `appids`, the diff or any API answer.
 vault-api notes the apps Steam has started and not finished downloading (bit
 1024 set, none of 1, 2048 and 4096) in `finish_list` with source `agent`. The
 row goes when no PC lists the app any more, or a PC has been silent for longer
-than `VAULT_SCHEDULE_CLIENT_STALE_DAYS`. **Nothing is downloaded because of
-such a row yet**; the start rules are WP FINISH-API-1d. A miss-triggered row
-for the same game stays what it is and is retried as described under "Retry of
-failed miss-triggered prefills".
+than `VAULT_SCHEDULE_CLIENT_STALE_DAYS`. A miss-triggered row for the same game
+stays what it is and is retried as described under "Retry of failed
+miss-triggered prefills".
+
+**When vault-api finishes such a download itself (WP FINISH-API-1d).** Checked
+once per scheduler tick; at most one game is started per tick, and none while
+another one of the list is queued, running or paused for client priority.
+
+- A PC that lists the game is **offline**: no report for 2 x its interval + 5
+  minutes, counted from vault-api's own start if that is later.
+- An **update** (bit 4 set) starts at once, but only if the game holds cache
+  content. Otherwise the row is closed as `not_cached` and nothing is loaded.
+- A **new game** (bit 4 clear) is loaded in full. It waits for the schedule
+  window; without a window it starts at any time of day.
+- At most **3 games** (updates included) are started in 24 hours, and each game
+  at most once, even if it leaves the PC's list and comes back. Retries of a
+  started game take no slot.
+- At least **10 GiB** must stay free after the stated download size. If the size
+  or the free space is unknown, a new game waits and an update starts.
+- If one PC reports the game as new and another as an update, nothing is
+  started.
+
+Waiting uses no attempt. The log says once per game what a full limit or
+missing space holds back. A failed job is retried after 15 minutes, 1, 4 and 12
+hours under the same rules, at most five attempts; after giving up there is one
+more try each time the PC was used again and went offline. A game whose prefill
+was cancelled by hand, or that was deleted from the cache, is not started again
+while a PC keeps listing it. A renamed PC's old name counts as offline until it
+is deleted (`DELETE /v1/clients/{client_id}`) or stale. Everything is off
+together with the miss trigger (`VAULT_MISS_TRIGGER_COOLDOWN_MINUTES=0`).
 
 ### Deleting a client (`DELETE /v1/clients/{client_id}`, WP AG-1)
 

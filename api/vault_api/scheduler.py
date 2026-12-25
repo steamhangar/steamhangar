@@ -1254,6 +1254,9 @@ class PrefillScheduler:
         self._last_tick_end: datetime | None = None
         #: Seam for tests. Does not advance while the host is suspended.
         self._monotonic: Callable[[], float] = time.monotonic
+        #: WP FINISH-API-1d: which app of the finish list waits for what, so
+        #: that the log says it once. Only touched from ``_tick``.
+        self._finish_held: dict[int, str] = {}
 
     # -- accessors ---------------------------------------------------------
 
@@ -1477,9 +1480,9 @@ class PrefillScheduler:
                 self._tick_seconds,
             )
 
-        # WP FINISH-API-1b/1c (ADR-0032): retry failed miss-triggered prefills
-        # and note what PCs left unfinished. After the event sweep, which feeds
-        # the list; own try like the others.
+        # WP FINISH-API-1b/1c/1d (ADR-0032): retry failed miss-triggered
+        # prefills and finish what offline PCs left unfinished. After the event
+        # sweep, which feeds the list; own try like the others.
         clients: list[FreshClientSnapshot] | None = None
         try:
             clients, _excluded = fresh_client_snapshots(
@@ -1498,6 +1501,7 @@ class PrefillScheduler:
                 clients=clients,
                 started_at=self._started_at,
                 is_current=event_sweep.is_cached_and_current,
+                held=self._finish_held,
             )
         except Exception:
             logger.exception(

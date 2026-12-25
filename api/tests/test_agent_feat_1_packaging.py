@@ -26,6 +26,8 @@ import math
 import re
 from pathlib import Path
 
+import pytest
+
 from vault_api import _VERSION_GRAMMAR, agent_reports
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -170,6 +172,28 @@ def test_go_limits_are_the_servers() -> None:
     # The server side itself, as literals (user decision, not derived).
     assert agent_reports.MIN_REPORT_INTERVAL_SECONDS == 60
     assert agent_reports.MAX_REPORT_INTERVAL_SECONDS == 24 * 60 * 60
+
+
+@pytest.mark.parametrize(
+    ("name", "server_value"),
+    [
+        ("MaxAppStates", agent_reports.MAX_APP_STATES),
+        ("MaxStateAppID", agent_reports.MAX_UINT32),
+        ("MaxStateFlags", agent_reports.MAX_UINT32),
+        ("MaxBytesTotal", agent_reports.MAX_BYTES_TOTAL),
+    ],
+)
+def test_go_app_state_limits_are_the_servers(name: str, server_value: int) -> None:
+    """WP FINISH-API-1d: outside these the server answers 422 for the whole
+    report, so the agent must filter by the same values."""
+    path = GO / "report" / "report.go"
+    if not re.search(rf"^\s*(?:const\s+)?{name}\s*=", path.read_text(encoding="utf-8"), re.M):
+        pytest.skip(f"report.go has no {name} yet: the agent part (FINISH-AGENT-1) is not merged")
+    where = f"{path.name} {name}"
+    expr = _scrape(path, rf"^\s*(?:const\s+)?{name}\s*=\s*(1<<[0-9]+ - 1|[0-9][0-9_]*)\s*$", where, re.M)
+    # Go binds << tighter than -, Python does not.
+    got = 2 ** int(expr[3:-4]) - 1 if expr.startswith("1<<") else int(expr)
+    assert got == server_value, VALUE.format(where=where, got=f"{expr} = {got}", want=server_value)
 
 
 def test_go_default_interval_is_ten_minutes() -> None:
