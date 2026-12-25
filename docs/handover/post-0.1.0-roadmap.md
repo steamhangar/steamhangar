@@ -2348,12 +2348,27 @@ APP-DL-CARD-1, APP-EXPERT-SWITCH-1, CAP-503-FIX-1b (pause reason in the
 Downloads UI, web + app); one goldens round, RC23-RELEASE-NOTES-2, tag. The rc23 release notes get a section for them before the tag.
 ANDROID-TWIN-DETAIL-1 and CORE-LIVE-PARITY-1 stay rc24 candidates.
 
+**Status 2026-12-25 evening (rc24 waves 0 and 1 done):** OUTPUT-TRIM-FAIL-1,
+DESIGN-CHECK-1, CAP503-NITS-1, PROXY-VERSION-CHECK-1 (with
+ABOUT-CORE-RETAG-1) and CORE-LIVE-PARITY-1 merged in `wp/rc24-wave1`, every
+code package after review PASS. Branch CI 51795941868 green; local gates:
+test-api 4868 passed, test-go, test-web 2339/0, test-core, `verify lean`
+207/0. No golden changed. Next, in a new session: wave 2 with STATE-TRUTH-1
+first. Open Antraege: A-20261122-01 (rc23 rollout, approved; the devbox
+checks follow it), A-20261225-01 (gh with a read-only token, approved; then
+read the logs for CI-NIGHTLY-2), A-20261225-02 (output-trim 0.3.0, filed;
+then OUTPUT-TRIM-LIVE-2). Nits collected: OUTPUT-TRIM-NITS-2, CAP503-NITS-2,
+ABOUT-NITS-1, CORE-RIG-NITS-1.
+
 **rc24 cut (operator, 2026-12-25).** At most five packages in parallel;
 the rc24 tag still needs the operator's yes.
 - Wave 0: OUTPUT-TRIM-FAIL-1, DESIGN-CHECK-1 (`/design:check` with browser
   measurement; Playwright is installed, DESIGN-MEASURE-1 is met).
 - Wave 1 (parallel to wave 0): CAP503-NITS-1, PROXY-VERSION-CHECK-1 (with
   ABOUT-CORE-RETAG-1), CORE-LIVE-PARITY-1.
+- Added by operator decision after DESIGN-CHECK-1: DESIGN-FIX-1a, then -1b,
+  and STATE-TRUTH-1, in wave 2. STATE-TRUTH-1 shares `downloads.js` with
+  DL-STATS-NITS-1 and CAP503-NAME-1: merge it first.
 - Wave 2: DL-STATS-NITS-1, CAP503-NAME-1, DL-CARD-NITS-1 (with
   APP-DL-CARD-SHOT-1).
 - Wave 3: ANDROID-TWIN-DETAIL-1a (type roles, toast, nav pip), then -1b
@@ -2375,20 +2390,63 @@ DL-STATS-CACHE-1 dropped (lag of at most 30 s); design-check findings of
 size M or larger go to v0.2.0; CI-NIGHTLY-2 waits for the job logs (Antrag
 A-20261225-01); the rc23 rollout does not wait for rc24.
 
-**Status 2026-12-25 (nightly check):** no commits since rc23. CI-NIGHTLY-1
-is closed: the nightly on `main` (4aa6ae5) was green from 2026-11-22 on.
-Rollout Antrag A-20261122-01 is still `offen`, so its checks have not run.
-**CI-NIGHTLY-2 (new, open):** the nightly `deploy / verify-stack` full run
-was red on 2026-12-23 (run 51316092177) and 2026-12-24 (51571466143) on
-the unchanged commit; green before (12-18..12-22) and after (12-25). All
-other jobs skipped, so only the real-Docker, real-CDN suite failed. Same
-code, so the cause is outside the repo (Steam CDN, api.steamcmd.net,
-api.steampowered.com, example.com or the runner during the holidays) until
-the logs say otherwise. The devbox cannot read job logs (public API 403,
-no `gh`), so the failing check is unknown. A local `dev.sh verify full` on
-2026-12-25 was 659/0 (301 s). Next: read the failing step in both logs
-(operator, Actions tab), then either a retry or soft-skip for the named
-external dependency, or close as a one-off if the nightly stays green.
+**DESIGN-CHECK-1 (done 2026-12-25, audit only):** rc23 demo measured in
+Chromium at 1440/1000/390/320 px, in empty, loading, error and offline
+states. Recommendation: fix, not recreate. The 2026-11-20 fixes hold
+(D-9 not measured, D-5 only in part). Not covered: other browsers, real
+devices, screen readers, 200 % text zoom, Android rendering. Findings:
+- **DESIGN-FIX-1 (web; all S; rc24, operator 2026-12-25)**: -1a layout,
+  touch and focus (E-1, E-2, E-8, E-9, E-10), then -1b colours and texts
+  (E-5, E-6, E-7, E-11 to E-15); same CSS files, so not in parallel.
+  - E-1 (high) the Library filter popover starts at about -200 px on
+    phones (113 of 340 px visible at 390) and cannot be scrolled into view:
+    `.pop` hangs on the button (`app.css` ~161, `kit.css` ~914); the update
+    menu does the same at 320 px (`kit.css` ~868). Anchor it to the toolbar
+    row and add a shot case.
+  - E-2 (high) "Clear search" does nothing on touch: the search field's
+    44 px extender covers it (`kit.css` ~1335, `.qx` in `app.css` ~262).
+  - E-5 placeholders 4.14:1 (onboarding, rename, filter year) -> `--dim-2`;
+    E-6 time of unread notifications 3.87-4.24:1 -> `--dim`; E-7 filter
+    count on hover 4.17:1 -> `--dim`.
+  - E-8 below 1024 px focus can sit under the bottom nav (WCAG 2.4.11):
+    always set `scroll-padding-bottom` (`app.css` ~638).
+  - E-9 search, sort and `.inp` show focus only as a 1 px colour change;
+    DESIGN.md asks for the 2 px ring (`app.css` ~254, ~569, `kit.css` ~896).
+  - E-10 44 px targets missing outside the kit: banner buttons (18 px high),
+    onboarding eye, bell (`app.css` ~189, ~570, ~773).
+  - Low: E-11 `color-scheme: dark` missing; E-12 lines of up to 252
+    characters (max 75ch); E-13 no hover on segments, tabs and the expert
+    switch (add it, or document it in DESIGN.md); E-14 developer wording in
+    notifications, a missing full stop, "From year" cut off; E-15 `/kit`
+    overflows at 320 px.
+- **STATE-TRUTH-1 (web, Android twin check; M; rc24)**
+  - E-3 (high) Downloads claims "No download running", "Nothing waiting."
+    and "Nothing finished yet." (on errors also "0 in history") while it has
+    no data: still loading, HTTP 500 or offline (`downloads.js` ~1679, ~1690,
+    ~1784). Separate loading, error and empty; check the Android twin.
+  - E-4 the Library says "Loading library..." for good on a lasting error,
+    and the banner says "showing the last data received" when there never was
+    any (`library.js` ~738, `connection-watch.js` ~83).
+  - **Decided (operator, 2026-12-25): Weg A**, rc24 although it is size M,
+    because the page states things that are not true.
+- **Android, into ANDROID-TWIN-DETAIL-1:** A-1 section labels still upper
+  case and spaced (`ClientCardViews.kt` ~112, `DownloadsStats.kt` ~344,
+  ~514; into 1a); A-2 radii 10/11/16 dp instead of 12/8/18 (into 1b); A-3
+  cover capsules black 55 % instead of `--bg` 72 % (into 1b).
+
+**Status 2026-12-25 (nightly check):** no commits between rc23 and rc24.
+CI-NIGHTLY-1 is closed: the first nightly with the IPv6 fix (2026-11-22,
+4aa6ae5) was green.
+**CI-NIGHTLY-2 (open):** the nightly `deploy / verify-stack` full run is
+flaky: on the unchanged commit 4aa6ae5 it was red on 2026-11-30, 12-17,
+12-23 (run 51316092177) and 12-24 (51571466143), four of the 34 nightlies
+since 2026-11-22, and green in between and on 12-25. Same code, so a
+timing race in the suite or an outside dependency (Steam CDN, package or
+image downloads, the runner) are both possible; the failing check is
+unknown because the devbox cannot read job logs (public API 403, no `gh`).
+A local `dev.sh verify full` on 2026-12-25 was 659/0 (301 s). Next: read the
+failing step of all four runs once Antrag A-20261225-01 is done, then fix
+the race or add a retry for the named dependency.
 
 **Status 2026-11-22 (v0.1.0-rc23 tagged):** release commit 1496d83
 (component versions, all three rebuilt), main CI 44963920810 green,
