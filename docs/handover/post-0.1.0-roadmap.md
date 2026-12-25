@@ -2700,6 +2700,14 @@ devices, screen readers, 200 % text zoom, Android rendering. Findings:
   as done before the size cache is cleared and the completeness measured
   again, so a client that asks right then sees the old figure until its next
   poll. Garbage collection does it the other way round on purpose.
+  **WEB-SHOT-RETRY-1 and the other CI-NITS-RC241 items: done 2026-12-26**
+  (review PASS, CI 51862160501 green). Nits (**CI-NITS-2**): the start limit
+  of 1500 ms in `web/tests/web-shot-start.test.js` ~63 is short for a loaded
+  runner (4000 ms); `tools/web-shot.mjs` ~431 prints browser stderr
+  unindented, so a line starting with `::` would be a workflow command, and
+  ~380 leaves a stray colon; the watchdog's `sleep 20` in the parity rig
+  outlives it; a timeout on `hups.ready` in `test-settings-watch.sh` has no
+  message of its own.
   **CCARD-ACTS-1 (web, S, open):** at 320px with doubled text the client card
   is wider than its list, because "Rename" and "Remove agent" do not wrap
   (`.ccard .cf .acts`); the status line sticks out a little too. Older than
