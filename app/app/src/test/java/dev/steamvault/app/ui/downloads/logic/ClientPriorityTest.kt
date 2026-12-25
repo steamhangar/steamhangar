@@ -100,6 +100,11 @@ class ClientPriorityTest {
             "Desk PC, 10.0.0.22 and 10.0.0.23",
             holdDevices(holding(listOf(deskPc, ClientLoadOut("10.0.0.22"), ClientLoadOut("10.0.0.23", name = "  ")))),
         )
+        // One PC loading from two addresses: two rows, one name.
+        assertEquals(
+            "Desk PC and Deck",
+            holdDevices(holding(listOf(deskPc, ClientLoadOut("10.0.0.22", name = "Deck"), ClientLoadOut("10.0.0.31", name = "Desk PC")))),
+        )
         assertNull(holdDevices(holding(restored = true)))
         assertNull(holdDevices(idle))
         assertNull(holdDevices(null))

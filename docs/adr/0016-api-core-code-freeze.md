@@ -835,3 +835,29 @@ covers exactly one additive response field.
 
 Every other frozen-path change still needs its own user decision and note
 here.
+
+## Addendum 2026-12-25 — freeze exception: one device name on Downloads (WP CAP503-NAME-1)
+
+Operator decision 2026-12-25 (RC24-FREEZE Weg A,
+`docs/handover/post-0.1.0-roadmap.md`): on Downloads the hold texts named a
+device by its Clients-page name or its address, while "Loading now" showed
+the agent's PC name for the same address. The exception covers the name
+resolution only.
+
+- api/ (scope list):
+  - `vault_api/client_names.py`: `resolve_source` (new) picks between the
+    existing `resolve_agent` (an agent owns the address) and
+    `resolve_address`. The precedence is unchanged: operator-set name, else
+    the owning agent's PC name, else the address.
+  - `vault_api/routers/traffic.py`: `loading_sources` calls it instead of
+    choosing itself; its answer is unchanged.
+  - `vault_api/routers/jobs.py`: `clients[].name` of
+    `GET /v1/client-priority` comes from it, so it now also carries an
+    agent's PC name; still `null` when only the address is known. No field,
+    route or schema change.
+- Not frozen, listed for completeness: web `lib/client-priority.js` and
+  Android `ClientPriority.kt` name a device once when it loads from two
+  addresses; both demos, tests, api/README.md.
+
+Every other frozen-path change still needs its own user decision and note
+here.

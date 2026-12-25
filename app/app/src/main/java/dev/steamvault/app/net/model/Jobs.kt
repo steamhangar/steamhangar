@@ -83,7 +83,8 @@ data class JobDetail(
 @Serializable
 data class ClientLoadOut(
     val addr: String,
-    /** The name set for this address on the Clients page, if any. */
+    /** The device's name as in "Loading now" (the Clients page name, else the
+     * owning agent's PC name); `null` when only the address is known. */
     val name: String? = null,
     val miss_bytes_per_second: Double = 0.0,
 )

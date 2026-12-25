@@ -59,11 +59,16 @@ test("joinDevices: one, two, three names", () => {
   assert.equal(joinDevices(["A", "B", "C"]), "A, B and C");
 });
 
-test("holdDevices: the Clients page name, else the address; none while restored or idle", () => {
+test("holdDevices: the server's name, else the address; none while restored or idle", () => {
   assert.equal(holdDevices(holding()), "Desk PC");
   assert.equal(
     holdDevices(holding({ clients: [{ addr: "10.0.0.21", name: "Desk PC" }, { addr: "10.0.0.22", name: null }, { addr: "10.0.0.23", name: "  " }] })),
     "Desk PC, 10.0.0.22 and 10.0.0.23",
+  );
+  // One PC loading from two addresses: two rows, one name.
+  assert.equal(
+    holdDevices(holding({ clients: [{ addr: "10.0.0.21", name: "Desk PC" }, { addr: "10.0.0.22", name: "Deck" }, { addr: "10.0.0.31", name: "Desk PC" }] })),
+    "Desk PC and Deck",
   );
   assert.equal(holdDevices(restored()), null);
   assert.equal(holdDevices(idle()), null);

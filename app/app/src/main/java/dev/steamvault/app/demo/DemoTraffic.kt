@@ -475,6 +475,14 @@ private fun demoName(addr: String?, fallback: String, names: Map<String, String>
     return DemoName(name, addr, name ?: fallback)
 }
 
+/** CAP503-NAME-1 (web `demoDeviceName`): the name `GET /v1/client-priority`
+ * sends for [addr], the same as in "Loading now": the owning agent's, else
+ * the address's; `null` when only the address is known. */
+internal fun demoDeviceName(addr: String, agents: List<ClientOut>, names: Map<String, String>): String? {
+    val agent = agents.firstOrNull { it.source_addrs.firstOrNull() == addr }
+    return demoName(addr, agent?.client_id ?: addr, names).displayName.takeIf { it != addr }
+}
+
 /** `GET /v1/clients/overview` (demo): the demo agents, two agentless
  * addresses and the prefill runner, server order (connected first, then
  * newest activity). */

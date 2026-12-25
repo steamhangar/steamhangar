@@ -12,7 +12,9 @@ Which name a client shows -- the ONE rule
 -----------------------------------------
 ``resolve_agent`` and ``resolve_address`` are the only places the rule lives;
 ``GET /v1/clients`` and ``GET /v1/clients/overview`` both call them, so the
-two answers cannot disagree about a client's name.
+two answers cannot disagree about a client's name. ``resolve_source`` picks
+between them for one traffic address; "Loading now" (``loading_sources``) and
+the hold texts (``GET /v1/client-priority``) both use it (CAP503-NAME-1).
 
 * **Address client** (``kind: "address"`` in the overview): the name stored
   for its address, if any.
@@ -234,3 +236,12 @@ def resolve_address(names: Mapping[str, str], addr: str) -> ResolvedName:
     canonical = lookup_ip(addr)
     name = names.get(canonical) if canonical is not None else None
     return ResolvedName(name=name, name_addr=canonical, display_name=name or addr)
+
+
+def resolve_source(
+    names: Mapping[str, str], owners: Mapping[str, str], addr: str
+) -> ResolvedName:
+    """The name of the client behind a traffic address: the agent that owns
+    it (``owners`` is ``agent_reports.address_owners``), else the address."""
+    owner = owners.get(addr)
+    return resolve_address(names, addr) if owner is None else resolve_agent(names, owners, owner)
