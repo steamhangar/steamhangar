@@ -2443,6 +2443,12 @@ tolerance). Left over:
   the app goes on polling the old server, mixes its games with the new
   server's owned list, and sends the new API key to the old address
   (`MainActivity.kt` ~441 reads the key fresh on each call).
+- **NOTIFY-SWITCH-1 (app, S, older; found by reading 2026-12-25; version
+  open, proposal: first rc after rc24)**: the notification snapshot survives
+  a server switch and a disconnect (`NotificationPollWorker.kt` ~92-117), so
+  the next background poll compares the new server with the old one and can
+  report finished jobs that are not new. Fix: store the server address with
+  the snapshot and treat another address as "no snapshot".
 - **STATE-TRUTH-NITS-2 (app)**: on a first failure the same error is shown
   and read out two or three times (banner and texts); the change from
   loading to error is not announced (no live region).
