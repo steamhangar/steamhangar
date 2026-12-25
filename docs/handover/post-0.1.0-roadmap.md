@@ -2331,6 +2331,21 @@ APP-DL-CARD-1, APP-EXPERT-SWITCH-1, CAP-503-FIX-1b (pause reason in the
 Downloads UI, web + app); one goldens round, RC23-RELEASE-NOTES-2, tag. The rc23 release notes get a section for them before the tag.
 ANDROID-TWIN-DETAIL-1 and CORE-LIVE-PARITY-1 stay rc24 candidates.
 
+**Status 2026-12-25 (nightly check):** no commits since rc23. CI-NIGHTLY-1
+is closed: the nightly on `main` (4aa6ae5) was green from 2026-11-22 on.
+Rollout Antrag A-20261122-01 is still `offen`, so its checks have not run.
+**CI-NIGHTLY-2 (new, open):** the nightly `deploy / verify-stack` full run
+was red on 2026-12-23 (run 51316092177) and 2026-12-24 (51571466143) on
+the unchanged commit; green before (12-18..12-22) and after (12-25). All
+other jobs skipped, so only the real-Docker, real-CDN suite failed. Same
+code, so the cause is outside the repo (Steam CDN, api.steamcmd.net,
+api.steampowered.com, example.com or the runner during the holidays) until
+the logs say otherwise. The devbox cannot read job logs (public API 403,
+no `gh`), so the failing check is unknown. A local `dev.sh verify full` on
+2026-12-25 was 659/0 (301 s). Next: read the failing step in both logs
+(operator, Actions tab), then either a retry or soft-skip for the named
+external dependency, or close as a one-off if the nightly stays green.
+
 **Status 2026-11-22 (v0.1.0-rc23 tagged):** release commit 1496d83
 (component versions, all three rebuilt), main CI 44963920810 green,
 `dev.sh verify full` 659/0, tag `v0.1.0-rc23` set by the orchestrator
