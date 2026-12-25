@@ -213,11 +213,12 @@ class StorageBalanceCardTest {
         assertCalledFrom(main, "VaultCacheRepository(it)", "refreshVaultApiClient")
         assertCalledFrom(main, "DemoCacheRepository(demo)", "enterDemoMode")
         val text = code(main)
-        // The repository is the controller's last argument (whitespace-tolerant).
+        // The repository is the controller's argument right after the view
+        // preferences (whitespace-tolerant); named ones may follow.
         for (repo in listOf("VaultCacheRepository\\(it\\)", "DemoCacheRepository\\(demo\\)")) {
             assertTrue(
-                "SettingsController gets $repo as its last argument",
-                Regex("SettingsController\\((?:[^()]|\\([^()]*\\))*?$repo,?\\s*\\)").containsMatchIn(text),
+                "SettingsController gets $repo right after settingsViewPreferences",
+                Regex("SettingsController\\((?:[^()]|\\([^()]*\\))*?\\bsettingsViewPreferences,\\s*$repo\\s*[,)]").containsMatchIn(text),
             )
         }
     }

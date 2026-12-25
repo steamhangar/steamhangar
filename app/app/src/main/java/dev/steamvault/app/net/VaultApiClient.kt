@@ -120,6 +120,9 @@ class VaultApiClient(
 ) {
     private val baseUrl: HttpUrl = profile.baseUrl.toHttpUrl()
 
+    /** The server this client asks, see [serverAddressOf] (NOTIFY-SWITCH-1). */
+    val serverAddress: String = serverAddressOf(profile.baseUrl)
+
     // BLOCKER B1 + S2 fix (WP 4b.2 Opus review, both rounds): re-applied
     // HERE, unconditionally on top of whatever OkHttpClient was passed in
     // (the production default above, or a test's/future caller's own

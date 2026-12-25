@@ -2,6 +2,7 @@ package dev.steamvault.app.net
 
 import dev.steamvault.app.net.profile.buildConnectivityProfile
 import dev.steamvault.app.storage.CredentialStore
+import okhttp3.HttpUrl.Companion.toHttpUrl
 
 /**
  * The client for the stored connection, or `null` when none is complete
@@ -26,3 +27,23 @@ fun buildVaultApiClient(store: CredentialStore): VaultApiClient? {
     if (store.getApiKey() != apiKey) return null
     return VaultApiClient(profile, apiKeyProvider = { apiKey })
 }
+
+/**
+ * Which server a base URL means (WP NOTIFY-SWITCH-1): scheme, host and port,
+ * normalised, so two spellings of one address are equal. Everything else is
+ * dropped: [VaultApiClient] replaces the path, and user info or a query could
+ * hold a secret, while this value is stored in plain preferences.
+ */
+fun serverAddressOf(baseUrl: String): String =
+    baseUrl.toHttpUrl().newBuilder()
+        .username("")
+        .password("")
+        .encodedPath("/")
+        .query(null)
+        .fragment(null)
+        .build()
+        .toString()
+
+/** [serverAddressOf] the connection stored right now, or `null` without one. */
+fun storedServerAddress(store: CredentialStore): String? =
+    buildConnectivityProfile(store)?.let { serverAddressOf(it.baseUrl) }
