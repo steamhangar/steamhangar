@@ -2,7 +2,6 @@ package dev.steamvault.app.ui.library
 
 import android.app.Application
 import android.content.ComponentName
-import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -50,7 +49,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.net.SocketTimeoutException
-import java.time.Duration
 
 /**
  * WP STATE-TRUTH-NITS-2: the vault does not answer while a page opens for the
@@ -77,14 +75,17 @@ class FirstFailureTest {
 
     /** How a request to a route fails. */
     private var failure: (String) -> VaultApiError = ::timeout
-    private var failures = 0
+
+    /** Failed requests by route. */
+    private val failures = sortedMapOf<String, Int>()
     private var jobsAnswer = false
+    private var jobsAnswered = 0
 
     /** Android's connect timeout; the local port is another one on every try. */
     private fun timeout(route: String): VaultApiError = VaultApiError.network(
         "GET",
         route,
-        SocketTimeoutException("failed to connect to /10.0.0.5 (port 8080) from /10.0.0.9 (port ${40_000 + failures}) after 10000ms"),
+        SocketTimeoutException("failed to connect to /10.0.0.5 (port 8080) from /10.0.0.9 (port ${40_000 + failures.values.sum()}) after 10000ms"),
     )
 
     /** The server's own words in `detail`, which only the statistics show. */
@@ -93,22 +94,26 @@ class FirstFailureTest {
 
     private suspend fun fail(route: String): Nothing {
         gate.await()
-        failures++
+        failures[route] = failures.getOrDefault(route, 0) + 1
         throw failure(route)
     }
 
     private val games = object : GamesRepository by DemoGamesRepository(demo) {
-        override suspend fun list(): List<GameSummary> = fail("/v1/games")
+        override suspend fun list(): List<GameSummary> = fail(GAMES)
     }
     private val jobs = object : JobsRepository by DemoJobsRepository(demo) {
-        override suspend fun list(limit: Int): List<JobSummary> = if (jobsAnswer) emptyList() else fail("/v1/jobs")
+        override suspend fun list(limit: Int): List<JobSummary> {
+            if (!jobsAnswer) fail(JOBS)
+            jobsAnswered++
+            return emptyList()
+        }
     }
     private val settings = object : SettingsRepository by DemoSettingsRepository(demo) {
         override suspend fun get(): SettingsOut = fail("/v1/settings")
     }
     private val traffic = object : TrafficRepository by DemoTrafficRepository(demo) {
         override suspend fun throughputLive(): LiveOut = fail("/v1/throughput/live")
-        override suspend fun jobHistory(range: String, limit: Int): List<JobSummary> = fail("/v1/jobs")
+        override suspend fun jobHistory(range: String, limit: Int): List<JobSummary> = fail("$JOBS?range=$range")
     }
 
     private fun nodes(text: String): List<SemanticsNode> =
@@ -117,17 +122,27 @@ class FirstFailureTest {
     /** Every text on the page that states a cause, whichever way it fails. */
     private fun causes(): List<SemanticsNode> = listOf("failed to connect", "failed (401)", "X-Api-Key").flatMap { nodes(it) }
 
-    /** The page's jobs and games polls come round once more. They wait on the
-     * main looper (`repeatOnLifecycle`), not on the compose test clock. */
-    private fun nextPolls() {
-        val wait = maxOf(PollingIntervals.JOBS_SLOW_MS, PollingIntervals.GAMES_MS) + 1_000L
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(wait))
+    /**
+     * Lets the page's polls come round until [done], for two rounds at most.
+     * `repeatOnLifecycle` runs its block in the calling context, so a poll's
+     * `delay` waits on the compose test clock, not on the main looper.
+     */
+    private fun pollUntil(what: String, done: () -> Boolean) {
+        val limit = 2 * maxOf(PollingIntervals.JOBS_SLOW_MS, PollingIntervals.GAMES_MS)
+        var waited = 0L
+        while (!done() && waited < limit) {
+            composeRule.mainClock.advanceTimeBy(1_000L)
+            composeRule.waitForIdle()
+            waited += 1_000L
+        }
+        assertTrue("precondition: $what, not within $waited ms; failed so far $failures, jobs answers $jobsAnswered", done())
         composeRule.waitForIdle()
     }
 
     /** Opens [page], lets every request fail, and checks the one announced
-     * cause, then that another round of failed polls does not change it. */
-    private fun openAndFail(page: @Composable () -> Unit) {
+     * cause, then that another failed poll of the page's own [route] does
+     * not change it. */
+    private fun openAndFail(route: String, page: @Composable () -> Unit) {
         composeRule.setContent { SteamVaultTheme { page() } }
         composeRule.waitForIdle()
         assertEquals("precondition: no error while loading", 0, causes().size)
@@ -135,23 +150,23 @@ class FirstFailureTest {
         composeRule.waitUntil(timeoutMillis = 5_000) { causes().isNotEmpty() }
         composeRule.waitForIdle()
         val first = statedOnce()
-        val failuresBefore = failures
-        nextPolls()
-        assertTrue("precondition: another round failed", failures > failuresBefore)
+        val before = failures[route] ?: 0
+        assertTrue("precondition: $route failed once; failed so far $failures", before > 0)
+        pollUntil("$route fails again") { (failures[route] ?: 0) > before }
         assertEquals("the text is the same after another failed poll", first, statedOnce())
     }
 
     /** The one cause on the page, checked to be the one that is announced. */
     private fun statedOnce(): String {
         val stated = causes()
-        assertEquals("the cause is stated once", 1, stated.size)
+        assertEquals("the cause is stated once; texts ${stated.map { it.config.getOrNull(SemanticsProperties.Text) }}", 1, stated.size)
         val config = stated.single().config
         assertEquals("the cause is announced", LiveRegionMode.Polite, config.getOrNull(SemanticsProperties.LiveRegion))
         return config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString { it.text }
     }
 
     private fun libraryFails() {
-        openAndFail {
+        openAndFail(GAMES) {
             LibraryScreen(
                 gamesRepository = games,
                 jobsRepository = jobs,
@@ -177,7 +192,7 @@ class FirstFailureTest {
     }
 
     private fun downloadsFail() {
-        openAndFail {
+        openAndFail(JOBS) {
             DownloadsScreen(
                 jobsRepository = jobs,
                 gamesRepository = games,
@@ -210,7 +225,7 @@ class FirstFailureTest {
         // From here the jobs answer; the other requests are out until the gate opens.
         gate = CompletableDeferred()
         jobsAnswer = true
-        nextPolls()
+        pollUntil("the jobs answer") { jobsAnswered > 0 }
         assertEquals("precondition: the jobs are in", 1, nodes(composeRule.activity.getString(R.string.downloads_active_empty)).size)
         assertEquals("no cause", 0, causes().size)
         assertEquals("nothing says it is not loaded", 0, nodes(NOT_LOADED_TEXT).size)
@@ -219,6 +234,11 @@ class FirstFailureTest {
         // A failure from now on is their own.
         composeRule.runOnUiThread { gate.complete(Unit) }
         composeRule.waitUntil(timeoutMillis = 5_000) { nodes(COULD_NOT_LOAD_STATISTICS).isNotEmpty() }
+    }
+
+    private companion object {
+        const val JOBS = "/v1/jobs"
+        const val GAMES = "/v1/games"
     }
 }
 
