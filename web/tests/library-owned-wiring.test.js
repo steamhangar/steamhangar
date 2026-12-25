@@ -376,7 +376,7 @@ test("DESIGN-FIX-1b: the Filters popover's controls survive a filter change and 
     assert.equal(panel.querySelector('[data-role="yearFrom"]') === year && active() === year, true, "same field, still focused");
     year.value = "1";
     year.dispatchEvent({ type: "change" });
-    assert.equal(year.value, "", "a year outside the range is dropped, and the field says so");
+    assert.equal(year.value, "2016", "a year outside the range is dropped, and the field says what is kept");
 
     // A poll that re-renders must not eat a half-typed year.
     year.value = "20";
@@ -416,13 +416,14 @@ const metaNote = (panel) => {
   return n.hidden ? "" : n.textContent;
 };
 
-/** Open the library on three vault games without metadata; `poll(metas)`
- * serves `{appid: meta}` from then on and waits until a poll applied it. */
+/** Open the library on three vault games without metadata; `poll(metas, added)`
+ * serves `{appid: meta}` (plus the `added` rows) from then on and waits until
+ * a poll applied it. */
 async function withMetaPolls(run) {
   const plain = server.vaultGames;
   server.steamid = "";
-  const poll = async (metas) => {
-    server.vaultGames = plain.map((g) => ({ ...g, meta: metas[g.appid] ?? null }));
+  const poll = async (metas, added = []) => {
+    server.vaultGames = [...plain, ...added].map((g) => ({ ...g, meta: metas[g.appid] ?? null }));
     const want = JSON.stringify(server.vaultGames);
     store.refreshNow();
     await until(() => JSON.stringify(store.snapshot("games")) === want, "the poll's games");
@@ -555,5 +556,95 @@ test("META-PANEL-STALE-1: metadata that goes away brings the note back, and the 
     assert.equal(panel.hidden, false);
     assert.equal(dom.document.activeElement === filtersBtn, true, "not dropped to <body>");
     assert.equal(markedCards(s), 3);
+  });
+});
+
+const storedFilter = () => JSON.parse(storage.get("steamvault.libraryMetaFilter"));
+
+test("META-PANEL-STALE-1: a chosen genre that no game carries any more stays selected, so \"Any genre\" can end the filter", async () => {
+  await withMetaPolls(async ({ s, panel, poll }) => {
+    await poll({ 10: { ...META, genres: [3] }, 30: META });
+    const genre = panel.querySelector('[data-role="genre"]');
+    genre.value = "3";
+    genre.dispatchEvent({ type: "change" });
+    assert.deepEqual(cardAppids(s), [10]);
+    await poll({ 10: META, 30: META });
+    assert.equal(cardAppids(s).length, 0, "the filter is still in force");
+    assert.equal(genre.value, "3", "and the select says so");
+    assert.deepEqual(genreLabels(panel), ["Any genre", "Action", "RPG"]);
+    genre.value = "";
+    genre.dispatchEvent({ type: "change" });
+    assert.equal(cardAppids(s).length, 3);
+    assert.deepEqual(genreLabels(panel), ["Any genre", "Action"], "gone once it is no longer chosen");
+  });
+});
+
+test("META-PANEL-STALE-1: metadata going away while a year is being typed keeps the stored year", async () => {
+  await withMetaPolls(async ({ panel, poll, filtersBtn }) => {
+    await poll({ 10: META });
+    filtersBtn.dispatchEvent({ type: "click" });
+    const year = panel.querySelector('[data-role="yearFrom"]');
+    year.focus();
+    year.value = "2015";
+    year.dispatchEvent({ type: "change" });
+    // A valid but uncommitted year: only the "controls are gone" guard stops it.
+    year.value = "1999";
+    // A browser fires the field's `change` when the focus moves away.
+    const focus = filtersBtn.focus;
+    let blurred = 0;
+    filtersBtn.focus = function () {
+      blurred += 1;
+      year.dispatchEvent({ type: "change" });
+      focus.call(this);
+    };
+    try {
+      await poll({});
+    } finally {
+      filtersBtn.focus = focus;
+    }
+    assert.equal(blurred, 1);
+    assert.equal(storedFilter().yearFrom, 2015);
+    await poll({ 10: META });
+    assert.equal(panel.querySelector('[data-role="yearFrom"]').value, "2015", "back with the metadata");
+  });
+});
+
+test("DESIGN-NITS-3: a partial or bad year never replaces the stored one; an emptied field clears it", async () => {
+  await withMetaPolls(async ({ panel, poll }) => {
+    await poll({ 10: META });
+    const year = panel.querySelector('[data-role="yearTo"]');
+    const commit = (value, validity) => {
+      year.value = value;
+      year.validity = validity;
+      year.dispatchEvent({ type: "change" });
+    };
+    commit("2015");
+    for (const [value, badInput] of [["20", false], ["201", false], ["", true]]) {
+      commit(value, { badInput });
+      assert.equal(storedFilter().yearTo, 2015, `typed ${JSON.stringify(value)}`);
+      assert.equal(year.value, "2015", "the field shows the year in force");
+    }
+    commit("", { badInput: false });
+    assert.equal(storedFilter().yearTo, null);
+    assert.equal(year.value, "");
+  });
+});
+
+test("META-PANEL-STALE-1: metadata changing together with an added game in one poll updates grid, counts and panel", async () => {
+  await withMetaPolls(async ({ s, panel, poll }) => {
+    const multi = { ...META, multiplayer: true };
+    await poll({ 10: multi });
+    panel.querySelector('[data-cat="multi"]').dispatchEvent({ type: "click" });
+    const year = panel.querySelector('[data-role="yearFrom"]');
+    year.focus();
+    year.value = "20";
+    await poll({ 10: multi, 30: multi, 60: { ...multi, genres: [2] } }, [vaultGame(60, "Vault Sixty")]);
+    assert.deepEqual(cardAppids(s).sort(), [10, 30, 60]);
+    assert.equal(chipCount(s, "all"), "3");
+    assert.equal(metaNote(panel), "1 game hidden: metadata unknown");
+    assert.deepEqual(genreLabels(panel), ["Any genre", "Action", "Strategy"]);
+    assert.equal(year.value, "20");
+    assert.equal(dom.document.activeElement === year, true);
+    year.value = "";
   });
 });

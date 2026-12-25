@@ -1074,8 +1074,14 @@ function buildMetaControls() {
     inp.setAttribute("aria-label", label);
     inp.dataset.role = field;
     inp.addEventListener("change", () => {
+      // Without metadata the controls are on their way out (renderMetaPanel):
+      // the blur that causes is not an edit.
+      if (!els.metaControls) return;
       const typed = inp.value;
-      apply({ [field]: typed === "" ? null : typed });
+      // Only an emptied field clears the stored year. A partial year (Escape
+      // in the middle of typing) or other bad input (value "") changes nothing.
+      const cleared = typed === "" && !inp.validity?.badInput;
+      if (cleared || normalizeMetaFilter({ [field]: typed })[field] !== null) apply({ [field]: cleared ? null : typed });
       paintYear(inp, field); // even while focused: show what was kept
     });
     return inp;
@@ -1119,13 +1125,15 @@ function paintYear(inp, field) {
 function paintMetaControls(c) {
   const f = state.metaFilter;
   for (const b of c.catButtons) b.setAttribute("aria-pressed", String(f.categories.includes(b.dataset.cat)));
-  const genres = availableGenres(state.rawGames);
+  // The chosen genre stays an option when no game carries it any more: the
+  // filter is still in force, and "Any genre" must stay a change away.
+  const genres = availableGenres([...state.rawGames, { meta: { genres: f.genres } }]);
   const key = JSON.stringify(genres);
   if (key !== c.genreKey) {
     c.genreKey = key;
     c.genreSel.replaceChildren(option("", FILTER_LABELS.anyGenre), ...genres.map((g) => option(String(g.id), g.label)));
   }
-  c.genreSel.value = f.genres.length === 1 && genres.some((g) => g.id === f.genres[0]) ? String(f.genres[0]) : "";
+  c.genreSel.value = f.genres.length === 1 ? String(f.genres[0]) : "";
   c.ratingSel.value = f.minRating !== null && RATING_STEPS.includes(f.minRating) ? String(f.minRating) : "";
   // A year field with the focus may hold a half-typed value.
   for (const inp of c.years) if (document.activeElement !== inp) paintYear(inp, inp.dataset.role);
