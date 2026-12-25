@@ -2656,6 +2656,11 @@ devices, screen readers, 200 % text zoom, Android rendering. Findings:
   older data is still shown, a later failure shows its cause twice (banner and
   "Couldn't refresh: ..." in the statistics); the recent-game chip is about
   28dp high, the web's 26px.
+  From the re-check (PASS): `NOW_WIDEST_SPEED` in `ClientCardViews.kt` should
+  be "100.0 MB/s", one character wider than "1023 MB/s"; a History failure
+  just before the first jobs poll ends shows its own cause for a moment
+  (`emptyHistoryBoxText`); `FirstFailureTest.openAndFail` counts failures of
+  all routes, it should require a second one of the jobs or games route.
   **WEB-SHOT-RETRY-1 (CI, S, open):** one web goldens recording failed on
   one of 22 shots with "chrome opened no page target" (`tools/web-shot.mjs`
   ~362, run 51839598419). Retry the browser start once per shot.
