@@ -2543,6 +2543,25 @@ Decided (operator, 2026-12-25, Weg A each):
   start at once; the window applies to unfinished new games.
 - **FINISH-VERSION-1**: the first rc after rc24.
 Production window: Antrag A-20261225-03 filed (window on, rate cap kept).
+Design done 2026-12-25: `docs/adr/0032-finish-interrupted-downloads.md`
+(second review PASS), still on its branch `wp/finish-interrupted-1-adr`.
+Nothing of it reaches `main` before the operator accepts the exception text.
+Open decisions (asked in the question session 2026-12-26):
+- **ADR-0016 exception for rc25**: the exact text in ADR-0032, yes or no.
+- **FINISH-UNCACHED-1**: interrupted update of a game that is installed but
+  not cached. Weg A leave it (recommended), Weg B load the whole game.
+- **FINISH-PAUSED-1**: download paused by hand before the shutdown. Weg A
+  finish it too (recommended), Weg B leave it (needs M2 and M3).
+- **FINISH-SWITCH-1**: Weg A coupled to the cache-miss trigger, no new
+  setting (recommended), Weg B an own switch.
+Packages: FINISH-API-1b (schema v35, retry of failed miss-triggered
+prefills), then -1c (schema v36, agent field), then -1d (start rules);
+FINISH-AGENT-1 in parallel; FINISH-VERIFY-1 last.
+- **FINISH-MEASURE-1 (operator, needs a Windows PC)**: what Steam writes
+  while a download runs; M1 and M5 gate -1c, -1d and the agent package.
+Follow-ups, not in rc25: **FINISH-ORIGIN-1** (show why a job started; web and
+app, own exception), **FINISH-GAP-1** (a download started less than about 10
+minutes before the shutdown is not reported).
 
 **DESIGN-CHECK-1 (done 2026-12-25, audit only):** rc23 demo measured in
 Chromium at 1440/1000/390/320 px, in empty, loading, error and offline
@@ -2624,6 +2643,10 @@ devices, screen readers, 200 % text zoom, Android rendering. Findings:
   **CCARD-LOADING-1 (web and app, S, open):** at a doubled font size the
   speed in the three-column loading box leaves about 22px for the game
   title. Let the speed wrap under the title.
+  **APP-NITS-RC241 left over (app, nits, from the review 2026-12-25):** when
+  older data is still shown, a later failure shows its cause twice (banner and
+  "Couldn't refresh: ..." in the statistics); the recent-game chip is about
+  28dp high, the web's 26px.
   **WEB-SHOT-RETRY-1 (CI, S, open):** one web goldens recording failed on
   one of 22 shots with "chrome opened no page target" (`tools/web-shot.mjs`
   ~362, run 51839598419). Retry the browser start once per shot.
