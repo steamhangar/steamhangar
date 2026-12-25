@@ -384,11 +384,14 @@ class TwinDetailLayoutTest {
             for (width in listOf(806, 336)) {
                 Box(Modifier.width(width.dp).testTag("now-$width-$scale")) { ClientCard(CARD.copy(now = LOADING), onRename = {}, onRemove = {}) }
             }
+            for (now in listOf(SLOW, FASTER)) {
+                Box(Modifier.width(336.dp).testTag("${now.speed}-$scale")) { ClientCard(CARD.copy(now = now), onRename = {}, onRemove = {}) }
+            }
         }
-        fun stacked(tag: String): Boolean {
+        fun stacked(tag: String, now: NowBox.Loading = LOADING): Boolean {
             val title = textNode(tag, LOADING.title)
             val sub = textNode(tag, LOADING.sub)
-            val speed = textNode(tag, LOADING.speed)
+            val speed = textNode(tag, now.speed)
             for (text in listOf(title, sub, speed)) assertNotCut(tag, layoutOf(text))
             assertEquals("$tag: the speed is one line", 1, layoutOf(speed).lineCount)
             val under = speed.top() >= sub.bottom() + 4 * px - TOLERANCE
@@ -401,7 +404,11 @@ class TwinDetailLayoutTest {
         }
         for (tag in listOf("now-806-1.0", "now-806-1.3", "now-336-1.0", "now-336-1.3")) assertTrue("$tag: beside the title", !stacked(tag))
         assertTrue("three columns at font 2.0: under the title", stacked("now-806-2.0"))
-        stacked("now-336-2.0")
+        assertTrue("a 360dp phone at font 2.0: under the title", stacked("now-336-2.0"))
+        // The layout does not follow the current speed.
+        for (now in listOf(SLOW, FASTER)) {
+            for (scale in SCALES) assertEquals("${now.speed} at $scale", stacked("now-336-$scale"), stacked("${now.speed}-$scale", now))
+        }
     }
 
     @Test
@@ -467,6 +474,8 @@ class TwinDetailLayoutTest {
         const val OUTDATED_TEXT = "The agent runs 0.1.0, the server ships 0.2.0."
         val OUTDATED_CARD = CARD.copy(outdatedText = OUTDATED_TEXT)
         val LOADING = NowBox.Loading(title = "Quiet Harbor", sub = "Loading into the cache", speed = "48.2 MB/s")
+        val SLOW = LOADING.copy(speed = "9.9 MB/s")
+        val FASTER = LOADING.copy(speed = "10.0 MB/s")
         val BYPASS_CARD = CARD.copy(health = AgentHealth(bypass = true, head = "Bypassing the cache", text = "12 games reported"))
 
         /** The health row is one text: head, two spaces, observation. */

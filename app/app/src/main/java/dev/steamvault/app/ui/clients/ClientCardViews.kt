@@ -388,12 +388,16 @@ private fun NowBoxView(now: NowBox) {
 /** Gap between the loading title and the speed beside it. */
 private val NowSpeedGap = 12.dp
 
+/** The width the layout reserves for the speed, so that it does not change
+ * with the current value ("9.9 MB/s", "10.0 MB/s"). */
+private const val NOW_WIDEST_SPEED = "1023 MB/s"
+
 /** The speed stays beside the title while this many of the title's em are left for it. */
 private const val NOW_TITLE_MIN_EM = 4
 
 /**
- * What is loading, with its speed on the right. WP CCARD-LOADING-1: where the
- * speed (it never wraps) would leave the title less than [NOW_TITLE_MIN_EM],
+ * What is loading, with its speed on the right. WP CCARD-LOADING-1: where a
+ * speed (it never wraps) can leave the title less than [NOW_TITLE_MIN_EM],
  * as in the three-column card at font 2.0, it goes under the title instead.
  */
 @Composable
@@ -409,7 +413,7 @@ private fun LoadingBox(now: NowBox.Loading) {
     BoxWithConstraints(
         modifier = Modifier.fillMaxWidth().clip(BoxShape).background(VaultColors.Raised).padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        val speedWidth = with(density) { measurer.measure(now.speed, speedStyle, softWrap = false, maxLines = 1).size.width.toDp() }
+        val speedWidth = with(density) { measurer.measure(NOW_WIDEST_SPEED, speedStyle, softWrap = false, maxLines = 1).size.width.toDp() }
         val titleRoom = maxWidth - speedWidth - NowSpeedGap
         val titleMinimum = with(density) { titleStyle.fontSize.toDp() } * NOW_TITLE_MIN_EM
         if (titleRoom < titleMinimum) {
