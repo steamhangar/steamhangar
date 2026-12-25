@@ -332,6 +332,8 @@ error on one row is logged and never holds up the others.
 | Failure, attempts 1 to 4 | `next_try_at` |
 | Close (any reason), also `gave_up` to `cancelled` by a deletion | `state`, `closed_at` |
 | Reopen after `gave_up` | `state` open, `source` agent, `attempts` 4; clears `job_id`, `next_try_at`, `closed_at`; keeps `first_started_at` |
+| No longer listed, `first_started_at` in the last 24 hours | `state` unlisted, `closed_at` |
+| Listed again after `unlisted` | like a new `agent` row (`attempts` 0, `added_at` now), but keeps `first_started_at` |
 
 A row without a job is `done` at once when the cache was confirmed current
 after `added_at` (`event_sweep.is_cached_and_current`), and `not_owned` when
