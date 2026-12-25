@@ -2504,7 +2504,7 @@ questions, each with a recommendation), collected in
   v0.1.0 final and v1.0.0 still need
 - **PLAN-RULES** the standing permissions an unattended run needs (tags,
   freeze exceptions, stop rules, what stays with the operator)
-PLAN-020, PLAN-030, PLAN-040, PLAN-050 and PLAN-RULES are written (2026-12-25), review
+All six (PLAN-020 to PLAN-060 and PLAN-RULES) are written (2026-12-25), review
 open. PLAN-040 finds v0.4.0 too large (22 packages) and proposes devices in
 v0.4.0 and storage (CACHE-MAX-1, CLEANUP-SUGGEST-1, device history) as a minor
 of its own (open decision Q40-1).
@@ -2517,6 +2517,15 @@ Findings of PLAN-050:
   announcement.
 - **DEPS-PREFILL-373 (S):** SteamPrefill 3.7.3 is out (pinned: 3.7.2). Read
   its diff and bump the pin before v0.5.0.
+Findings of PLAN-060:
+- **MIG-FIXTURE-1 (S, at the `v0.1.0` tag):** keep a database and `.env`
+  fixture of the final, so the upgrade tests 1.0.0 asks for have a start.
+- **REPO-PRIVATE-DETAILS-1 (open decision Q60-6):** a few public work notes
+  name a person, a server or home-network addresses, against our own rule.
+- **SCHED-QUEUE-1:** the queue ignores the end of the window, so waiting
+  automatic jobs run on during the day (open decision Q60-2).
+- **DOC-STALE-1 (S):** `SECURITY.md` says there are no tagged releases, the
+  README that images are unpublished; no third-party licence notice.
 Findings of PLAN-030, both to be closed in v0.3.0:
 - **PRIVACY-HEADER-ART-1 (web):** every viewer's browser loads the header
   image of an opened card from Valve (`web/js/components/header-art.js` ~90),
