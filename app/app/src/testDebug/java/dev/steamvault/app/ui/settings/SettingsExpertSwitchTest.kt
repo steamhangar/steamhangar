@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -53,6 +54,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * WP APP-EXPERT-SWITCH-1 (operator report 2026-11-01): the "Show expert
@@ -71,7 +73,8 @@ import org.robolectric.annotation.Config
  *    compact layout, settings-sections-wiring.test.js).
  *  - The row is one switch for TalkBack and touch: the only Role.Switch
  *    node (the inner Switch has no click handler of its own), off, at
- *    least 48dp high, and a tap anywhere on it turns expert mode on.
+ *    least 48dp high (measured at 800dp, where the text alone is lower),
+ *    and a tap anywhere on it turns expert mode on.
  *
  * Same Robolectric set-up as `GameCardInstalledSemanticsTest` (plain
  * Application, the bare host activity registered).
@@ -135,7 +138,6 @@ class SettingsExpertSwitchTest {
         val row = composeRule.onNodeWithTag(EXPERT_SWITCH_ROW_TAG)
         row.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
         row.assertIsOff()
-        row.assertHeightIsAtLeast(48.dp)
         // One switch node only: an inner Switch with its own onCheckedChange
         // would be a second, unlabelled TalkBack stop.
         composeRule
@@ -149,6 +151,26 @@ class SettingsExpertSwitchTest {
         composeRule.waitForIdle()
         assertTrue("a tap on the row turns expert mode on", controller.expertOn)
         composeRule.onNodeWithTag(EXPERT_SWITCH_ROW_TAG).assertIsOn()
+    }
+
+    /** EXPERT-SWITCH-NITS-1: at 800dp label and hint take one line each and
+     * are together lower than 48dp (the precondition), so only the row's
+     * `heightIn` can make it 48dp high. At the default width the hint wraps
+     * and the row is high enough without it. NATIVE graphics: LEGACY has no
+     * real text heights. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w800dp-h1280dp")
+    fun `MUTATION TARGET -- the row is 48dp high also where its text is lower than that`() {
+        render(controller())
+        val app = RuntimeEnvironment.getApplication()
+        fun heightDp(node: SemanticsNodeInteraction): Float =
+            node.fetchSemanticsNode().size.height / composeRule.density.density
+        val textHeight = listOf(R.string.settings_expert_switch, R.string.settings_expert_hint)
+            .map { heightDp(composeRule.onNodeWithText(app.getString(it), useUnmergedTree = true)) }
+            .sum()
+        assertTrue("precondition: the texts alone are lower than 48dp, got ${textHeight}dp", textHeight > 0f && textHeight < 46f)
+        composeRule.onNodeWithTag(EXPERT_SWITCH_ROW_TAG).assertHeightIsAtLeast(48.dp)
     }
 
     private fun controller(): SettingsController {

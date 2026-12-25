@@ -70,6 +70,12 @@ class LibraryController(
 ) {
     var games by mutableStateOf<List<GameSummary>>(emptyList())
         private set
+
+    /** WP STATE-TRUTH-1-ANDROID: `true` once one `GET /v1/games` poll
+     * succeeded (web `state.gamesKnown`); before that an empty [games] says
+     * nothing. */
+    var gamesKnown by mutableStateOf(false)
+        private set
     var jobs by mutableStateOf<List<JobSummary>>(emptyList())
         private set
     var loadError by mutableStateOf<String?>(null)
@@ -319,6 +325,7 @@ class LibraryController(
     suspend fun refreshGamesOnce() {
         try {
             games = gamesRepository.list()
+            gamesKnown = true
             loadError = null
         } catch (e: VaultApiError) {
             loadError = e.message

@@ -2787,8 +2787,7 @@ it defaults to) is constructed once, in `MainActivity`'s `by lazy`
 wiring, potentially before any vault-api connection exists (Steam OpenID
 sign-in is reachable during onboarding, unlike library fetching) — so the
 CURRENT `VaultApiClient` is read fresh on every call via
-`{ vaultApiClientState }`, the same "read fresh" pattern
-`VaultApiClient`'s own `apiKeyProvider` already established.
+`{ vaultApiClientState }`.
 
 ### The private-profile trade-off — a real regression, named honestly
 

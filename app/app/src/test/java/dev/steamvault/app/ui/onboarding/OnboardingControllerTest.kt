@@ -5,6 +5,7 @@ import dev.steamvault.app.net.model.OwnedGame
 import dev.steamvault.app.repo.SteamIdentityRepository
 import dev.steamvault.app.repo.SteamIdentityState
 import dev.steamvault.app.repo.SteamLoginResult
+import dev.steamvault.app.storage.CredentialStore
 import dev.steamvault.app.storage.InMemoryCredentialStore
 import dev.steamvault.app.storage.ProfileKind
 import dev.steamvault.app.ui.onboarding.logic.OnboardingStep
@@ -291,5 +292,41 @@ class OnboardingControllerTest {
         assertEquals("https://hangar.example.org", store.getBaseUrl())
         assertEquals("new-key", store.getApiKey())
         assertEquals(ProfileKind.PUBLIC_DOMAIN, store.getProfileKind())
+    }
+
+    @Test
+    fun `MUTATION PIN -- finish never leaves one server's key beside another's address (SERVER-SWITCH-1)`() {
+        val base = InMemoryCredentialStore().apply {
+            setBaseUrl("http://10.0.0.50:8080")
+            setProfileKind(ProfileKind.SYSTEM_VPN)
+            setApiKey("old-key")
+        }
+        val writes = mutableListOf<String>()
+        val store = object : CredentialStore by base {
+            override fun setBaseUrl(url: String?) {
+                writes += "address"
+                base.setBaseUrl(url)
+            }
+            override fun setProfileKind(kind: String?) {
+                writes += "kind"
+                base.setProfileKind(kind)
+            }
+            override fun setApiKey(key: String?) {
+                writes += "key"
+                base.setApiKey(key)
+            }
+            override fun setConnection(baseUrl: String, profileKind: String, apiKey: String) {
+                writes += "connection"
+                base.setConnection(baseUrl, profileKind, apiKey)
+            }
+        }
+        val controller = OnboardingController(store, FakeSteamIdentityRepository(), FakeOnboardingStrings())
+        controller.applyVerifiedConnection(ConnectivityProfileChoice.PUBLIC_DOMAIN, "https://hangar.example.org", "new-key")
+        controller.finish()
+
+        assertEquals("the connection must be replaced in one write", listOf("connection"), writes)
+        assertEquals("https://hangar.example.org", base.getBaseUrl())
+        assertEquals(ProfileKind.PUBLIC_DOMAIN, base.getProfileKind())
+        assertEquals("new-key", base.getApiKey())
     }
 }

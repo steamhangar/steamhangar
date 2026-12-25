@@ -249,4 +249,39 @@ class MainActivityIntentWiringTest {
             )
         }
     }
+
+    @Test
+    fun `MUTATION PIN -- every destination is composed under the connection's key (SERVER-SWITCH-1)`() {
+        val keyed = block("ConnectionScope(connectionGeneration)", '{')
+        for (name in listOf("Library", "Clients", "Downloads", "Settings")) {
+            val call = "-> ${name}DestinationContent()"
+            assertTrue("$call must sit inside ConnectionScope, or its controllers outlive a server switch -- block:\n$keyed", keyed.contains(call))
+            assertEquals("$call must be composed once", 1, code.split(call).size - 1)
+        }
+    }
+
+    @Test
+    fun `MUTATION PIN -- the connection generation rises on every switch and survives a recreation (SERVER-SWITCH-1)`() {
+        for (name in listOf("refreshVaultApiClient", "enterDemoMode")) {
+            val body = block("private fun $name(", '{')
+            assertTrue("$name must raise the generation -- body:\n$body", body.contains("connectionGeneration++"))
+        }
+        val save = block("override fun onSaveInstanceState(", '{')
+        assertTrue("the generation must be saved -- body:\n$save", save.contains("outState.putInt(KEY_CONNECTION_GENERATION, connectionGeneration)"))
+
+        val create = block("override fun onCreate(", '{')
+        val restore = "connectionGeneration = savedInstanceState?.getInt(KEY_CONNECTION_GENERATION) ?: 0"
+        val order = listOf("refreshVaultApiClient()", "enterDemoMode()", restore, "handleIntent(intent", "setContent {").map { create.indexOf(it) }
+        assertFalse("onCreate misses one of the steps: $order", order.contains(-1))
+        assertEquals("the restore must follow the first client and the demo restore, and precede a new pairing -- onCreate:\n$create", order.sorted(), order)
+    }
+
+    @Test
+    fun `MUTATION PIN -- address and key are paired only by buildVaultApiClient (SERVER-SWITCH-1)`() {
+        val worker = stripComments(read("src/main/java/dev/steamvault/app/notifications/NotificationPollWorker.kt"))
+        for ((name, text) in listOf("MainActivity" to code, "NotificationPollWorker" to worker)) {
+            assertTrue("$name must use buildVaultApiClient(credentialStore)", text.contains("buildVaultApiClient(credentialStore)"))
+            assertFalse("$name must not build a client with its own key lambda", text.contains("apiKeyProvider"))
+        }
+    }
 }

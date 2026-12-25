@@ -173,4 +173,12 @@ class ClientsPageTest {
         assertEquals("Loading clients…", LOADING_CLIENTS_TEXT)
         assertEquals("Could not load clients", COULD_NOT_LOAD_CLIENTS)
     }
+
+    @Test
+    fun `the PCs sheet says empty only after an answer (STATE-TRUTH-1-ANDROID)`() {
+        assertEquals("Loading clients…", clientsSheetEmptyText(loaded = false, error = null, emptyText = "None."))
+        assertEquals("the error line stands alone", null, clientsSheetEmptyText(loaded = false, error = "boom", emptyText = "None."))
+        assertEquals("None.", clientsSheetEmptyText(loaded = true, error = null, emptyText = "None."))
+        assertEquals("None.", clientsSheetEmptyText(loaded = true, error = "boom", emptyText = "None."))
+    }
 }

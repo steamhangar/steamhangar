@@ -426,14 +426,16 @@ class OnboardingController(
      * as it happened). Only reachable via the Done step, which is only
      * reachable after step 1's [tested] gate passed. */
     fun finish() {
-        credentialStore.setBaseUrl(baseUrlText.trim())
-        credentialStore.setProfileKind(
-            when (profileChoice) {
+        // One write: a reader on another thread never pairs one server's key
+        // with another's address (`buildVaultApiClient`).
+        credentialStore.setConnection(
+            baseUrl = baseUrlText.trim(),
+            profileKind = when (profileChoice) {
                 ConnectivityProfileChoice.SYSTEM_VPN -> ProfileKind.SYSTEM_VPN
                 ConnectivityProfileChoice.PUBLIC_DOMAIN -> ProfileKind.PUBLIC_DOMAIN
             },
+            apiKey = apiKeyText.trim(),
         )
-        credentialStore.setApiKey(apiKeyText.trim())
     }
 
     fun identitySummary(): SteamIdentityState = identityState

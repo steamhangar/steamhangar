@@ -42,6 +42,10 @@ class InMemoryCredentialStore(seed: Map<String, String> = emptyMap()) : Credenti
     override fun getProfileKind(): String? = values[KEY_PROFILE_KIND]
     override fun setProfileKind(kind: String?) = set(KEY_PROFILE_KIND, kind)
 
+    override fun setConnection(baseUrl: String, profileKind: String, apiKey: String) {
+        values.putAll(mapOf(KEY_BASE_URL to baseUrl, KEY_PROFILE_KIND to profileKind, KEY_API_KEY to apiKey))
+    }
+
     override fun getSteamId64(): String? = values[KEY_STEAM_ID64]
     override fun setSteamId64(steamId64: String?) = set(KEY_STEAM_ID64, steamId64)
 

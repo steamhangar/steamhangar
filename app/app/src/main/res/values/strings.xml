@@ -740,7 +740,9 @@
 
     <!-- WP APP-FEAT-1 (parity with web WEB-FEAT-1): the Library's notice
          about the owned list, from the vault's stored library SteamID64.
-         Every variant leaves the vault games on screen. -->
+         Every variant leaves the vault games on screen. The detail in
+         library_owned_failed gets its full stop in code (endSentence):
+         a server detail may already end with one. -->
     <string name="library_owned_loading">Loading your Steam library…</string>
     <string name="library_owned_unset">Only games the vault knows are listed. Set your SteamID64 in Settings to list every game you own.</string>
     <string name="library_owned_server_too_old">This server is too old to store the library SteamID64, so only games the vault knows are listed. Update the server to list every game you own.</string>

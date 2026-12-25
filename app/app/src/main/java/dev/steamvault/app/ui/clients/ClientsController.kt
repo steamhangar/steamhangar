@@ -57,6 +57,11 @@ class ClientsController(
     var clients by mutableStateOf<List<ClientOut>>(emptyList())
         private set
 
+    /** WP STATE-TRUTH-1-ANDROID: `true` once one `GET /v1/clients` poll
+     * succeeded; before that an empty [clients] says nothing. */
+    var loaded by mutableStateOf(false)
+        private set
+
     var loadError by mutableStateOf<String?>(null)
         private set
 
@@ -181,6 +186,7 @@ class ClientsController(
     suspend fun refreshOnce() {
         try {
             clients = clientsRepository.list()
+            loaded = true
             loadError = null
         } catch (e: VaultApiError) {
             loadError = e.message ?: strings.loadErrorFallback()

@@ -82,6 +82,14 @@ class EncryptedCredentialStore(context: Context) : CredentialStore {
     override fun getProfileKind(): String? = prefs.getString(PREF_KEY_PROFILE_KIND, null)
     override fun setProfileKind(kind: String?) = putOrRemove(PREF_KEY_PROFILE_KIND, kind)
 
+    override fun setConnection(baseUrl: String, profileKind: String, apiKey: String) {
+        val editor = prefs.edit()
+        editor.putString(PREF_KEY_BASE_URL, baseUrl)
+        editor.putString(PREF_KEY_PROFILE_KIND, profileKind)
+        editor.putString(PREF_KEY_API_KEY, apiKey)
+        editor.apply()
+    }
+
     override fun getSteamId64(): String? = prefs.getString(PREF_KEY_STEAM_ID64, null)
     override fun setSteamId64(steamId64: String?) = putOrRemove(PREF_KEY_STEAM_ID64, steamId64)
 
