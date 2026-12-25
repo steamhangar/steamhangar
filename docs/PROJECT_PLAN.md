@@ -531,7 +531,8 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       - [ ] APP-NITS-RC241 (app: ANDROID-TWIN-NITS-1, STATE-TRUTH-NITS-2,
         CCARD-LOADING-1)
       - [ ] CI-NITS-RC241 (WEB-SHOT-RETRY-1, CI-NIGHTLY-NITS-1,
-        CORE-RIG-NITS-1)
+        CORE-RIG-NITS-1, CORE-WATCH-FLAKE-1: `test-settings-watch.sh`
+        section 7 kills the watcher before the status file is written)
       - [ ] goldens round, release notes, tag
     - rc25 (first feature rc after rc24, operator decision 2026-12-25,
       details in the roadmap):
