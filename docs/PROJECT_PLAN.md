@@ -501,7 +501,9 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       "rc24 cut"):
       - [ ] OUTPUT-TRIM-FAIL-1
       - [x] DESIGN-CHECK-1
-      - [ ] DESIGN-FIX-1 (web findings of DESIGN-CHECK-1; proposed)
+      - [ ] DESIGN-FIX-1a (layout, touch, focus)
+      - [ ] DESIGN-FIX-1b (colours, texts)
+      - [ ] STATE-TRUTH-1 (loading and error are not "empty")
       - [ ] CAP503-NITS-1
       - [ ] PROXY-VERSION-CHECK-1 (with ABOUT-CORE-RETAG-1)
       - [ ] CORE-LIVE-PARITY-1

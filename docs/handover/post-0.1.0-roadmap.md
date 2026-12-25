@@ -2337,6 +2337,9 @@ the rc24 tag still needs the operator's yes.
   measurement; Playwright is installed, DESIGN-MEASURE-1 is met).
 - Wave 1 (parallel to wave 0): CAP503-NITS-1, PROXY-VERSION-CHECK-1 (with
   ABOUT-CORE-RETAG-1), CORE-LIVE-PARITY-1.
+- Added by operator decision after DESIGN-CHECK-1: DESIGN-FIX-1a, then -1b,
+  and STATE-TRUTH-1, in wave 2. STATE-TRUTH-1 shares `downloads.js` with
+  DL-STATS-NITS-1 and CAP503-NAME-1: merge it first.
 - Wave 2: DL-STATS-NITS-1, CAP503-NAME-1, DL-CARD-NITS-1 (with
   APP-DL-CARD-SHOT-1).
 - Wave 3: ANDROID-TWIN-DETAIL-1a (type roles, toast, nav pip), then -1b
@@ -2363,7 +2366,9 @@ Chromium at 1440/1000/390/320 px, in empty, loading, error and offline
 states. Recommendation: fix, not recreate. The 2026-11-20 fixes hold
 (D-9 not measured, D-5 only in part). Not covered: other browsers, real
 devices, screen readers, 200 % text zoom, Android rendering. Findings:
-- **DESIGN-FIX-1 (web; all S; proposed for rc24)**
+- **DESIGN-FIX-1 (web; all S; rc24, operator 2026-12-25)**: -1a layout,
+  touch and focus (E-1, E-2, E-8, E-9, E-10), then -1b colours and texts
+  (E-5, E-6, E-7, E-11 to E-15); same CSS files, so not in parallel.
   - E-1 (high) the Library filter popover starts at about -200 px on
     phones (113 of 340 px visible at 390) and cannot be scrolled into view:
     `.pop` hangs on the button (`app.css` ~161, `kit.css` ~914); the update
@@ -2385,7 +2390,7 @@ devices, screen readers, 200 % text zoom, Android rendering. Findings:
     switch (add it, or document it in DESIGN.md); E-14 developer wording in
     notifications, a missing full stop, "From year" cut off; E-15 `/kit`
     overflows at 320 px.
-- **STATE-TRUTH-1 (web; M; version open, see below)**
+- **STATE-TRUTH-1 (web, Android twin check; M; rc24)**
   - E-3 (high) Downloads claims "No download running", "Nothing waiting."
     and "Nothing finished yet." (on errors also "0 in history") while it has
     no data: still loading, HTTP 500 or offline (`downloads.js` ~1679, ~1690,
@@ -2393,9 +2398,8 @@ devices, screen readers, 200 % text zoom, Android rendering. Findings:
   - E-4 the Library says "Loading library..." for good on a lasting error,
     and the banner says "showing the last data received" when there never was
     any (`library.js` ~738, `connection-watch.js` ~83).
-  - **Open decision STATE-TRUTH-VERSION:** size M goes to v0.2.0 by the rc24
-    rule. Weg A (recommended): take it into rc24, the page states things that
-    are not true. Weg B: v0.2.0.
+  - **Decided (operator, 2026-12-25): Weg A**, rc24 although it is size M,
+    because the page states things that are not true.
 - **Android, into ANDROID-TWIN-DETAIL-1:** A-1 section labels still upper
   case and spaced (`ClientCardViews.kt` ~112, `DownloadsStats.kt` ~344,
   ~514; into 1a); A-2 radii 10/11/16 dp instead of 12/8/18 (into 1b); A-3
