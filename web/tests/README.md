@@ -4287,11 +4287,14 @@ the table. `about-android-twin.test.js`: the three new notes equal
   the real store. Active, Queue, History and the subline read "Loading ..."
   before the first answer, "Could not load ...: <reason>" after HTTP 500 or
   offline, the empty texts and "0 in history" only after a real empty answer;
-  a failed refresh keeps the rows and the count; a failed History fetch is
-  asked again after the next jobs poll that gets through.
+  a failed refresh keeps the rows and the count. A failed History fetch is
+  asked again by a jobs poll, at least 15 s after the last try and never
+  twice at once; until then rows from the store's jobs carry the line "Could
+  not load the full history: ...". A late answer of a left range is dropped.
 - `library-loading-state.test.js`: held, failed, kept and empty answers for
   the subtitle, the grid and the Filters popover; no owned-only card before
   the vault answered.
-- `connection-banner.test.js`: the banner text without any received data.
+- `connection-banner.test.js`: the banner text without any received data; the
+  first answer after it does not announce "restored".
 - `clients-sheet-loading.test.js` (new): the PCs sheet does not say "No clients have
   reported yet." before an answer.

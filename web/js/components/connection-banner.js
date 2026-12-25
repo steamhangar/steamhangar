@@ -58,6 +58,7 @@ export function createConnectionBanner({
   if (isDemoMode()) return { lost: () => false, dispose() {} };
 
   function onPayload(payload) {
+    const hadData = state.lastSuccessMs !== null;
     const next = nextConnectionState(state, payload, now());
     const changed = next.lost !== state.lost;
     state = next;
@@ -66,7 +67,9 @@ export function createConnectionBanner({
     if (state.lost) textEl.textContent = connectionLostText(state.lastSuccessMs);
     slotEl.hidden = !state.lost;
     syncBannerWrap(wrapEl);
-    announce(state.lost ? textEl.textContent : CONNECTION_RESTORED_TEXT);
+    // WP STATE-TRUTH-1: a first answer restores nothing; it only clears the
+    // "no data received yet" text from the announcer.
+    announce(state.lost ? textEl.textContent : hadData ? CONNECTION_RESTORED_TEXT : "");
     setConnectionLost(state.lost);
   }
 

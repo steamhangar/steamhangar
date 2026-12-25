@@ -332,8 +332,10 @@ const traffic = { range: readStoredStatsRange(), throughput: null, series: null,
  * "Show more"); `loaded` = the range fetch has answered at least once, so
  * the subline may count the list. WP STATE-TRUTH-1: `error` = the text of
  * the last range fetch when it failed (its earlier rows stay), `pending` =
- * one is out. */
-const history = { range: "all", jobs: [], gen: 0, shown: HISTORY_FIRST_PAGE, loaded: false, error: null, pending: false };
+ * one is out, `triedAt` = when the last one started. */
+const history = { range: "all", jobs: [], gen: 0, shown: HISTORY_FIRST_PAGE, loaded: false, error: null, pending: false, triedAt: 0 };
+/** A failed range fetch is asked again by a jobs poll, at most this often. */
+export const HISTORY_RETRY_MS = 15000;
 
 /** A job by id from the store's list or the history fetch. */
 function findJobById(jobId) {
@@ -1658,6 +1660,12 @@ function emptyHistoryBoxText() {
   return history.error ? `Could not load history: ${history.error}` : "Loading history…";
 }
 
+/** The line above rows that come only from the store's newest jobs, because
+ * the range's own fetch failed; `null` when there is nothing to say. */
+function partialHistoryText() {
+  return history.error && !history.loaded ? `Could not load the full history: ${history.error}` : null;
+}
+
 /** WP DOWNLOADS-3: the idle count is the History list's own set for the
  * selected range (`historyRows()`), not the store's 20-job poll. */
 function subtitleText(p) {
@@ -1743,7 +1751,7 @@ function historyRows() {
  * history fetch that changes nothing visible does not rebuild it. */
 function historyKey(rows) {
   if (!rows.length) return emptyHistoryBoxText();
-  return rows.map((j) => `${j.id}:${j.status}`).join(",");
+  return `${partialHistoryText() || ""}|${rows.map((j) => `${j.id}:${j.status}`).join(",")}`;
 }
 
 /** WP DOWNLOADS-3: the "Show N more" button, or the capped note, after the
@@ -1779,6 +1787,12 @@ function renderHistory(gamesByAppid = gamesByAppidMap()) {
     const wanted = pendingHighlightJobId == null ? -1 : finished.findIndex((j) => j.id === pendingHighlightJobId);
     while (wanted >= history.shown) history.shown = nextShown(history.shown);
     const page = historyPage(finished.length, history.shown, { capped: isHistoryCapped(history.jobs.length) });
+    const partial = partialHistoryText();
+    if (partial) {
+      const note = hintMessage(partial);
+      note.dataset.role = "history-partial";
+      els.historyBody.appendChild(note);
+    }
     for (const job of finished.slice(0, page.visible)) els.historyBody.appendChild(buildHistoryRow(job, gamesByAppid));
     const footer = historyFooter(page);
     if (footer) els.historyBody.appendChild(footer);
@@ -1803,6 +1817,7 @@ async function loadHistory() {
   const gen = ++history.gen;
   const range = history.range;
   history.pending = true;
+  history.triedAt = Date.now();
   let items = null;
   let error = null;
   try {
@@ -2384,7 +2399,8 @@ store.subscribe("jobs", ({ items, diff, error }) => {
   updateNavPip(items); // unconditional: the pip lives in the nav, not this view
 
   if (!mounted()) return;
-  if (history.error && !history.pending) loadHistory(); // WP STATE-TRUTH-1: retry
+  // WP STATE-TRUTH-1: retry a failed History fetch, not at the 2 s jobs pace.
+  if (history.error && !history.pending && Date.now() - history.triedAt >= HISTORY_RETRY_MS) loadHistory();
   const plan = planJobsUpdate(diff);
   if (plan.full && reorder.holds > 0) {
     // WP D20: a drag or a move request holds the queue; the release repaints.

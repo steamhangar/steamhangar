@@ -41,6 +41,10 @@ const job = (id, appid) => ({
 // "hold" | "500" | "offline" | "ok".
 const server = { poll: "hold", range: "hold", jobs: [], deepJobs: [], calls: { poll: 0, range: 0 } };
 const held = [];
+// Moves the page's clock forward (the History retry gap) without waiting.
+let skew = 0;
+const realNow = Date.now;
+Date.now = () => realNow() + skew;
 function respond(status, data) {
   const text = JSON.stringify(data);
   return { ok: status >= 200 && status < 300, status, json: async () => data, text: async () => text };
@@ -71,10 +75,11 @@ function release(mode) {
 }
 
 const { store } = await import("../js/store-singleton.js");
-const { renderDownloads } = await import("../js/views/downloads.js");
+const { renderDownloads, HISTORY_RETRY_MS } = await import("../js/views/downloads.js");
 const { navigateTo } = await import("../js/router.js");
 
 after(() => {
+  Date.now = realNow;
   release("ok");
   store.stop();
   navigateTo("library");
@@ -92,7 +97,19 @@ const boxes = (s) =>
   Object.fromEntries([".dl-active", ".dl-queue", ".dl-history"].map((q) => [q.slice(4), s.querySelector(`${q} .empty`)?.textContent ?? null]));
 const sub = (s) => s.querySelector('[data-role="dl-sub"]').textContent;
 const names = (s) => s.querySelectorAll(".hrow .nm").map((n) => n.textContent);
+const partial = (s) => s.querySelector('[data-role="history-partial"]')?.textContent ?? null;
 let section = null;
+function chooseRange(label) {
+  const btn = section.querySelectorAll('[data-role="history-range"] button').find((b) => b.textContent === label);
+  assert.ok(btn, `the ${label} range button`);
+  btn.dispatchEvent({ type: "click" });
+}
+async function jobsPoll() {
+  const before = store.snapshot("jobs");
+  store.refresh("jobs");
+  await until(() => store.snapshot("jobs") !== before, "a jobs answer");
+  await tick(20);
+}
 
 test("loading: no answer yet reads Loading, never empty or idle", async () => {
   section = renderDownloads();
@@ -133,9 +150,24 @@ test("jobs answer, History still fails: only History shows the error, no '0 in h
   });
 });
 
+test("reopening Downloads while History has an error and no data keeps the error and asks again at once", async () => {
+  server.range = "hold";
+  const before = server.calls.range;
+  navigateTo("library");
+  navigateTo("downloads");
+  section = renderDownloads();
+  await until(() => server.calls.range === before + 1, "one fetch on the mount, inside the retry gap");
+  assert.equal(boxes(section).history, "Could not load history: Internal Server Error");
+  assert.equal(sub(section), "Idle");
+  release("500");
+  server.poll = "ok";
+  await tick(30);
+  assert.equal(boxes(section).history, "Could not load history: Internal Server Error");
+});
+
 test("empty: with real, empty answers the empty texts and the count are back; a failed History fetch is retried by itself", async () => {
-  await tick(30); // the retry the last jobs answer started has failed by now
   server.range = "ok";
+  skew += HISTORY_RETRY_MS;
   store.refresh("jobs");
   await until(() => sub(section) === "Idle · 0 in history", "the retried History answer");
   assert.deepEqual(boxes(section), {
@@ -174,10 +206,53 @@ test("error with older data: a failed refresh keeps the rows and the count", asy
 
 test("another History range that fails shows the error only when the store's jobs give it no rows", async () => {
   server.range = "500";
-  const btn = section.querySelectorAll('[data-role="history-range"] button').find((b) => b.textContent === "24 h");
-  assert.ok(btn, "the 24 h range button");
-  btn.dispatchEvent({ type: "click" });
+  chooseRange("24 h");
   assert.equal(boxes(section).history, "Loading history…", "the 2026-10-01 jobs are older than 24 h");
   await until(() => boxes(section).history === "Could not load history: Internal Server Error", "the range's error");
   assert.equal(sub(section), "Idle");
+});
+
+test("store rows with a failing History fetch: one line says the list is not complete; retries keep their gap and never overlap; recovery removes the line", async () => {
+  const PARTIAL = "Could not load the full history: Internal Server Error";
+  server.deepJobs = server.jobs; // recovery brings the very same row
+  chooseRange("All");
+  await until(() => partial(section) === PARTIAL, "the line above the store's row");
+  assert.deepEqual(names(section), ["Ten"]);
+  assert.equal(sub(section), "Idle");
+
+  let calls = server.calls.range;
+  await jobsPoll();
+  await jobsPoll();
+  assert.equal(server.calls.range, calls, "no retry within the gap");
+
+  server.range = "hold";
+  skew += HISTORY_RETRY_MS;
+  await jobsPoll();
+  assert.equal(server.calls.range, calls + 1, "one retry after the gap");
+  skew += HISTORY_RETRY_MS;
+  await jobsPoll();
+  assert.equal(server.calls.range, calls + 1, "none while one is out, however long");
+  assert.equal(partial(section), PARTIAL, "the line stays while the retry is out");
+
+  release("ok");
+  await until(() => partial(section) === null, "the line is gone although the rows are the same");
+  assert.deepEqual(names(section), ["Ten"]);
+  assert.equal(sub(section), "Idle · 1 in history");
+});
+
+test("a late answer for a range the user has left is dropped", async () => {
+  server.range = "hold";
+  chooseRange("24 h");
+  await until(() => held.length === 1, "the 24 h fetch out");
+  const late = held.pop();
+  chooseRange("All");
+  await until(() => held.length === 1, "the All fetch out");
+  server.range = "500";
+  late();
+  await tick(30);
+  assert.equal(partial(section), null, "the 24 h error is not All's");
+  server.range = "ok";
+  for (const r of held.splice(0)) r();
+  await until(() => sub(section) === "Idle · 1 in history", "All's own answer");
+  assert.equal(partial(section), null);
 });
