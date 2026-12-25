@@ -2399,6 +2399,25 @@ Decisions (operator, 2026-12-25):
 - **ANDROID-TWIN-DETAIL-1: Weg A**, exact web twins, minus what material3
   1.3.1 cannot do.
 
+Open decisions (2026-12-25):
+- **STATE-TRUTH-1-ANDROID**: fix the app's false "empty" texts in rc24
+  (Weg A, recommended) or later (Weg B).
+- **ETA-ZERO-1**: `_with_eta` sends `eta_bytes_per_second=0.0` with source
+  `live` for a job that is not running. Weg A (recommended): extend the
+  ADR-0016 exception and send null. Weg B: leave it, clients ignore 0.
+- **LIVE-COVERED-1**: `GET /v1/throughput/live` divides its running 5 s
+  point by the elapsed seconds while the caption says "5 s avg". Weg A: the
+  same `covered_seconds` field there (freeze exception, plus one line in
+  Android's `liveSeries`). Weg B (recommended): leave it, the error lasts
+  at most 5 s.
+
+Findings of DESIGN-FIX-1a, planned into DESIGN-FIX-1b (both older):
+the Filters popover closes after every category chip tap (the panel is
+rebuilt, `lib/disclosure.js` takes the tap for a click outside); with
+Shift+Tab focus can sit under the top bar (`scroll-padding-top`). Not
+planned yet (**DESIGN-NITS-2**): onboarding "Skip" and input targets under
+44 px; focus behind the bulk bar not measured.
+
 Orchestrator defaults, shown to the operator without objection so far:
 DL-STATS-CACHE-1 dropped (lag of at most 30 s); design-check findings of
 size M or larger go to v0.2.0; CI-NIGHTLY-2 waits for the job logs (Antrag
