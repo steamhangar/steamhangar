@@ -3,10 +3,12 @@ package dev.steamvault.app.ui.theme
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardColors
@@ -23,14 +25,22 @@ import androidx.compose.material3.SwitchColors
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.steamvault.app.R
 
 /*
  * WP CONTRAST-1 (LINE-CONTRAST-1, audit 2026-11-20): controls that are
@@ -50,6 +60,23 @@ import androidx.compose.ui.unit.dp
  * the web's --dim-2 inset ring, the selected item gets a [VaultColors.Dim2]
  * border: 5.84:1 on Bg, 5.26:1 on Surface (WCAG 1.4.11 state indicator).
  */
+
+/*
+ * WP ANDROID-TWIN-DETAIL-1b: the web radius tokens, px = dp. Declared above
+ * every shape that uses them (top-level values initialise in source order).
+ */
+
+/** Web `--r-s`: icon tiles, mini covers, menu items. */
+val VaultRadiusS: Dp = 8.dp
+
+/** Web `--r-m`: library covers, menus, tiles, the boxes inside a card. */
+val VaultRadiusM: Dp = 12.dp
+
+/** Web `--r-l`: dialogs and the large page cards. */
+val VaultRadiusL: Dp = 18.dp
+
+/** Web `--r-xl`: sheet corners. */
+val VaultRadiusXl: Dp = 26.dp
 
 /** OutlinedTextField colours with the 3:1 [VaultColors.LineStrong] unfocused border. */
 @Composable
@@ -282,15 +309,49 @@ fun vaultFilterChipColors(): SelectableChipColors =
  */
 val VaultScrim: Color = VaultColors.Bg.copy(alpha = 0.62f)
 
-/** The sheet grip, web `.sheet .grab`: 38 x 4, --line. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Sheet corners, web `.sheet` (--r-xl top left and right, 26px): the `shape` of every ModalBottomSheet. */
+val VaultSheetShape: Shape = RoundedCornerShape(topStart = VaultRadiusXl, topEnd = VaultRadiusXl)
+
+/** The detail sheet's grip, web `.kit.game-detail .grab`: `color-mix(in srgb, var(--text) 45%, transparent)`. */
+val VaultDetailGripColor: Color = VaultColors.Text.copy(alpha = 0.45f)
+
+/** Test tag of the visible grip inside [VaultSheetDragHandle]. */
+internal const val SHEET_GRIP_TAG = "sheet-grip"
+
+/**
+ * The sheet grip, web `.sheet .grab`: 38 x 4, --line, `margin:9px auto 2px`.
+ * Drawn here because material3 1.3.1's `BottomSheetDefaults.DragHandle` has
+ * a fixed 22dp padding above and below. It keeps that handle's spoken name;
+ * the sheet itself adds the Dismiss action to it. The node is 60 wider on
+ * each side than the grip, like the web's hit area (`.grab::before{
+ * inset:-20px -60px -6px }`); the whole sheet can be dragged anyway.
+ *
+ * The detail sheet passes [VaultDetailGripColor] as [color]. One deviation
+ * there: the web lays that grip over the hero art with no margin below
+ * (`.kit.game-detail .grab{ position:absolute; margin:9px auto 0 }`). The
+ * app's detail sheet has no hero art, so the grip keeps the 2dp of the base rule.
+ */
 @Composable
-fun VaultSheetDragHandle() {
-    BottomSheetDefaults.DragHandle(width = 38.dp, height = 4.dp, color = VaultColors.Line)
+fun VaultSheetDragHandle(color: Color = VaultColors.Line) {
+    val description = stringResource(R.string.sheet_drag_handle)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .width(158.dp)
+            .semantics { contentDescription = description }
+            .padding(top = 9.dp, bottom = 2.dp),
+    ) {
+        Box(
+            Modifier
+                .testTag(SHEET_GRIP_TAG)
+                .size(width = 38.dp, height = 4.dp)
+                .background(color, RoundedCornerShape(percent = 50)),
+        )
+    }
 }
 
 /** Dialog corners, web `.dialog{ border-radius:var(--r-l) }` (18px). */
-val VaultDialogShape: Shape = RoundedCornerShape(18.dp)
+val VaultDialogShape: Shape = RoundedCornerShape(VaultRadiusL)
 
 /**
  * The dialog edge, web `.dialog{ border:1px solid var(--line) }`, drawn over
@@ -301,6 +362,41 @@ fun Modifier.vaultDialogBorder(): Modifier = this.border(1.dp, VaultColors.Line,
 
 /** The menu edge, web `.pop{ border:1px solid var(--line) }` (DropdownMenu `border`). */
 fun vaultMenuBorder(): BorderStroke = BorderStroke(1.dp, VaultColors.Line)
+
+/**
+ * Menu corners, web `.kit .lib-split .pop.menu{ border-radius:var(--r-m) }`
+ * (12px; it overrides the base `.pop`'s --r-l). All menus of the app are in
+ * the Library; the sort, genre and rating menus stand in for native web
+ * selects, whose list the browser draws, and take the same corners.
+ */
+val VaultMenuShape: Shape = RoundedCornerShape(VaultRadiusM)
+
+/**
+ * A DropdownMenuItem's `modifier`, web `.pop.menu .menuitem{ border-radius:
+ * var(--r-s) }` inside the menu's 6px side padding: the pressed ground is a
+ * rounded box inside the menu, not a full-width band. (The menu's 8dp top
+ * and bottom padding is Material's own; the web has 6px.)
+ */
+fun Modifier.vaultMenuItem(): Modifier =
+    this.padding(horizontal = 6.dp).clip(RoundedCornerShape(VaultRadiusS))
+
+/**
+ * Library cover corners, web `.kit .card .cap{ border-radius:var(--r-m) }` (12px).
+ */
+val VaultCoverShape: Shape = RoundedCornerShape(VaultRadiusM)
+
+/**
+ * Mini cover corners (--r-s, 8px): the list row's, web `.kit .grid.list
+ * .card .cap`, and the detail header's, web `.kit .gd-head .gd-mini`.
+ */
+val VaultMiniCoverShape: Shape = RoundedCornerShape(VaultRadiusS)
+
+/**
+ * Ground of a text capsule on a cover, web `.kit .cap .sz`: `color-mix(in
+ * srgb, var(--bg) 72%, transparent)`. [VaultColors.Text] on it is
+ * 6.69:1 over a pure white cover (black at 55 % was 4.06:1).
+ */
+val VaultCoverPillGround: Color = VaultColors.Bg.copy(alpha = 0.72f)
 
 /**
  * Switch colours, web `.kit.view-settings .sw`: off = --raised-2 track,
@@ -339,7 +435,7 @@ fun vaultTileBorderColor(hi: Boolean): Color =
     if (hi) srgbMix(VaultColors.Line, VaultColors.StatusStale, 0.55f) else VaultColors.LineSoft
 
 /** Tile corners, web `.kit .tile{ border-radius:var(--r-m) }` (12px). */
-val VaultTileShape: Shape = RoundedCornerShape(12.dp)
+val VaultTileShape: Shape = RoundedCornerShape(VaultRadiusM)
 
 /** Tile padding, web `.kit .tile{ padding:14px var(--sp-4) }`: 14 vertical, 16 horizontal (px = dp). */
 val VaultTilePadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
@@ -358,9 +454,49 @@ fun vaultClientCardPadding(cardWidth: Dp): PaddingValues =
     if (cardWidth <= 460.dp) PaddingValues(14.dp) else PaddingValues(horizontal = 20.dp, vertical = 18.dp)
 
 /**
- * Gap between the Clients card's zones: web `@container (max-width: 700px){
- * .kit .ccard{ gap:var(--sp-4) } }` (16) and above that the row gap of
- * `.kit .ccard{ gap:var(--sp-5) var(--sp-7) }` (20; the 32 column gap has no
- * twin, the app stacks the zones in one column at every width).
+ * From this list width on the Clients card has three columns: web
+ * `@container (width < 806px)` stacks them below it. It is what they need,
+ * `260 + 220 + 220` of minimums, two 32 gaps, 20 padding and the 1px border
+ * on both sides (CCARD-FIT-1).
  */
-fun vaultClientCardZoneGap(cardWidth: Dp): Dp = if (cardWidth <= 700.dp) 16.dp else 20.dp
+val VaultClientCardThreeColumnsFrom: Dp = 806.dp
+
+/**
+ * Gap between the Clients card's zones: web `@container (width < 806px){
+ * .kit .ccard{ gap:var(--sp-4) } }` (16) and from there on the row gap of
+ * `.kit .ccard{ gap:var(--sp-5) var(--sp-7) }` (20, between the three
+ * columns and the footer; the column gap is [VaultClientCardColumnGap]).
+ */
+fun vaultClientCardZoneGap(cardWidth: Dp): Dp = if (cardWidth < VaultClientCardThreeColumnsFrom) 16.dp else 20.dp
+
+/** Gap between the Clients card's columns, web `.kit .ccard{ gap:var(--sp-5) var(--sp-7) }` (32px). */
+val VaultClientCardColumnGap: Dp = 32.dp
+
+/** Gap inside one column of the wide Clients card, web `.kit .ccard .z{ gap:var(--sp-3) }` (12px). */
+val VaultClientCardColumnRowGap: Dp = 12.dp
+
+/** Space above a Clients card figure, web `.kit .ccard .stats .v{ margin-top:5px }`. */
+val VaultStatValueTopGap: Dp = 5.dp
+
+/** Gap between a Clients card's three figures, web `.kit .ccard .stats{ gap:var(--sp-3) }` (12px). */
+val VaultClientCardStatGap: Dp = 12.dp
+
+/** Space above the hit-rate meter, web `.kit .meter{ margin-top:6px }`. */
+val VaultMeterTopGap: Dp = 6.dp
+
+/**
+ * Widths of the Clients card's three columns (identity, activity, recent
+ * games), or `null` while the zones stack ([VaultClientCardThreeColumnsFrom]).
+ * Web `grid-template-columns:minmax(260px, 1.1fr) minmax(220px, 1fr)
+ * minmax(220px, 1fr)`, resolved like the browser does: the first column
+ * stays at 260 until 1.1fr is wider. The other two never fall under 220,
+ * the threshold sees to that.
+ */
+fun vaultClientCardColumns(cardWidth: Dp): List<Dp>? {
+    if (cardWidth < VaultClientCardThreeColumnsFrom) return null
+    val sidePadding = vaultClientCardPadding(cardWidth).calculateLeftPadding(LayoutDirection.Ltr)
+    val free = cardWidth - sidePadding * 2 - VaultClientCardColumnGap * 2
+    val first = maxOf(260.dp, free * (1.1f / 3.1f))
+    val other = (free - first) / 2
+    return listOf(first, other, other)
+}

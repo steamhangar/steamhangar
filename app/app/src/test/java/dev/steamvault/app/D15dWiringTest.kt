@@ -114,7 +114,7 @@ class D15dWiringTest {
             "KindIconTile(model.kind)",
             "StatusPill(model.pill)",
             "model.outdatedText?.let { OutdatedBox(it) }",
-            "model.health?.let { AgentHealthRow(it.bypass, it.head, it.text) }",
+            "model.health?.let { AgentHealthRow(it.bypass, it.head, it.text, bypassOpen, onToggle = { bypassOpen = !bypassOpen }) }",
             "NowBoxView(model.now)",
             "StatGrid(model.stats)",
             "RecentZone(model)",

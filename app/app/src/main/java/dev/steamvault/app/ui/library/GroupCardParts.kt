@@ -14,7 +14,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -29,6 +28,7 @@ import dev.steamvault.app.ui.library.logic.NEVER_PLAYED_LABEL
 import dev.steamvault.app.ui.library.logic.failedPackagesText
 import dev.steamvault.app.ui.library.logic.packagesLineText
 import dev.steamvault.app.ui.theme.VaultColors
+import dev.steamvault.app.ui.theme.VaultCoverPillGround
 
 /** Test tag of a group card's "+N content packages" line (WP TOOL-APPS-2d). */
 internal const val GROUP_PACKAGES_LINE_TAG = "group-packages-line"
@@ -122,7 +122,7 @@ internal fun NeverPlayedPill(compact: Boolean, modifier: Modifier = Modifier) {
                 .testTag(NEVER_PLAYED_TAG)
                 .semantics { contentDescription = NEVER_PLAYED_DESCRIPTION }
                 .clip(RoundedCornerShape(50))
-                .background(Color.Black.copy(alpha = 0.55f))
+                .background(VaultCoverPillGround)
                 .padding(horizontal = NEVER_PLAYED_HORIZONTAL_PADDING, vertical = 3.dp),
         )
     }

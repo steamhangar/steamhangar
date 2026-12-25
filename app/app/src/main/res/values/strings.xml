@@ -651,6 +651,9 @@
     <string name="detail_toast_freed">Freed %1$s</string>
     <string name="detail_zero_bytes_label">0 GB</string>
 
+    <!-- Spoken name of the grip of both bottom sheets (material3's own word). -->
+    <string name="sheet_drag_handle">Drag handle</string>
+
     <!-- Clients sheet (WP 4b.10). Kotlin port of web/js/components/
          clients-sheet.js + web/js/lib/clients-view.js. Since WP D15d the
          app has four destinations (Clients is one); this PCs sheet opens
