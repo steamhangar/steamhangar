@@ -76,6 +76,35 @@ class DownloadsControllerStateTruthTest {
     }
 
     @Test
+    fun `MUTATION PIN -- onRecovered runs once, with the first answer after a failure, and not without one`() = runTest {
+        val repo = StateTruthJobs(fail = true)
+        val c = DownloadsController(repo, StateTruthGames(), StateTruthStrings())
+        var recovered = 0
+        c.onRecovered = {
+            recovered++
+            assertTrue("the answer is already in", c.jobsKnown)
+        }
+        c.refreshJobsOnce()
+        assertTrue(c.firstLoadFailed)
+        assertEquals(0, recovered)
+        repo.fail = false
+        c.refreshJobsOnce()
+        assertFalse(c.firstLoadFailed)
+        assertEquals(1, recovered)
+        repo.fail = true
+        c.refreshJobsOnce()
+        assertFalse("older jobs are on screen", c.firstLoadFailed)
+        repo.fail = false
+        c.refreshJobsOnce()
+        assertEquals("a later failure is no failed first load", 1, recovered)
+
+        val healthy = DownloadsController(StateTruthJobs(fail = false), StateTruthGames(), StateTruthStrings())
+        healthy.onRecovered = { recovered++ }
+        healthy.refreshJobsOnce()
+        assertEquals("nothing failed before", 1, recovered)
+    }
+
+    @Test
     fun `MUTATION PIN -- onAnswer runs after a poll that got through, also when nothing changed, not after a failure`() = runTest {
         val repo = StateTruthJobs(fail = true)
         val c = DownloadsController(repo, StateTruthGames(), StateTruthStrings())

@@ -8,6 +8,7 @@ lifespan (stale-job recovery + worker thread) actually runs.
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -72,6 +73,23 @@ def wait_for_job(client: TestClient, job_id: int, timeout: float = 30.0) -> dict
             return job
         time.sleep(0.05)
     pytest.fail(f"job {job_id} did not finish within {timeout}s: {job}")
+
+
+def wait_for_game(
+    client: TestClient, appid: int, ready: Callable[[dict], bool], timeout: float = 20.0
+) -> dict:
+    """Poll GET /v1/games/{appid} until ``ready(game)``; the last answer after
+    ``timeout``, so the caller's assertion reports it.
+
+    For what the worker does AFTER it has finished the job (size cache
+    invalidation, completeness re-measure): ``wait_for_job`` returns before
+    that, so reading it once is a race (CACHE-PCT-FLAKE-1)."""
+    deadline = time.monotonic() + timeout
+    while True:
+        game = client.get(f"/v1/games/{appid}", headers=AUTH).json()
+        if ready(game) or time.monotonic() >= deadline:
+            return game
+        time.sleep(0.05)
 
 
 def enqueue(client: TestClient, *appids: int) -> list[int]:
@@ -195,7 +213,9 @@ def test_successful_job_invalidates_the_size_cache(
         (job_id,) = enqueue(client, 440)
         assert wait_for_job(client, job_id)["status"] == "done"
 
-        after = client.get("/v1/games/440", headers=AUTH).json()
+        # The invalidation follows the job's "done"; the wait stays far below
+        # the 60s TTL.
+        after = wait_for_game(client, 440, lambda g: g["size_bytes"] is not None)
         assert after["size_bytes"] is not None
         assert after["size_bytes"] > 0
 

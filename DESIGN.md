@@ -256,14 +256,23 @@ Compose uses its own Material 3 type roles, dp values and tonal elevation,
 and follows the same roles (accent, status tones, contrast floors). Exact
 twins of the web values, pinned against web/css: section labels, the type
 inside figure tiles and the toast text (`Type.kt`, px = sp), the toast
-padding and the Downloads pip; the radii (`VaultRadiusS/M/L/Xl` = `--r-s`
+padding, side margin (16) and minimum width (220) and the Downloads pip;
+the paddings of the PCs and detail sheets, the recent-game chips and the
+tiles; the radii (`VaultRadiusS/M/L/Xl` = `--r-s`
 .. `--r-xl`) of menus and their items, sheets, dialogs, tiles, covers, the
 Downloads hero, the Clients card and its chips; the sheet grip with its
 colours and margins (one deviation: the detail sheet has no hero art to lay
-the grip over, so it keeps the base rule's 2px below); the
+the grip over, so it keeps the base rule's 2px below, and the sheet's
+content starts 10 under it instead of `.gd-body`'s 20); the Downloads
+tiles' notes, hidden up to a 460dp list; the
 size and "Never played" capsules on a cover (`--bg` 72 %, 6.69:1 for
 `--text` on a white cover); the Clients card's three columns from an 806dp
-list on (the width they need, on the web too). Not possible with material3
+list on (the width they need, on the web too). At a large font a number
+wider than its tile shrinks (to 70 % at most) and only the unit wraps, and
+the Clients card's loading speed goes under the title when it would leave
+that fewer than four em. A failed first load states its cause once, in one
+polite live region; lists under the Downloads banner then say "Not loaded."
+Not possible with material3
 1.3.1: the dialog scrim colour, a sheet border that follows the drag, a
 menu's 8dp top and bottom padding (web 6px). Shared strings and logic are
 pinned by twin tests (see `docs/learnings/android.md`).

@@ -37,6 +37,9 @@ private const val KEY_SNAPSHOT_JSON = "snapshot_json"
 interface NotificationSnapshotStore {
     fun load(): NotificationSnapshot?
     fun save(snapshot: NotificationSnapshot)
+
+    /** Back to "never saved" (WP NOTIFY-SWITCH-1: disconnect). */
+    fun clear()
 }
 
 class SharedPreferencesNotificationSnapshotStore(context: Context) : NotificationSnapshotStore {
@@ -48,5 +51,9 @@ class SharedPreferencesNotificationSnapshotStore(context: Context) : Notificatio
     override fun save(snapshot: NotificationSnapshot) {
         val raw = Json.encodeToString(snapshot)
         prefs.edit().putString(KEY_SNAPSHOT_JSON, raw).apply()
+    }
+
+    override fun clear() {
+        prefs.edit().remove(KEY_SNAPSHOT_JSON).apply()
     }
 }

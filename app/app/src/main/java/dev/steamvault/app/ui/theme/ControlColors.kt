@@ -312,6 +312,21 @@ val VaultScrim: Color = VaultColors.Bg.copy(alpha = 0.62f)
 /** Sheet corners, web `.sheet` (--r-xl top left and right, 26px): the `shape` of every ModalBottomSheet. */
 val VaultSheetShape: Shape = RoundedCornerShape(topStart = VaultRadiusXl, topEnd = VaultRadiusXl)
 
+/** Padding of a sheet's content, web `.sheet .body{ padding:10px 18px 22px }` (the PCs sheet). */
+val VaultSheetBodyPadding: PaddingValues = PaddingValues(start = 18.dp, top = 10.dp, end = 18.dp, bottom = 22.dp)
+
+/**
+ * Padding of the game detail sheet's content. Sides: web `.kit .gd-body`,
+ * 16 while the sheet is at most 520 wide (`@container gd (max-width:520px)`,
+ * --sp-4) and 26 above. Bottom: --sp-6 (24, `@media (max-width:1023px)`).
+ * Top: the base rule's 10 ([VaultSheetBodyPadding]), not the web's --sp-5,
+ * which separates the text from a hero image the app's sheet does not have.
+ */
+fun vaultDetailSheetPadding(sheetWidth: Dp): PaddingValues {
+    val side = if (sheetWidth <= 520.dp) 16.dp else 26.dp
+    return PaddingValues(start = side, top = 10.dp, end = side, bottom = 24.dp)
+}
+
 /** The detail sheet's grip, web `.kit.game-detail .grab`: `color-mix(in srgb, var(--text) 45%, transparent)`. */
 val VaultDetailGripColor: Color = VaultColors.Text.copy(alpha = 0.45f)
 

@@ -284,4 +284,15 @@ class MainActivityIntentWiringTest {
             assertFalse("$name must not build a client with its own key lambda", text.contains("apiKeyProvider"))
         }
     }
+
+    @Test
+    fun `MUTATION PIN -- Disconnect and the background poll use the tested functions (NOTIFY-SWITCH-1)`() {
+        val refresh = block("private fun refreshVaultApiClient()", '{')
+        assertTrue(
+            "the real SettingsController must forget the server's notifications on Disconnect -- body:\n$refresh",
+            refresh.contains("forgetServer = { forgetNotifiedServer(applicationContext) }"),
+        )
+        val worker = stripComments(read("src/main/java/dev/steamvault/app/notifications/NotificationPollWorker.kt"))
+        assertTrue("the worker must run runNotificationPoll", worker.contains("runNotificationPoll("))
+    }
 }

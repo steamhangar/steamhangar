@@ -35,12 +35,18 @@ import kotlinx.serialization.json.Json
  * plain-prefs fallback for the vault-api key) has nothing to do with this
  * unrelated, non-secret cache, and folding it in would dilute that
  * guarantee's scope for no confidentiality benefit.
+ *
+ * [server] is the vault-api this was read from
+ * ([dev.steamvault.app.net.serverAddressOf], WP NOTIFY-SWITCH-1). Job ids and
+ * client ids mean something on that server only, so a snapshot is compared
+ * with the same server alone. `null` = written by an app before rc24.1.
  */
 @Serializable
 data class NotificationSnapshot(
     val jobs: List<JobSnapshotEntry> = emptyList(),
     val games: List<GameSnapshotEntry> = emptyList(),
     val clients: List<ClientSnapshotEntry> = emptyList(),
+    val server: String? = null,
 )
 
 @Serializable

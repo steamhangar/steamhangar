@@ -303,18 +303,6 @@ class OnboardingControllerTest {
         }
         val writes = mutableListOf<String>()
         val store = object : CredentialStore by base {
-            override fun setBaseUrl(url: String?) {
-                writes += "address"
-                base.setBaseUrl(url)
-            }
-            override fun setProfileKind(kind: String?) {
-                writes += "kind"
-                base.setProfileKind(kind)
-            }
-            override fun setApiKey(key: String?) {
-                writes += "key"
-                base.setApiKey(key)
-            }
             override fun setConnection(baseUrl: String, profileKind: String, apiKey: String) {
                 writes += "connection"
                 base.setConnection(baseUrl, profileKind, apiKey)

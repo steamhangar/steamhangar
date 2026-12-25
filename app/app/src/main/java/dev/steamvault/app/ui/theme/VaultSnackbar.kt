@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -38,6 +39,19 @@ val VaultToastGap: Dp = 8.dp
 
 /** Widest toast, web `.toast{ max-width:min(480px, calc(100% - var(--sp-7))) }`. */
 val VaultToastMaxWidth: Dp = 480.dp
+
+/** Narrowest toast, web `.toast{ min-width:220px }`. */
+val VaultToastMinWidth: Dp = 220.dp
+
+/**
+ * Space around a page's toast. Sides: half of the web's
+ * `max-width: ... calc(100% - var(--sp-7))` (32px). Below: `.toast{
+ * bottom:calc(var(--nav-h) + var(--sp-4) + ...) }` (16px over the nav bar).
+ */
+val VaultToastMargin: Dp = 16.dp
+
+/** The visible toast inside the width it was offered, for the size tests. */
+internal const val TOAST_BOX_TAG = "toast-box"
 
 /**
  * The app's toast, twin of the web `.toast` (theme.css), WP ANDROID-SHEET-BG-1:
@@ -58,10 +72,13 @@ val VaultToastMaxWidth: Dp = 480.dp
  * text. The toast has no action, so nothing in it needs a touch target; an
  * action added later must bring its own 48dp one.
  *
- * The toast takes the width it is offered and centres a box of at most
- * [VaultToastMaxWidth] in it, like the web's `left:50%`. `wrapContentWidth`
- * drops the incoming minimum width first; without it `widthIn` would lose
- * against a `fillMaxWidth`.
+ * The toast takes the width it is offered and centres a box in it, like the
+ * web's `left:50%`. The box is as wide as its text, but at least
+ * [VaultToastMinWidth] and at most [VaultToastMaxWidth]
+ * (ANDROID-TWIN-NITS-1). `wrapContentWidth` drops the incoming minimum width
+ * first; without it `widthIn` would lose against a `fillMaxWidth`. The pages
+ * pass [VaultToastMargin]; the detail sheet's toast sits inside the sheet's
+ * own side padding instead.
  */
 @Composable
 fun VaultSnackbar(message: String, modifier: Modifier = Modifier, warn: Boolean = false) {
@@ -69,7 +86,7 @@ fun VaultSnackbar(message: String, modifier: Modifier = Modifier, warn: Boolean 
         modifier = modifier
             .fillMaxWidth()
             .wrapContentWidth()
-            .widthIn(max = VaultToastMaxWidth)
+            .widthIn(min = VaultToastMinWidth, max = VaultToastMaxWidth)
             .semantics { liveRegion = LiveRegionMode.Polite }
             .border(1.dp, VaultColors.Line, VaultToastShape),
         shape = VaultToastShape,
@@ -78,7 +95,7 @@ fun VaultSnackbar(message: String, modifier: Modifier = Modifier, warn: Boolean 
         shadowElevation = 6.dp,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(VaultToastPadding).height(IntrinsicSize.Min),
+            modifier = Modifier.testTag(TOAST_BOX_TAG).padding(VaultToastPadding).height(IntrinsicSize.Min),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -88,7 +105,7 @@ fun VaultSnackbar(message: String, modifier: Modifier = Modifier, warn: Boolean 
                     .background(if (warn) VaultColors.StatusStale else VaultColors.Accent, RoundedCornerShape(percent = 50)),
             )
             Spacer(modifier = Modifier.width(VaultToastGap))
-            Text(message, style = VaultToastTextStyle, modifier = Modifier.weight(1f))
+            Text(message, style = VaultToastTextStyle, modifier = Modifier.weight(1f, fill = false))
         }
     }
 }

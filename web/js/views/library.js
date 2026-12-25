@@ -1084,6 +1084,11 @@ function buildMetaControls() {
       if (cleared || normalizeMetaFilter({ [field]: typed })[field] !== null) apply({ [field]: cleared ? null : typed });
       paintYear(inp, field); // even while focused: show what was kept
     });
+    // "-" typed into an empty field fires no `change` (its value stays ""),
+    // so the stray character is cleared on the way out.
+    inp.addEventListener("blur", () => {
+      if (els.metaControls) paintYear(inp, field);
+    });
     return inp;
   });
 
@@ -1097,12 +1102,15 @@ function buildMetaControls() {
   const clear = el("button", "btn sm", FILTER_LABELS.clear);
   clear.type = "button";
   clear.dataset.role = "clear-meta";
+  // Pressing the button must not move the focus: a year field losing it fires
+  // `change`, and if that was the last filter, the button hides before the
+  // click arrives and the focus drops to <body>.
+  clear.addEventListener("mousedown", (e) => e.preventDefault());
   clear.addEventListener("click", () => {
     // The button hides once it has done its job: hand focus to the popover
-    // trigger rather than dropping it to <body>.
-    const hadFocus = document.activeElement === clear;
+    // trigger. First, so that a half-typed year is committed before the reset.
+    els.filtersBtn.focus();
     setMetaFilter({ ...DEFAULT_META_FILTER });
-    if (hadFocus) els.filtersBtn.focus();
   });
 
   const note = el("p", "lib-meta-note");

@@ -525,14 +525,18 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       - [x] tag v0.1.0-rc24 (operator's yes, 2026-12-25)
     - rc24.1, fixes only (night run 2026-12-25, cut by the orchestrator;
       no api, core or dns code, so no ADR-0016 exception):
-      - [ ] NOTIFY-SWITCH-1 with SERVER-SWITCH-NITS-1 (app)
-      - [ ] WEB-NITS-RC241 (web: CCARD-LOADING-1, DESIGN-NITS-2, -3,
-        STATE-TRUTH-NITS-1, DL-CARD-NITS-2)
-      - [ ] APP-NITS-RC241 (app: ANDROID-TWIN-NITS-1, STATE-TRUTH-NITS-2,
-        CCARD-LOADING-1)
-      - [ ] CI-NITS-RC241 (WEB-SHOT-RETRY-1, CI-NIGHTLY-NITS-1,
-        CORE-RIG-NITS-1)
-      - [ ] goldens round, release notes, tag
+      - [x] NOTIFY-SWITCH-1 with SERVER-SWITCH-NITS-1 (app)
+      - [x] WEB-NITS-RC241 (web: CCARD-LOADING-1, DESIGN-NITS-2, -3,
+        STATE-TRUTH-NITS-1, DL-CARD-NITS-2, TOAST-WIDTH-1: a long toast
+        on phones took only half the screen)
+      - [x] APP-NITS-RC241 (app: ANDROID-TWIN-NITS-1, STATE-TRUTH-NITS-2,
+        CCARD-LOADING-1, the missing-key wording of DESIGN-NITS-3)
+      - [x] CI-NITS-RC241 (WEB-SHOT-RETRY-1, CI-NIGHTLY-NITS-1,
+        CORE-RIG-NITS-1, CORE-WATCH-FLAKE-1: `test-settings-watch.sh`
+        section 7 kills the watcher before the status file is written;
+        CACHE-PCT-FLAKE-1: `test_cache_complete_1a.py` reads the figure
+        before the worker's hook wrote it, CI run 51858206604)
+      - [x] goldens round, release notes, tag v0.1.0-rc24.1 (2026-12-26)
     - rc25 (first feature rc after rc24, operator decision 2026-12-25,
       details in the roadmap):
       - [ ] FINISH-INTERRUPTED-1 (finish a Steam download that a PC started

@@ -134,6 +134,24 @@ class HistoryFilterTest {
     }
 
     @Test
+    fun `MUTATION PIN -- restart forgets a failure at once and asks again, and leaves an answer alone`() = runTest {
+        val repo = FakeRepository(fail = true)
+        val filter = HistoryFilter(repo, "all")
+        filter.load()
+        assertEquals("down", filter.error)
+        repo.fail = false
+        filter.restart(this)
+        assertNull("loading again, before the new answer", filter.error)
+        testScheduler.advanceUntilIdle()
+        assertTrue(filter.loaded)
+        assertEquals(2, repo.asked.size)
+        filter.restart(this)
+        testScheduler.advanceUntilIdle()
+        assertTrue(filter.loaded)
+        assertEquals("an answer is in: nothing to ask", 2, repo.asked.size)
+    }
+
+    @Test
     fun `MUTATION PIN -- a range change drops the error, and clear drops a late answer`() = runTest {
         val repo = FakeRepository(fail = true)
         val filter = HistoryFilter(repo, "all")

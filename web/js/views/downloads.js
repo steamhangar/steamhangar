@@ -332,7 +332,8 @@ const traffic = { range: readStoredStatsRange(), throughput: null, series: null,
  * "Show more"); `loaded` = the range fetch has answered at least once, so
  * the subline may count the list. WP STATE-TRUTH-1: `error` = the text of
  * the last range fetch when it failed (its earlier rows stay), `pending` =
- * one is out, `triedAt` = when the last one started. */
+ * one is out, `triedAt` = when the last one started, on the
+ * monotonic clock (a wall clock set back would pause the retries). */
 const history = { range: "all", jobs: [], gen: 0, shown: HISTORY_FIRST_PAGE, loaded: false, error: null, pending: false, triedAt: 0 };
 /** A failed range fetch is asked again by a jobs poll, at most this often. */
 export const HISTORY_RETRY_MS = 15000;
@@ -1817,7 +1818,7 @@ async function loadHistory() {
   const gen = ++history.gen;
   const range = history.range;
   history.pending = true;
-  history.triedAt = Date.now();
+  history.triedAt = performance.now();
   let items = null;
   let error = null;
   try {
@@ -2400,7 +2401,7 @@ store.subscribe("jobs", ({ items, diff, error }) => {
 
   if (!mounted()) return;
   // WP STATE-TRUTH-1: retry a failed History fetch, not at the 2 s jobs pace.
-  if (history.error && !history.pending && Date.now() - history.triedAt >= HISTORY_RETRY_MS) loadHistory();
+  if (history.error && !history.pending && performance.now() - history.triedAt >= HISTORY_RETRY_MS) loadHistory();
   const plan = planJobsUpdate(diff);
   if (plan.full && reorder.holds > 0) {
     // WP D20: a drag or a move request holds the queue; the release repaints.

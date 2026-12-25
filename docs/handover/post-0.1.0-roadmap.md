@@ -2489,6 +2489,57 @@ by the orchestrator: rc24.1 (fixes only, plan block above) and rc25
 operator's yes to the exact ADR-0016 exception; until then it stays on its
 branch and is not tagged. The minors from v0.2.0 on wait for the open
 decisions; the night only prepares them.
+Second instruction the same night: plan everything as far as possible, so
+that one large question-and-answer session the next morning settles what is
+open and the work then runs on its own. Planning packages (docs only, one
+plan per minor with package cut, dependencies, risks and the operator
+questions, each with a recommendation), collected in
+`docs/handover/qa-session-2026-12-26.md`:
+- **PLAN-020** v0.2.0: D18 rename, LAUNCHER-PREP-1
+- **PLAN-030** v0.3.0: D22 privacy mode, LIBRARY-META-1d
+- **PLAN-040** v0.4.0: D6 installer, D28, D5, D29, CLEANUP-SUGGEST-1,
+  CACHE-MAX-1
+- **PLAN-050** v0.5.0: D2 QR login, D3 several accounts
+- **PLAN-060** v0.6.0: D8 schedules, the announcement, FAULT-SIM-1, what
+  v0.1.0 final and v1.0.0 still need
+- **PLAN-RULES** the standing permissions an unattended run needs (tags,
+  freeze exceptions, stop rules, what stays with the operator)
+All six (PLAN-020 to PLAN-060 and PLAN-RULES) are written (2026-12-25); first
+review: text corrections in all of them, no redesign. PLAN-040 finds v0.4.0 too large (22 packages) and proposes devices in
+v0.4.0 and storage (CACHE-MAX-1, CLEANUP-SUGGEST-1, device history) as a minor
+of its own (open decision Q40-1).
+PLAN-050 likewise proposes the QR login (D2) and several accounts (D3) as two
+minors (open decision Q50-1, to be answered together with Q40-1).
+Proposed order if every split is taken (open, asked as one question): 0.2.0
+rename, 0.3.0 privacy, 0.4.0 devices, 0.5.0 storage, 0.6.0 QR login, 0.7.0
+several accounts, 0.8.0 schedules, fault test and announcement, 0.9.0 contract
+and upgrade tests, 1.0.0.
+Once the order is decided the orchestrator amends ADR-0029 (its version list)
+and the version blocks (**VER-LIST-1**).
+Findings of PLAN-050:
+- **STEAM-SSA-1 (open decision):** the Steam Subscriber Agreement (section 4)
+  forbids scripts and bots that interact with Steam. Read literally that
+  covers scheduled prefills. Proposal: say so openly in the README and the
+  announcement.
+- **DEPS-PREFILL-373 (S):** SteamPrefill 3.7.3 is out (pinned: 3.7.2). Read
+  its diff and bump the pin before v0.5.0.
+Findings of PLAN-060:
+- **MIG-FIXTURE-1 (S, at the `v0.1.0` tag):** keep a database and `.env`
+  fixture of the final, so the upgrade tests 1.0.0 asks for have a start.
+- **REPO-PRIVATE-DETAILS-1 (open decision Q60-6):** a few public work notes
+  name a person, a server or home-network addresses, against our own rule.
+- **SCHED-QUEUE-1:** the queue ignores the end of the window, so waiting
+  automatic jobs run on during the day (open decision Q60-2).
+- **DOC-STALE-1 (S):** `SECURITY.md` says there are no tagged releases, the
+  README that images are unpublished; no third-party licence notice.
+Findings of PLAN-030, both to be closed in v0.3.0:
+- **PRIVACY-HEADER-ART-1 (web):** every viewer's browser loads the header
+  image of an opened card from Valve (`web/js/components/header-art.js` ~90),
+  although the card lookups are off by default for that very reason. The
+  privacy review's O5 says otherwise and is wrong.
+- **PREFILL-GITHUB-1:** SteamPrefill asks `api.github.com` for its own newest
+  version at most every three days, outside the egress lock; missing in every
+  inventory. Read in the upstream source, not observed on a running stack.
 
 Orchestrator defaults, shown to the operator without objection so far:
 DL-STATS-CACHE-1 dropped (lag of at most 30 s); design-check findings of
@@ -2528,6 +2579,38 @@ Decided (operator, 2026-12-25, Weg A each):
   start at once; the window applies to unfinished new games.
 - **FINISH-VERSION-1**: the first rc after rc24.
 Production window: Antrag A-20261225-03 filed (window on, rate cap kept).
+Design done 2026-12-25: `docs/adr/0032-finish-interrupted-downloads.md`
+(second review PASS), still on its branch `wp/finish-interrupted-1-adr`.
+Nothing of it reaches `main` before the operator accepts the exception text.
+Open decisions (asked in the question session 2026-12-26):
+- **ADR-0016 exception for rc25**: the exact text in ADR-0032, yes or no.
+  Since 2026-12-25 it also names `routers/cache.py`: deleting a game from the
+  cache ends its waiting retry, otherwise the game would come back by itself.
+- **FINISH-UNCACHED-1**: interrupted update of a game that is installed but
+  not cached. Weg A leave it (recommended), Weg B load the whole game.
+- **FINISH-PAUSED-1**: download paused by hand before the shutdown. Weg A
+  finish it too (recommended), Weg B leave it (needs M2 and M3).
+- **FINISH-SWITCH-1**: Weg A coupled to the cache-miss trigger, no new
+  setting (recommended), Weg B an own switch.
+- **FINISH-MIXED-1** (open decision, 2026-12-26): PCs report the same game
+  differently, one as new, one as an update. Weg A (recommended): update
+  rules as soon as one PC has it installed, so it starts only when cached.
+  Weg B: rules of the offline PC's own entry, so a full download is possible.
+  Until decided the row waits and nothing is loaded (`_may_start`). Only
+  unfinished entries are compared (online PCs too, and the old id of a
+  renamed PC for up to 7 days); a complete installation elsewhere does not
+  count.
+Packages: FINISH-API-1b (schema v35, retry of failed miss-triggered
+prefills), then -1c (schema v36, agent field), then -1d (start rules);
+FINISH-AGENT-1 in parallel; FINISH-VERIFY-1 last.
+- **FINISH-MEASURE-1 (operator, needs a Windows PC)**: what Steam writes
+  while a download runs; M1 and M5 gate -1c, -1d and the agent package.
+Follow-ups, not in rc25: **FINISH-ORIGIN-1** (show why a job started; web and
+app, own exception), **FINISH-GAP-1** (a download started less than about 10
+minutes before the shutdown is not reported).
+- **AGENT-DUP-LIB-1 (agent, S, older bug):** an unfinished or empty-named
+  manifest in the first Steam library hides a complete copy of the same game
+  in a later one, so the game is missing from the installed list.
 
 **DESIGN-CHECK-1 (done 2026-12-25, audit only):** rc23 demo measured in
 Chromium at 1440/1000/390/320 px, in empty, loading, error and offline
@@ -2609,6 +2692,34 @@ devices, screen readers, 200 % text zoom, Android rendering. Findings:
   **CCARD-LOADING-1 (web and app, S, open):** at a doubled font size the
   speed in the three-column loading box leaves about 22px for the game
   title. Let the speed wrap under the title.
+  **APP-NITS-RC241 left over (app, nits, from the review 2026-12-25):** when
+  older data is still shown, a later failure shows its cause twice (banner and
+  "Couldn't refresh: ..." in the statistics); the recent-game chip is about
+  28dp high, the web's 26px.
+  From the re-check (PASS): `NOW_WIDEST_SPEED` in `ClientCardViews.kt` should
+  be "100.0 MB/s", one character wider than "1023 MB/s"; a History failure
+  just before the first jobs poll ends shows its own cause for a moment
+  (`emptyHistoryBoxText`); `FirstFailureTest.openAndFail` counts failures of
+  all routes, it should require a second one of the jobs or games route
+  (fixed in 8b78992). `NOW_WIDEST_SPEED` stays: reserving "100.0 MB/s" would
+  move the speed under the title at font 1.3 in the three-column card. In
+  that card at font 2.0 a number like "1023.9" still breaks inside.
+  **PREFILL-DONE-ORDER-1 (api, S, open, freeze):** a prefill job is reported
+  as done before the size cache is cleared and the completeness measured
+  again, so a client that asks right then sees the old figure until its next
+  poll. Garbage collection does it the other way round on purpose.
+  **WEB-SHOT-RETRY-1 and the other CI-NITS-RC241 items: done 2026-12-26**
+  (review PASS, CI 51862160501 green). Nits (**CI-NITS-2**): the start limit
+  of 1500 ms in `web/tests/web-shot-start.test.js` ~63 is short for a loaded
+  runner (4000 ms); `tools/web-shot.mjs` ~431 prints browser stderr
+  unindented, so a line starting with `::` would be a workflow command, and
+  ~380 leaves a stray colon; the watchdog's `sleep 20` in the parity rig
+  outlives it; a timeout on `hups.ready` in `test-settings-watch.sh` has no
+  message of its own.
+  **CCARD-ACTS-1 (web, S, open):** at 320px with doubled text the client card
+  is wider than its list, because "Rename" and "Remove agent" do not wrap
+  (`.ccard .cf .acts`); the status line sticks out a little too. Older than
+  rc24.1. Check the app twin.
   **WEB-SHOT-RETRY-1 (CI, S, open):** one web goldens recording failed on
   one of 22 shots with "chrome opened no page target" (`tools/web-shot.mjs`
   ~362, run 51839598419). Retry the browser start once per shot.

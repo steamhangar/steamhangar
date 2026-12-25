@@ -46,6 +46,13 @@ test("E-1: on a phone the Filters popover and the update menu hang on the full r
   for (const sel of [".kit .lib-filtersbtn", ".kit .lib-split"]) assert.match(decls(phone, sel), /position:static/, sel);
   for (const sel of [".kit .lib-tools", ".kit .lib-head"]) assert.match(decls(phone, sel), /position:relative/, sel);
   assert.match(decls(phone, ".kit .lib-meta.pop"), /left:0; right:auto/);
+  // DESIGN-NITS-2: from 441px a fixed inset lines it up with the button. It
+  // is still placed on the row, and inset + width fit the narrowest one.
+  const [, min, body] = /@container lib \(min-width:(\d+)px\) and \(max-width:560px\)\{([^}]*\})/.exec(kit);
+  const inset = /^\s*\.kit \.lib-meta\.pop\{ left:(\d+)px; \}$/.exec(body);
+  assert.ok(inset, "only the inset changes there");
+  const width = /width:(\d+)px/.exec(decls(kit, ".kit .lib-meta.pop"));
+  assert.ok(Number(inset[1]) + Number(width[1]) <= Number(min));
   // The popover never outgrows that row.
   assert.match(decls(kit, ".kit .lib-meta.pop"), /max-width:calc\(100cqi - 2 \* var\(--sp-2\)\)/);
 });

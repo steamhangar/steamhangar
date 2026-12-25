@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.steamvault.app.ui.downloads.heroTileNotesShown
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -138,11 +139,11 @@ class WebSurfaceTwinTest {
                 "padding): change vaultClientCardPadding and WebSurfaceTwinTest. GRAMMAR drift: widen this lookup",
             at >= 0 && query.substring(at, minOf(query.length, at + 120)).contains(".kit .ccard{ padding:14px; }"),
         )
-        val at700 = query.indexOf("@container (width < 806px){")
+        val stackedAt = query.indexOf("@container (width < 806px){")
         assertTrue(
             "kit.css `@container (width < 806px){ .kit .ccard{ grid-template-columns:1fr; gap:var(--sp-4); } }` changed. " +
                 "VALUE drift (width or gap): change VaultClientCardThreeColumnsFrom, vaultClientCardZoneGap and WebSurfaceTwinTest. GRAMMAR drift: widen this lookup",
-            at700 >= 0 && query.substring(at700, minOf(query.length, at700 + 120)).contains(".kit .ccard{ grid-template-columns:1fr; gap:var(--sp-4); }"),
+            stackedAt >= 0 && query.substring(stackedAt, minOf(query.length, stackedAt + 120)).contains(".kit .ccard{ grid-template-columns:1fr; gap:var(--sp-4); }"),
         )
     }
 
@@ -197,7 +198,7 @@ class WebSurfaceTwinTest {
     @Test
     fun `the web type roles of tiles and section labels, the toast and the nav pip are unchanged`() {
         // WP ANDROID-TWIN-DETAIL-1a. The tokens the rules below use.
-        for ((token, px) in listOf("--fs-1" to "11px", "--fs-2" to "12px", "--fs-5" to "18px", "--fs-6" to "24px", "--sp-1" to "4px", "--sp-2" to "8px", "--sp-3" to "12px")) {
+        for ((token, px) in listOf("--fs-1" to "11px", "--fs-2" to "12px", "--fs-5" to "18px", "--fs-6" to "24px", "--sp-1" to "4px", "--sp-2" to "8px", "--sp-3" to "12px", "--sp-4" to "16px", "--sp-6" to "24px")) {
             assertDecl(themeCss, "theme.css", ":root", token, px, "the Type.kt styles, VaultSnackbar.kt paddings, ControlColors.kt VaultTileGap or BottomNavBar.kt NavPip")
         }
         assertDecl(kitCss, "kit.css", ".kit .sec", "font", "500 var(--fs-2)/1 var(--ui)", "Type.kt VaultSectionLabelStyle")
@@ -225,7 +226,9 @@ class WebSurfaceTwinTest {
         assertDecl(kitCss, "kit.css", ".kit .tile .n", "color", "var(--dim)", "Type.kt VaultTileNoteStyle")
         assertDecl(themeCss, "theme.css", ".toast", "padding", "var(--sp-3)", "VaultSnackbar.kt VaultToastPadding")
         assertDecl(themeCss, "theme.css", ".toast", "gap", "var(--sp-2)", "VaultSnackbar.kt VaultToastGap")
-        assertDecl(themeCss, "theme.css", ".toast", "max-width", "min(480px, calc(100% - var(--sp-7)))", "VaultSnackbar.kt VaultToastMaxWidth")
+        assertDecl(themeCss, "theme.css", ".toast", "max-width", "min(480px, calc(100% - var(--sp-7)))", "VaultSnackbar.kt VaultToastMaxWidth and VaultToastMargin (half of --sp-7 per side)")
+        assertDecl(themeCss, "theme.css", ".toast", "min-width", "220px", "VaultSnackbar.kt VaultToastMinWidth")
+        assertDecl(themeCss, "theme.css", ".toast", "bottom", "calc(var(--nav-h) + var(--sp-4) + env(safe-area-inset-bottom, 0px))", "VaultSnackbar.kt VaultToastMargin (below)")
         assertDecl(themeCss, "theme.css", ".toast", "font-size", "12.5px", "Type.kt VaultToastTextStyle")
         assertDecl(appCss, "app.css", ".nav-pip", "min-width", "15px", "BottomNavBar.kt NavPip (sizeIn)")
         assertDecl(appCss, "app.css", ".nav-pip", "height", "15px", "BottomNavBar.kt NavPip (sizeIn)")
@@ -272,6 +275,11 @@ class WebSurfaceTwinTest {
         }
         assertEquals("web `.kit .ccard .ico` has a border now: give ClientCardViews.kt KindIconTile the same", null, rule(kitCss, ".kit .ccard .ico")["border"])
         assertDecl(kitCss, "kit.css", ".kit .gchip", "border-radius", "999px", "ClientCardViews.kt ChipShape and ChipRadius")
+        assertDecl(kitCss, "kit.css", ".kit .gchip", "padding", "6px 10px", "ClientCardViews.kt ChipPadding")
+        assertDecl(kitCss, "kit.css", ".kit .gchip", "border", "1px solid var(--line-soft)", "ClientCardViews.kt RecentZone (chip border)")
+        assertDecl(kitCss, "kit.css", ".kit .gchip.more", "border-style", "dashed", "ClientCardViews.kt RecentZone (dashedBorder)")
+        assertEquals("web `.kit .gchip.more` has its own border colour now", null, rule(kitCss, ".kit .gchip.more")["border-color"])
+        assertEquals("web `.kit .gchip.more` has its own padding now", null, rule(kitCss, ".kit .gchip.more")["padding"])
         assertEquals("web `.kit .gchip.more` has its own corners now", null, rule(kitCss, ".kit .gchip.more")["border-radius"])
         assertDecl(kitCss, "kit.css", ".kit .ccard .stats .v", "margin-top", "5px", "VaultStatValueTopGap")
         assertDecl(kitCss, "kit.css", ".kit .ccard .stats", "gap", "var(--sp-3)", "VaultClientCardStatGap")
@@ -318,7 +326,17 @@ class WebSurfaceTwinTest {
     @Test
     fun `the client card has three columns from a 806 list on, split like the web grid`() {
         assertEquals(806.dp, VaultClientCardThreeColumnsFrom)
-        assertEquals("the minimums, two gaps, the padding and the web's 1px border on both sides", 806, 260 + 220 + 220 + 2 * 32 + 2 * 20 + 2 * 1)
+        // The threshold is what the web grid needs: its minimums, two column gaps, padding and border on both sides.
+        val card = rule(kitCss, ".kit .ccard")
+        val root = rule(themeCss, ":root")
+        fun px(value: String?): Int = Regex("""(\d+)px""").find(value.orEmpty())?.groupValues?.get(1)?.toInt() ?: error("no px length in `$value`")
+        val minimums = Regex("""minmax\((\d+)px,""").findAll(card["grid-template-columns"].orEmpty()).map { it.groupValues[1].toInt() }.toList()
+        assertEquals("the web card's columns", 3, minimums.size)
+        assertEquals(
+            "the web card needs another width for its columns: VALUE drift -> VaultClientCardThreeColumnsFrom",
+            VaultClientCardThreeColumnsFrom.value.toInt(),
+            minimums.sum() + 2 * px(root["--sp-7"]) + 2 * px(root["--sp-5"]) + 2 * px(card["border"]),
+        )
         assertEquals("805 is still inside `width < 806px`", null, vaultClientCardColumns(805.dp))
         assertEquals(null, vaultClientCardColumns(360.dp))
         assertEquals(32.dp, VaultClientCardColumnGap)
@@ -361,6 +379,8 @@ class WebSurfaceTwinTest {
         assertEquals("--sp-3", 12.dp, VaultToastPadding)
         assertEquals("--sp-2", 8.dp, VaultToastGap)
         assertEquals(480.dp, VaultToastMaxWidth)
+        assertEquals(220.dp, VaultToastMinWidth)
+        assertEquals("--sp-7 / 2 at the sides, --sp-4 below", 16.dp, VaultToastMargin)
         assertEquals("--sp-1", 4.dp, VaultTileGap)
     }
 
@@ -431,5 +451,40 @@ class WebSurfaceTwinTest {
         assertEquals(16.dp, vaultClientCardZoneGap(360.dp))
         assertEquals(16.dp, vaultClientCardZoneGap(805.dp))
         assertEquals(20.dp, vaultClientCardZoneGap(806.dp))
+    }
+
+    @Test
+    fun `the sheet paddings are the web values, px = dp`() {
+        fun sides(p: PaddingValues) = listOf(
+            p.calculateTopPadding(), p.calculateRightPadding(LayoutDirection.Ltr),
+            p.calculateBottomPadding(), p.calculateLeftPadding(LayoutDirection.Ltr),
+        )
+        assertDecl(appCss, "app.css", ".sheet .body", "padding", "10px 18px 22px", "VaultSheetBodyPadding")
+        assertEquals(listOf(10.dp, 18.dp, 22.dp, 18.dp), sides(VaultSheetBodyPadding))
+        // The detail sheet: the body gives its padding to `.gd-body`; the top is the documented deviation (no hero art in the app).
+        assertDecl(kitCss, "kit.css", ".kit.game-detail .body", "padding", "0", "vaultDetailSheetPadding")
+        assertDecl(kitCss, "kit.css", ".kit .gd-body", "padding", "22px 26px 26px", "vaultDetailSheetPadding (wide sides)")
+        assertBlockHas("@container gd (max-width:520px){", ".kit .gd-body{ padding:var(--sp-5) var(--sp-4) var(--sp-6)", "vaultDetailSheetPadding (narrow sides, bottom)")
+        assertEquals(listOf(10.dp, 16.dp, 24.dp, 16.dp), sides(vaultDetailSheetPadding(360.dp)))
+        assertEquals(listOf(10.dp, 16.dp, 24.dp, 16.dp), sides(vaultDetailSheetPadding(520.dp)))
+        assertEquals(listOf(10.dp, 26.dp, 24.dp, 26.dp), sides(vaultDetailSheetPadding(521.dp)))
+    }
+
+    @Test
+    fun `the web hides the hero tile notes at the width where the app does`() {
+        assertBlockHas("@container (max-width:460px){", ".kit .hero .tile .n{ display:none; }", "DownloadsStats.kt heroTileNotesShown")
+        assertDecl(kitCss, "kit.css", ".kit.dl", "container-type", "inline-size", "DownloadsStats.kt heroTileNotesShown (listWidth)")
+        assertEquals(listOf(false, false, true), listOf(360.dp, 460.dp, 461.dp).map { heroTileNotesShown(it) })
+    }
+
+    /** One of kit.css's `[query]` blocks (up to the next at-rule) contains [declaration]. */
+    private fun assertBlockHas(query: String, declaration: String, helper: String) {
+        val css = kitCss.replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "").replace(Regex("\\s+"), " ")
+        val blocks = css.split(query).drop(1).map { it.substringBefore("@") }
+        assertTrue(
+            "kit.css `$query ... $declaration` is gone. VALUE drift: change $helper and WebSurfaceTwinTest. " +
+                "GRAMMAR drift: widen assertBlockHas",
+            blocks.any { it.contains(declaration) },
+        )
     }
 }

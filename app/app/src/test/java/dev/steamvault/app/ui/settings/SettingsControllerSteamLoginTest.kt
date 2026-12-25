@@ -10,6 +10,7 @@ import dev.steamvault.app.repo.SteamIdentityRepository
 import dev.steamvault.app.repo.SteamIdentityState
 import dev.steamvault.app.repo.SteamLoginResult
 import dev.steamvault.app.storage.InMemoryCredentialStore
+import dev.steamvault.app.storage.ProfileKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -46,7 +47,11 @@ private class SteamLoginTestStrings : SettingsStrings {
  */
 class SettingsControllerSteamLoginTest {
 
-    private fun controller(store: InMemoryCredentialStore, identity: SteamLoginRecordingIdentity): SettingsController {
+    private fun controller(
+        store: InMemoryCredentialStore,
+        identity: SteamLoginRecordingIdentity,
+        forgetServer: () -> Unit = {},
+    ): SettingsController {
         val demo = DemoState.fresh()
         return SettingsController(
             DemoSettingsRepository(demo),
@@ -56,7 +61,21 @@ class SettingsControllerSteamLoginTest {
             SteamLoginTestStrings(),
             DemoSteamRelayRepository(demo),
             DemoAboutRepository(demo),
+            forgetServer = forgetServer,
         )
+    }
+
+    /** The order matters to a poll that runs meanwhile (`runNotificationPoll`). */
+    @Test
+    fun `MUTATION PIN -- disconnect clears the credentials, then forgets the server (NOTIFY-SWITCH-1)`() {
+        val store = InMemoryCredentialStore()
+        store.setConnection("https://vault.example.lan", ProfileKind.PUBLIC_DOMAIN, "k")
+        val addressWhenForgotten = mutableListOf<String?>()
+        val c = controller(store, SteamLoginRecordingIdentity()) { addressWhenForgotten += store.getBaseUrl() }
+
+        c.disconnect()
+
+        assertEquals(listOf<String?>(null), addressWhenForgotten)
     }
 
     @Test
