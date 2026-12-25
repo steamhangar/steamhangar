@@ -7,11 +7,19 @@
 # Usage: sh core-live-parity-rig.sh <core/docker directory>
 #
 # Set-up: the REAL entrypoint chain renders the template in edge mode (the
-# compose default), then this script points the edge's upstream group at two
-# local fakes by replacing the group's one `server <edge> resolve` line. That
-# line is the only difference from what ships: nginx.conf is byte-identical.
+# compose default) with the event log on (VAULT_EVENT_LOG as deploy/.env.example
+# sets it; three checks read that log), then this script points the edge's
+# upstream group at two local fakes by replacing the group's one
+# `server <edge> resolve` line. That line is the only difference from what the
+# image renders for these values: nginx.conf is byte-identical.
 # No DNS is needed, because a variable proxy_pass matches a defined group by
 # name before it asks the resolver.
+#
+# Two of core's hooks are left out, because both only serve settings that come
+# from vault-api: 15-vault-settings.envsh (this script writes its /health
+# generation include itself, generation 0) and 47-vault-settings-watch.sh (its
+# watcher would re-render the config under the mutants). verify-core-nginx.sh
+# covers them in its D16c steps.
 #
 # The fake upstream is a second nginx from the same image, on two ports:
 #   18101 (primary)  answers 502 for the retry depot, else like 18102;
@@ -25,7 +33,7 @@
 #              and stored file are the whole object
 #   retry      502 then 200: the client gets 200 and the object is stored
 #   gzip       Accept-Encoding: gzip never reaches the fake; MISS, stored file
-#              and HIT are the plain bytes
+#              and HIT are the plain bytes, and the event log types them so
 #   nocache    MISS, HIT, then ?nocache=1 goes upstream and is typed BYPASS
 #   heartbeat  /lancache-heartbeat answers but writes no event line
 #   hostile    a URI with encoded tab, quote, newline and UTF-8 stays one
@@ -56,6 +64,7 @@ D_RANGE=9900101 D_RETRY=9900102 D_GZIP=9900103 D_NOCACHE=9900104 D_HOSTILE=99001
 HOSTILE_PATH="/depot/$D_HOSTILE/chunk/a%09b%22c%0Av1%09injected%C3%A9end"
 HOSTILE_LOGGED="/depot/$D_HOSTILE/chunk/"'a\x09b\x22c\x0Av1\x09injected\xC3\xA9end'
 
+STOP_LIMIT=20
 core_pid=""
 trap 'exit 1' INT TERM
 
@@ -159,6 +168,19 @@ same() { cmp -s "$1" "$BODY"; }
 events_of() { awk -F '\t' -v d="$1" -v f="$2" '$5 == d { print $f }' "$EVENTS"; }
 fake_of() { grep -F "uri=/depot/$1/" "$FAKELOG"; }
 
+# stop_core: graceful quit with a limit. `wait` has none of its own, so a
+# watchdog kills a vault-core that is still there after STOP_LIMIT seconds,
+# and that ends the rig with its logs instead of hanging the CI job.
+stop_core() {
+    kill -QUIT "$core_pid"
+    ( sleep "$STOP_LIMIT"; kill -KILL "$core_pid" ) >/dev/null 2>&1 &
+    watchdog=$!
+    rc=0
+    wait "$core_pid" || rc=$?
+    kill "$watchdog" 2>/dev/null
+    [ "$rc" -ne 137 ] || die "vault-core did not quit within $STOP_LIMIT s of SIGQUIT"
+}
+
 run_checks() {
     red=""
     : > "$W/messages"
@@ -214,6 +236,8 @@ run_checks() {
     fake_of $D_GZIP | grep -qF "ae=[-]" || bad gzip "the fake saw: $(fake_of $D_GZIP)"
     same "$(stored "$p_gzip")" || bad gzip "the stored file is missing or not the plain bytes"
     [ "$r_gz2" = "200 " ] && same "$W/o.gz2" || bad gzip "HIT answered '$r_gz2' or a changed body"
+    v=$(events_of $D_GZIP 4 | tr '\n' ' ')
+    [ "$v" = "MISS HIT " ] || bad gzip "event statuses '$v', expected 'MISS HIT '"
 
     # nocache
     [ "$r_nc1$r_nc2$r_nc3" = "200 200 200 " ] || bad nocache "answers '$r_nc1' '$r_nc2' '$r_nc3', expected 200 three times"
@@ -234,8 +258,7 @@ run_checks() {
     v=$(awk -F '\t' 'NF != 9 || $1 != "v1"' "$EVENTS")
     [ -z "$v" ] || bad hostile "line(s) that are not 9 fields starting with v1: $v"
 
-    kill -QUIT "$core_pid"
-    wait "$core_pid"
+    stop_core
 }
 
 # --- the shipped config --------------------------------------------------------
