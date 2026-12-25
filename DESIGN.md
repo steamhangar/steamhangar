@@ -33,7 +33,8 @@ when one side differs.
 
 ## Colour
 
-The app is dark only, on purpose (NOTES "Committed to dark"). Every colour
+The app is dark only, on purpose (NOTES "Committed to dark"); `color-scheme:
+dark` makes the browser draw its own controls to match. Every colour
 is a token or a `color-mix()` of tokens; the one literal is sic-ink
 (`color_literal` in `tokens.json`). `web/tests/design-nits.test.js` rejects
 any other hex, `rgba()` or `hsl()` in `app.css`, and
@@ -128,7 +129,9 @@ Checked in `web/tests/css-contrast.test.js` (and the Android
 contrast):
 
 - Text 4.5:1 on its ground. `--dim-2` is the dimmest text tone allowed
-  (5.26:1 on `--surface`).
+  (5.26:1 on `--surface`), placeholders included. On `--raised-2` (a hovered
+  button) and on the unread notification's accent tint it is too dim
+  (4.17:1, 3.87:1): use `--dim` there.
 - A control identified by its border (text input, select, the fused sort
   box, the icon segmented switch, the off toggle switch `.sw` / Android
   `vaultSwitchColors`, whose `--raised-2` track is only 1.40:1 on `--bg`,
@@ -182,6 +185,8 @@ with the pinned `tools/web-shot-fonts.conf`. Android uses
   marks the brand, wordmark and rail vault name, cover art titles, and
   small badges (counter pips, uppercase tags, step numbers); a label is
   500 at every size.
+- **Line length:** running text (hints, footnotes, section blurbs) stops at
+  62ch, about 80 characters (DESIGN-FIX-1b).
 - **Case:** labels are sentence case with no tracking (DESIGN-NITS-1,
   D-12/D-13), banner actions too. Status tags (`.tag`, `.mk`, `.os`, `.nw`)
   are badges and keep their uppercase.
@@ -230,6 +235,10 @@ Motion means "something is happening now", never decoration.
   `.kit .seg button`, `.kit .card`): these shrink to `scale(.97)` over
   100 ms while pressed; not when disabled or `aria-disabled`, and a card
   not while its own status action is pressed.
+- **Hover** (mouse only, `(hover:hover) and (pointer:fine)`): a quiet control
+  lifts its text or knob to `--text` (chips, segments, tabs, icon buttons, the
+  off expert switch); a selected one keeps its tone. Underlined text links and
+  disclosure summaries have none: the underline or arrow already marks them.
 - **Overlays** (SHEET-MOTION-1): fades `--dur-fade` (180 ms), sheets and
   drawers `--dur-sheet` (280 ms) with `--ease-sheet`.
 - **Status icons:** only the active kinds move, and only the glyph group:

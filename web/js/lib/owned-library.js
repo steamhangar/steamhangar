@@ -391,7 +391,8 @@ export function ownedNotice(owned) {
   if (owned.status === OWNED_STATUS.ERROR) {
     const fixInSettings = owned.errorStatus === 409 || owned.errorStatus === 422;
     return {
-      text: `${owned.error} Showing vault games only.`,
+      // A server detail often has no full stop ("Internal Server Error").
+      text: `${owned.error}${/[.!?…]$/.test(owned.error) ? "" : "."} Showing vault games only.`,
       actions: fixInSettings ? [NOTICE_ACTION.SETTINGS, NOTICE_ACTION.RELOAD] : [NOTICE_ACTION.RELOAD],
       warn: true,
     };

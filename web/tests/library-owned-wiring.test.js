@@ -328,3 +328,61 @@ test("MUTATION PIN (focus): the SAME Reload button node survives its own reload 
   const status = s.querySelectorAll('[role="status"]').map((n) => n.className);
   assert.deepEqual(status, ["lib-owned-text"], "the live region is the text span only, never the buttons");
 });
+
+test("DESIGN-FIX-1b: the Filters popover's controls survive a filter change and a poll, so focus and typing do too", async () => {
+  server.steamid = "";
+  const plain = server.vaultGames;
+  const withMeta = () =>
+    plain.map((g) => ({ ...g, meta: { single_player: true, multiplayer: g.appid === 10, genres: [1], release_year: 2015, review_percent: 85 } }));
+  server.vaultGames = withMeta();
+  try {
+    // Metadata alone does not repaint a mounted view: poll first, then open.
+    store.refreshNow();
+    await until(() => (store.snapshot("games") || []).some((g) => g.meta), "games with metadata");
+    const s = await openLibrary();
+    const panel = s.querySelector(".lib-meta");
+    const active = () => dom.document.activeElement;
+    s.querySelector(".lib-filters-btn").dispatchEvent({ type: "click" });
+    assert.equal(panel.hidden, false);
+
+    const chip = panel.querySelector('[data-cat="multi"]');
+    chip.focus();
+    chip.dispatchEvent({ type: "click" });
+    assert.deepEqual(cardAppids(s), [10], "the filter really applied");
+    assert.equal(panel.querySelector('[data-cat="multi"]') === chip, true, "same chip node");
+    assert.equal(chip.getAttribute("aria-pressed"), "true");
+    assert.equal(active() === chip, true);
+    assert.equal(panel.hidden, false, "still open");
+
+    // Enter in a year field fires `change` while it keeps the focus.
+    const year = panel.querySelector('[data-role="yearFrom"]');
+    year.focus();
+    year.value = "2016";
+    year.dispatchEvent({ type: "change" });
+    assert.equal(cardAppids(s).length, 0, "nothing from 2016 on");
+    assert.equal(panel.querySelector('[data-role="yearFrom"]') === year && active() === year, true, "same field, still focused");
+    year.value = "1";
+    year.dispatchEvent({ type: "change" });
+    assert.equal(year.value, "", "a year outside the range is dropped, and the field says so");
+
+    // A poll that re-renders must not eat a half-typed year.
+    year.value = "20";
+    server.vaultGames = withMeta().filter((g) => g.appid !== 20);
+    store.refreshNow();
+    await until(() => /^2 games on the vault/.test(subText(s)), "a poll that re-renders");
+    assert.equal(year.value, "20");
+    assert.equal(active() === year, true);
+    year.value = "";
+
+    const clear = panel.querySelector('[data-role="clear-meta"]');
+    assert.equal(clear.hidden, false);
+    clear.focus();
+    clear.dispatchEvent({ type: "click" });
+    assert.equal(chip.getAttribute("aria-pressed"), "false");
+    assert.equal(clear.hidden, true, "nothing left to clear");
+    assert.equal(active() === s.querySelector(".lib-filters-btn"), true, "focus moves on, not to <body>");
+    assert.deepEqual(cardAppids(s).sort(), [10, 30]);
+  } finally {
+    server.vaultGames = plain;
+  }
+});

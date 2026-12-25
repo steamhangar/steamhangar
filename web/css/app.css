@@ -262,7 +262,6 @@
   flex:1; min-width:0; background:none; border:0; outline:none;
   font-family:var(--ui); font-size:16px; color:var(--text);
 }
-.search input::placeholder{ color:var(--dim-2); }
 .qx{ display:none; color:var(--dim-2); flex:none; }
 @media (hover:hover) and (pointer:fine){
   .qx:hover{ color:var(--text); }
@@ -624,6 +623,11 @@ input.inp.txt:disabled{ opacity:.55; }
 .errline{ margin:var(--sp-2) 0 0; font-size:12px; line-height:1.5; color:var(--danger); }
 
 .foot-note{ font-size:11px; line-height:1.5; color:var(--dim-2); margin:6px 0 0; }
+/* Running text stops at a readable line, about 80 characters (`ch` is the
+   width of "0", wider than the average letter). kit.css caps the kit hints
+   the same way; the legacy `.hint` is centred and lives in narrow sheets
+   only (DESIGN-FIX-1b, E-12). */
+.foot-note, .lede{ max-width:62ch; }
 
 .bullets{ margin:0; padding-left:var(--sp-4); }
 .bullets li{ font-size:12px; line-height:1.55; color:var(--dim); margin-bottom:6px; }
@@ -633,8 +637,13 @@ input.inp.txt:disabled{ opacity:.55; }
 
 /* The page scrolls on the root under the sticky bottom nav, so a control
    that receives focus must stop above the nav, not behind it (WCAG 2.4.11;
-   DESIGN-FIX-1a, E-8). At BP-L --nav-h is 0px and only the gap remains. */
-:root{ scroll-padding-bottom:calc(var(--nav-h) + var(--sp-3) + env(safe-area-inset-bottom, 0px)); }
+   DESIGN-FIX-1a, E-8). At BP-L --nav-h is 0px and only the gap remains.
+   The same at the top for Shift+Tab (DESIGN-FIX-1b): the topbar is 61px at
+   every width, its 32px bell plus 2 x 14px padding and the 1px border. */
+:root{
+  scroll-padding-top:calc(61px + var(--sp-3) + env(safe-area-inset-top, 0px));
+  scroll-padding-bottom:calc(var(--nav-h) + var(--sp-3) + env(safe-area-inset-bottom, 0px));
+}
 
 /* ---------- Settings save bar (WP WEB-FIX-8; WP SETTINGS-2) ----------
    The bar itself is kit.css's `.kit.view-settings .savebar`, sticky at the
@@ -876,7 +885,9 @@ body.onboarding .nav{ display:none; }
 .notif .nt{ font-size:13px; font-weight:500; color:var(--text); display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
 .notif .nw{ font-size:var(--fs-1); font-weight:700; text-transform:uppercase; letter-spacing:.5px; }
 .notif .nx{ display:block; font-size:11.5px; line-height:1.5; color:var(--dim); margin-top:3px; }
-.notif .nwhen{ display:block; font-size:var(--fs-1); color:var(--dim-2); font-family:var(--mono); margin-top:var(--sp-1); }
+/* --dim, not --dim-2: on the unread row's accent gradient --dim-2 is 3.87:1
+   (DESIGN-FIX-1b, E-6). */
+.notif .nwhen{ display:block; font-size:var(--fs-1); color:var(--dim); font-family:var(--mono); margin-top:var(--sp-1); }
 .notif .undot{ width:7px; height:7px; border-radius:50%; background:var(--accent); flex:none; margin-top:6px; opacity:0; }
 .notif.unread .undot{ opacity:1; }
 .notif .ngo{ align-self:center; color:var(--dim-2); flex:none; }
@@ -1021,6 +1032,10 @@ body.onboarding .nav{ display:none; }
 .tab{
   margin-bottom:-1px; padding:10px 14px; border:0; border-bottom:2px solid transparent; background:none;
   color:var(--dim); font:inherit; font-size:13.5px; cursor:pointer;
+}
+/* Before the selected state, which keeps its accent under the cursor. */
+@media (hover:hover) and (pointer:fine){
+  .tab:hover{ color:var(--text); }
 }
 .tab[aria-selected="true"]{ color:var(--accent); border-bottom-color:var(--accent); }
 .tab:focus-visible{ outline:2px solid var(--accent); outline-offset:-2px; }

@@ -304,6 +304,7 @@ const ORDER_DEPENDENT_PAIRS = [
   { hover: ".btn:hover", state: ".btn:disabled" },
   { hover: ".btn:hover", state: '.btn[aria-disabled="true"]' },
   { hover: ".notif:hover", state: ".notif.unread" },
+  { hover: ".tab:hover", state: '.tab[aria-selected="true"]' },
 ];
 
 for (const { hover, state } of ORDER_DEPENDENT_PAIRS) {
