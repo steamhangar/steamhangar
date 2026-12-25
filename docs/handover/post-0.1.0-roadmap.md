@@ -2762,7 +2762,11 @@ Follow-up of the rc23 wave 2 reviews (2026-11-21), rc24:
   still uses the real clock (pin `LiveTier(clock=...)` like
   `test_job_size_1`); `_with_eta` reports `eta_bytes_per_second=0.0` with
   source `live` for a non-running preview job whose ring rate is 0
-  (cosmetic, clients ignore 0).
+  (cosmetic, clients ignore 0). **Done 2026-12-25** except the `_with_eta`
+  value (review PASS; open decision ETA-ZERO-1). Nits
+  (**DL-STATS-NITS-2**): no test covers the rounding of `covered_seconds`
+  with a fractional clock; at some narrow widths the caption wraps to a
+  second line while the highest bucket is still running.
 - CAP503-NAME-1 (api + web/app, found in CAP-503-FIX-1b) the hold texts
   name a device by its Clients-page name, else its address
   (`GET /v1/client-priority` sends only Clients-page names), while
