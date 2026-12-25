@@ -555,26 +555,29 @@ export const HIGHEST_NOTE =
 
 /**
  * WP APP-DL-STATS-1: a bucket length in the graph's short words ("5 s",
- * "1 min", "1 day").
+ * "1 min", "1 day"). WP DL-STATS-NITS-1: a partly covered bucket keeps its
+ * seconds ("4 min 47 s").
  * @param {number} bucketSeconds
  * @returns {string}
  */
 export function bucketShort(bucketSeconds) {
   if (!Number.isInteger(bucketSeconds) || bucketSeconds <= 0) return "";
   if (bucketSeconds < 60) return `${bucketSeconds} s`;
-  if (bucketSeconds < 3600) return `${Math.round(bucketSeconds / 60)} min`;
+  const rest = bucketSeconds % 60;
+  if (bucketSeconds < 3600) return `${Math.floor(bucketSeconds / 60)} min${rest ? ` ${rest} s` : ""}`;
   if (bucketSeconds < 86400) return `${Math.round(bucketSeconds / 3600)} h`;
   return `${Math.round(bucketSeconds / 86400)} day`;
 }
 
 /**
- * WP APP-DL-STATS-1: the period the graph's highest point averages over: a
- * live point's own `bucket_seconds` (the live series mixes 5, 15 and 60 s
- * points), else the series' bucket. That is the bucket's LENGTH: the newest
- * (still running) bucket may cover less, and the server then divides by the
- * seconds elapsed in it. On a tie the FIRST (oldest) highest point counts
+ * WP APP-DL-STATS-1: the period the graph's highest point averages over: the
+ * point's `covered_seconds` (WP DL-STATS-NITS-1: the newest, still running
+ * bucket of a persisted range covers less than its length; `null` on a swept
+ * point, absent on an older server and in the live series), else a live
+ * point's own `bucket_seconds` (the live series mixes 5, 15 and 60 s points),
+ * else the series' bucket. On a tie the FIRST (oldest) highest point counts
  * (`>`, not `>=`), as for the graph's maximum. `null` without points.
- * @param {{bucket_seconds?: number, points?: Array<{bytes_per_second?: number, bucket_seconds?: number}>}} series
+ * @param {{bucket_seconds?: number, points?: Array<{bytes_per_second?: number, bucket_seconds?: number, covered_seconds?: number | null}>}} series
  * @returns {number | null}
  */
 export function highestBucketSeconds(series) {
@@ -585,6 +588,8 @@ export function highestBucketSeconds(series) {
     if (best === null || v > best.v) best = { v, p };
   }
   if (best === null) return null;
+  const covered = best.p ? best.p.covered_seconds : null;
+  if (Number.isInteger(covered) && covered > 0) return covered;
   const own = best.p && Number.isInteger(best.p.bucket_seconds) && best.p.bucket_seconds > 0 ? best.p.bucket_seconds : null;
   if (own !== null) return own;
   return Number.isInteger(series.bucket_seconds) && series.bucket_seconds > 0 ? series.bucket_seconds : null;
@@ -615,7 +620,7 @@ export function highestPeriodText(series) {
 
 /**
  * WP APP-DL-STATS-1 (re-check nit): a bucket length in words for screen
- * readers ("5 seconds", "1 minute", "5 minutes", "1 hour", "1 day"); the
+ * readers ("5 seconds", "1 minute", "4 minutes 47 seconds", "1 hour"); the
  * visible caption keeps `bucketShort`. "" for no length.
  * @param {number} bucketSeconds
  * @returns {string}
@@ -624,7 +629,8 @@ export function bucketSpoken(bucketSeconds) {
   if (!Number.isInteger(bucketSeconds) || bucketSeconds <= 0) return "";
   const unit = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   if (bucketSeconds < 60) return unit(bucketSeconds, "second");
-  if (bucketSeconds < 3600) return unit(Math.round(bucketSeconds / 60), "minute");
+  const rest = bucketSeconds % 60;
+  if (bucketSeconds < 3600) return unit(Math.floor(bucketSeconds / 60), "minute") + (rest ? ` ${unit(rest, "second")}` : "");
   if (bucketSeconds < 86400) return unit(Math.round(bucketSeconds / 3600), "hour");
   return unit(Math.round(bucketSeconds / 86400), "day");
 }

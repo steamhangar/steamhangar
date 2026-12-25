@@ -468,6 +468,12 @@ class SeriesPointOut(BaseModel):
     #: BYPASS is in neither. Absent before rc21.
     runner_hit_bytes: int = 0
     runner_miss_bytes: int = 0
+    #: WP DL-STATS-NITS-1, additive: the seconds ``bytes_per_second`` of a
+    #: ``live`` point averages over, rounded to whole seconds (at least 1):
+    #: less than ``bucket_seconds`` for the running bucket and for one the
+    #: tailer started in. Null on a ``persisted`` point, whose rate divides by
+    #: the full ``bucket_seconds``.
+    covered_seconds: int | None = None
 
 
 class SeriesOut(BaseModel):
@@ -1405,6 +1411,7 @@ def _series_point(
             bytes_per_second=rate,
             peak_bytes_per_second=rate,
             source="live",
+            covered_seconds=round(bucket.seconds),
         )
     clients = traffic.subtract(point.totals, runner_part)
     return SeriesPointOut(

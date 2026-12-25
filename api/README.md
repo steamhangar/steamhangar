@@ -5194,7 +5194,12 @@ tier, so the graph shows the minutes since the last sweep. Such a point has
 bucket from the ring divides by the seconds elapsed in it (at least 1), not
 by the bucket length (WP RUNNER-SPLIT-1), so early in a minute the newest
 point is not far below the header speed; a bucket the tailer started in
-divides by the seconds since its first line (NITS-API-2). These buckets are
+divides by the seconds since its first line (NITS-API-2). `covered_seconds`
+(WP DL-STATS-NITS-1, additive) names that divisor on a `live` point, in whole
+seconds; it is `null` on a `persisted` point, whose rate divides by the full
+`bucket_seconds`. The web and Android "highest" captions name this period,
+and the bucket length when the field is `null` or absent (older server).
+These buckets are
 not yet in the summary, so the sums equal the summary only up to the last
 sweep. Calling the endpoint arms the live watcher.
 

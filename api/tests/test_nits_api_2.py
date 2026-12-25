@@ -248,3 +248,4 @@ def test_the_series_divides_the_bucket_the_tailer_started_in_by_its_covered_seco
     newest = body["points"][-1]
     assert newest["source"] == "live" and newest["bytes_served"] == 4000
     assert newest["bytes_per_second"] == pytest.approx(4000 / 4)
+    assert newest["covered_seconds"] == 4  # WP DL-STATS-NITS-1: the divisor, named
