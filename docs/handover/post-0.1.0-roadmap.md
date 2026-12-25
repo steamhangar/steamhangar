@@ -2514,6 +2514,8 @@ Proposed order if every split is taken (open, asked as one question): 0.2.0
 rename, 0.3.0 privacy, 0.4.0 devices, 0.5.0 storage, 0.6.0 QR login, 0.7.0
 several accounts, 0.8.0 schedules, fault test and announcement, 0.9.0 contract
 and upgrade tests, 1.0.0.
+Once the order is decided the orchestrator amends ADR-0029 (its version list)
+and the version blocks (**VER-LIST-1**).
 Findings of PLAN-050:
 - **STEAM-SSA-1 (open decision):** the Steam Subscriber Agreement (section 4)
   forbids scripts and bots that interact with Steam. Read literally that
