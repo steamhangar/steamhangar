@@ -5102,7 +5102,9 @@ before it was recorded, so "all" starts there.
   stitched, so for up to one sweep interval the two do not add up. Without
   the ring the swept figures stand, as before. `miss_bytes_per_second`
   stays swept (the ETA's fallback); a non-running job's `preview` ETA
-  divides by its ring speed (`eta_speed_source` `live`).
+  divides by its ring speed (`eta_speed_source` `live`); at a ring speed of
+  0 `eta_bytes_per_second` and `eta_speed_source` are both null (WP
+  ETA-ZERO-1).
 - **First download (WP JOB-SIZE-1, additive).** With both 0 the server
   asks the D19 depot preview (same gate as the card open:
   `VAULT_DEPOT_PREVIEW` AND the oracle; same TTL, dedupe and rate limit; the

@@ -441,6 +441,36 @@ def test_a_non_running_jobs_preview_eta_uses_its_ring_speed() -> None:
     assert second.eta_bytes_per_second is None and second.eta_speed_source is None
 
 
+def test_a_non_running_jobs_zero_ring_speed_is_no_eta_speed() -> None:
+    """WP ETA-ZERO-1: a ring speed of 0 is "no value" (null, null), never
+    0.0 / ``live`` and never the window's figure; the runner's own job keeps
+    its measured 0."""
+    from vault_api.routers import traffic as traffic_router
+
+    def job(job_id: int, speed: float) -> traffic_router.JobThroughputOut:
+        return traffic_router.JobThroughputOut(
+            job_id=job_id, appid=APPID, name=None, started_at="2026-10-18T11:58:00Z",
+            bytes_per_second=speed, bytes_since_start=0, exclusive_depots=1,
+            remaining_bytes=9_000, remaining_source="preview",
+        )
+
+    live = traffic_router.LiveCurrentOut(
+        bytes_per_second=0.0, runner_bytes_per_second=0.0, window_start="x",
+        window_end="y", window_seconds=17,
+    )
+    # A window that starts with the jobs: the fallback would answer "window".
+    window = traffic.CurrentWindow(
+        start="2026-10-18T11:58:00Z", end="2026-10-18T12:00:00Z", seconds=120
+    )
+    running, idle, loading = traffic_router._with_eta(
+        [job(1, 0.0), job(2, 0.0), job(3, 0.5)], live, window, frozenset({1, 2, 3})
+    )
+    assert (idle.eta_bytes_per_second, idle.eta_speed_source) == (None, None)
+    assert idle.bytes_per_second == 0.0 and idle.remaining_bytes == 9_000
+    assert (running.eta_bytes_per_second, running.eta_speed_source) == (0.0, "live")
+    assert (loading.eta_bytes_per_second, loading.eta_speed_source) == (0.5, "live")
+
+
 def test_a_reset_clears_the_per_depot_store(tmp_path: Path) -> None:
     """``_clear_cells`` on a path change and on an idle-gap restart drops the
     depot store and the incomplete marks with the cells."""

@@ -861,3 +861,23 @@ resolution only.
 
 Every other frozen-path change still needs its own user decision and note
 here.
+
+## Addendum 2026-12-25 — freeze exception: no ETA speed of 0 for a job that is not running (WP ETA-ZERO-1)
+
+Operator decision 2026-12-25 (ETA-ZERO-1 Weg A,
+`docs/handover/post-0.1.0-roadmap.md`): `GET /v1/throughput` sent
+`eta_bytes_per_second` 0.0 with `eta_speed_source` `live` for a listed
+`preview` job that is not the runner's current one and whose ring speed is
+0. The exception covers exactly this value.
+
+- api/: `vault_api/routers/traffic.py` only. `_with_eta` answers null for
+  both fields in that case. No field, route or schema change; both fields
+  were already nullable.
+- Not in the exception, unchanged: the runner's current job still reports a
+  measured 0 with source `live`, and a swept 0 keeps source `window`.
+- Not frozen, listed for completeness: `api/tests/test_app_dl_stats_1b.py`,
+  api/README.md (`GET /v1/throughput`). Web and Android are unchanged: they
+  show no ETA for null as for 0.
+
+Every other frozen-path change still needs its own user decision and note
+here.
