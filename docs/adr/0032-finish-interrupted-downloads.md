@@ -213,6 +213,9 @@ is not exactly 4.
 - A manifest without `name` is still used for `app_states`. It never enters
   `appids`, and never hides a complete manifest of the same app in another
   library.
+- An app with a complete copy (`StateFlags` exactly 4) in any Steam library of
+  the PC is left out of `app_states`, even when another library holds an
+  unfinished manifest with a name. `appids` does not change.
 - `appids` is unchanged. An unfinished new game never appears there, so
   "installed" keeps its meaning in the diff, the sweep and the UI.
 - The agent sends raw flags and decides nothing (ADR-0002).
