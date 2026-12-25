@@ -2443,6 +2443,12 @@ devices, screen readers, 200 % text zoom, Android rendering. Findings:
     any (`library.js` ~738, `connection-watch.js` ~83).
   - **Decided (operator, 2026-12-25): Weg A**, rc24 although it is size M,
     because the page states things that are not true.
+  - **STATE-TRUTH-1-ANDROID (open, found by the twin check 2026-12-25)**:
+    the app makes the same false claims: `DownloadsScreen.kt` ~304, ~331,
+    ~452, ~487, ~568; `DownloadsStats.kt` ~246 (a failed fetch counts as a
+    loaded empty list); `LibraryScreen.kt` ~254, ~356, ~707;
+    `ClientsSheet.kt` ~196. Proposal: rc24 wave 3, before
+    ANDROID-TWIN-DETAIL-1a; the operator has not decided yet.
 - **Android, into ANDROID-TWIN-DETAIL-1:** A-1 section labels still upper
   case and spaced (`ClientCardViews.kt` ~112, `DownloadsStats.kt` ~344,
   ~514; into 1a); A-2 radii 10/11/16 dp instead of 12/8/18 (into 1b); A-3
@@ -2471,6 +2477,11 @@ per run, two different causes, both in the suite):
   its threaded `print()` writes text and newline separately, so two `host`
   lines merged into one and `grep -c '^host '` counted 1. Fix: one write per
   log line.
+
+**Done 2026-12-25** (review PASS, `verify full` 659/0): up to four lookups
+over sslip.io and traefik.me, one `os.write()` per fake edge log line. Watch
+the next nightlies. Nit (**CI-NIGHTLY-NITS-1**): `deploy/README.md` ~1717
+still shows a manual one-shot sslip.io lookup.
 
 **Status 2026-11-22 (v0.1.0-rc23 tagged):** release commit 1496d83
 (component versions, all three rebuilt), main CI 44963920810 green,

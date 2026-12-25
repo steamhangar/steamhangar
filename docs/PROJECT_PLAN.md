@@ -504,7 +504,7 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       - [x] CAP503-NITS-1
       - [x] PROXY-VERSION-CHECK-1 (with ABOUT-CORE-RETAG-1)
       - [x] CORE-LIVE-PARITY-1
-      - [ ] CI-NIGHTLY-2 (two flaky checks in verify-stack)
+      - [x] CI-NIGHTLY-2 (two flaky checks in verify-stack)
       - [ ] RC23-FIRST-PREFILL-1 (a prefill succeeds on rc23)
       - [ ] DESIGN-FIX-1a (layout, touch, focus)
       - [ ] DESIGN-FIX-1b (colours, texts)
