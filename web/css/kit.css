@@ -229,8 +229,12 @@
    components/client-card.js. Zone 1 identity and health, zone 2 activity
    and numbers, zone 3 recent games, footer across all three. One card per
    row: `.ccards` is a single column and the inline-size container the
-   zone stacking queries (700px: zones stack; 460px: tighter padding,
-   full-width actions). */
+   zone stacking queries (under 806px: zones stack; 460px: tighter padding,
+   full-width actions). 806px is what the three columns need (CCARD-FIT-1):
+   their minimums 260 + 220 + 220, two --sp-7 gaps, --sp-5 padding and the
+   1px border on both sides. At a lower switch the card outgrew the list and
+   the page's `overflow-x:clip` cut the footer actions off
+   (css-downloads-settings-layout.test.js derives the sum). */
 .kit .ccards{ container-type:inline-size; display:grid; gap:var(--sp-4); }
 .kit .ccard{
   background:var(--surface); border:1px solid var(--line-soft); border-radius:var(--r-l); padding:18px var(--sp-5);
@@ -283,7 +287,7 @@
 }
 .kit .ccard .cf .acts{ display:flex; gap:var(--sp-2); margin-left:auto; }
 .kit .ccard .cf > p{ flex-basis:100%; margin:0; }
-@container (max-width: 700px){
+@container (width < 806px){
   .kit .ccard{ grid-template-columns:1fr; gap:var(--sp-4); }
 }
 @container (max-width: 460px){

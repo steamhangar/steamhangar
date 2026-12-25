@@ -256,7 +256,7 @@ test("--w-page (LAYOUT-1) is declared once, as 1400px, in theme.css and never re
 
 // CLIENTS-4 replaces CLIENTS-2's auto-fill card grid: one card per row
 // (operator decision 2026-10-17), three zones that stack by CONTAINER width.
-test("CLIENTS-4: one card per row; the card's three zones stack at 700px / tighten at 460px container width", () => {
+test("CLIENTS-4: one card per row; the card's three zones stack under 806px / tighten at 460px container width", () => {
   const kitCss = stripComments(readFileSync(path.join(webDir, "css", "kit.css"), "utf8"));
   assert.equal(/\.cl-list\s*\{/.test(stripComments(appCss)), false, "the CLIENTS-2 auto-fill .cl-list rule is gone");
   const list = kitCss.match(/\.kit \.ccards\{([^}]*)\}/);
@@ -267,12 +267,36 @@ test("CLIENTS-4: one card per row; the card's three zones stack at 700px / tight
   const card = kitCss.match(/\.kit \.ccard\{([^}]*)\}/);
   assert.ok(card, "no .kit .ccard rule");
   assert.match(card[1], /grid-template-columns:\s*minmax\(260px,\s*1\.1fr\)\s*minmax\(220px,\s*1fr\)\s*minmax\(220px,\s*1fr\)/, "three zones per kit.html");
-  const c700 = kitCss.match(/@container \(max-width:\s*700px\)\{([\s\S]*?)\n\}/);
-  assert.ok(c700, "no 700px container query");
-  assert.match(c700[1], /\.kit \.ccard\{\s*grid-template-columns:\s*1fr;/, "zones stack below 700px");
+  const stack = kitCss.match(/@container \(width < 806px\)\{([\s\S]*?)\n\}/);
+  assert.ok(stack, "no 806px container query");
+  assert.match(stack[1], /\.kit \.ccard\{\s*grid-template-columns:\s*1fr;/, "zones stack below 806px");
   const c460 = kitCss.match(/@container \(max-width:\s*460px\)\{([\s\S]*?)\n\}/);
   assert.ok(c460, "no 460px container query");
   assert.match(c460[1], /\.kit \.ccard \.cf \.acts\{[^}]*width:\s*100%/);
   const kitMedia = splitMedia(kitCss).mediaBlocks.filter((b) => /\.ccard/.test(b.body));
   assert.deepEqual(kitMedia, [], "no viewport media query for the card");
+});
+
+// CCARD-FIT-1: with the switch at 700px the card stayed 806px wide on a list
+// of 701-805px, and the footer's "Remove agent" was cut off the page.
+test("CCARD-FIT-1: the client card gets three columns exactly where they fit: minimums + gaps + padding + border", () => {
+  const kitCss = stripComments(readFileSync(path.join(webDir, "css", "kit.css"), "utf8"));
+  const px = (value) => {
+    const token = value.match(/^var\((--[\w-]+)\)$/);
+    const literal = token ? themeTop.match(new RegExp(`${token[1]}\\s*:\\s*([^;]+);`))?.[1].trim() : value;
+    const m = literal?.match(/^(\d+(?:\.\d+)?)px$/);
+    assert.ok(m, `not a px length: ${value}`);
+    return Number(m[1]);
+  };
+  const decls = Object.fromEntries((ruleBody(kitCss, ".kit .ccard") ?? "").split(";").filter((d) => d.includes(":"))
+    .map((d) => [d.slice(0, d.indexOf(":")).trim(), d.slice(d.indexOf(":") + 1).trim()]));
+  const minimums = [...decls["grid-template-columns"].matchAll(/minmax\(([^,]+),/g)].map((m) => px(m[1].trim()));
+  assert.equal(minimums.length, 3, "three minmax() columns");
+  const columnGap = px(decls.gap.split(/\s+/)[1]);
+  const sidePadding = px(decls.padding.split(/\s+/)[1]);
+  const border = px(decls.border.split(/\s+/)[0]);
+  const needed = minimums.reduce((a, b) => a + b, 0) + 2 * columnGap + 2 * sidePadding + 2 * border;
+  const stacked = [...kitCss.matchAll(/@container \(width < (\d+)px\)\{\s*\.kit \.ccard\{\s*grid-template-columns:\s*1fr;/g)];
+  assert.equal(stacked.length, 1, "one container query stacks the zones");
+  assert.equal(Number(stacked[0][1]), needed, "the stacking threshold is the width the three columns need");
 });
