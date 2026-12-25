@@ -26,7 +26,7 @@ from tests.test_tool_apps_2b_group_delete import (
     _on_disk,
     hd2,  # noqa: F401 - fixture
 )
-from vault_api import deletion, event_sweep, finish_list, history, jobs
+from vault_api import deletion, event_sweep, finish_list, history, jobs, tool_apps
 from vault_api.config import Settings
 from vault_api.db import SCHEMA_VERSION, get_connection, init_db
 from vault_api.schedule_window import parse_window
@@ -363,12 +363,12 @@ def test_a_crash_between_queueing_and_noting_counts_once(settings, conn, monkeyp
 
     def crash(*args, **kwargs):
         real(*args, **kwargs)
-        raise RuntimeError("killed")
+        raise SystemExit("killed")  # not an Exception, like a dying process
 
     due = T0 + DELAYS[0]
     with monkeypatch.context() as patched:
         patched.setattr(finish_list.jobs, "enqueue_prefill", crash)
-        with pytest.raises(RuntimeError):
+        with pytest.raises(SystemExit):
             tick(conn, settings, due)
     assert job_count(conn) == 2
     assert tick(conn, settings, due + MIN).started is None
@@ -396,6 +396,77 @@ def test_restart_during_a_job_in_queue_mode_keeps_waiting(settings, conn) -> Non
     assert job_count(conn) == 1
     finish(conn, job_id, jobs.STATUS_DONE)
     assert tick(conn, settings, T0 + timedelta(hours=3)).closed == ((APP, "done"),)
+
+
+# ---------------------------------------------------------------------------
+# One bad row or a failing list stops nothing else
+# ---------------------------------------------------------------------------
+
+
+def test_a_failing_note_does_not_stop_the_miss_trigger(
+    settings, conn, monkeypatch, caplog
+) -> None:
+    def locked(*args, **kwargs):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(finish_list, "note_miss_job", locked)
+    with caplog.at_level(logging.ERROR):
+        result = event_sweep.run_miss_trigger(conn, settings, [APP, APP2], T0)
+    assert result.enqueued == (APP, APP2)
+    assert caplog.text.count("could not be noted for retries") == 2
+
+
+def test_an_app_that_became_a_tool_app_is_closed_and_blocks_nothing(
+    settings, conn, monkeypatch
+) -> None:
+    fail_until_waiting(conn, settings, T0, APP)
+    fail_until_waiting(conn, settings, T0 + MIN, APP2)
+    monkeypatch.setattr(tool_apps, "TOOL_APPS", {APP: tool_apps.TOOL_APPS[228980]})
+    due = T0 + timedelta(hours=1)
+    assert tick(conn, settings, due).started == APP2
+    tick(conn, settings, due + MIN)
+    assert row(conn, APP) is None
+    assert newest(conn, APP) == 1
+
+
+@pytest.mark.parametrize("step", ["settle", "queue"])
+def test_a_row_that_raises_does_not_block_the_others(
+    settings, conn, monkeypatch, caplog, step
+) -> None:
+    fail_until_waiting(conn, settings, T0, APP)
+    fail_until_waiting(conn, settings, T0 + MIN, APP2)
+    if step == "settle":
+        # An unreadable value in the row itself.
+        conn.execute("UPDATE finish_list SET attempts = 'x', next_try_at = 'z' WHERE appid = ?", (APP,))
+        conn.commit()
+    else:
+        real = jobs.enqueue_prefill
+
+        def failing(c, appid):
+            if appid == APP:
+                raise ValueError("simulated")
+            return real(c, appid)
+
+        monkeypatch.setattr(finish_list.jobs, "enqueue_prefill", failing)
+    with caplog.at_level(logging.ERROR):
+        assert tick(conn, settings, T0 + timedelta(hours=1)).started == APP2
+    assert f"could not {step} app {APP}" in caplog.text
+
+
+def test_a_row_closed_while_its_retry_is_queued_cancels_that_job(
+    settings, conn, monkeypatch
+) -> None:
+    fail_until_waiting(conn, settings)
+    real = jobs.enqueue_prefill
+
+    def deleted_meanwhile(c, appid):
+        result = real(c, appid)
+        finish_list.cancel_deleted(c, [appid])
+        return result
+
+    monkeypatch.setattr(finish_list.jobs, "enqueue_prefill", deleted_meanwhile)
+    assert tick(conn, settings, T0 + DELAYS[0]).started is None
+    assert jobs.get_job(conn, newest(conn))["status"] == jobs.STATUS_CANCELLED  # type: ignore[index]
 
 
 # ---------------------------------------------------------------------------

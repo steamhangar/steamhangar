@@ -1285,7 +1285,16 @@ def run_miss_trigger(
         # the app demonstrably has a job either way.
         record_trigger(conn, appid, now_iso)
         # WP FINISH-API-1b: watched, so a failure is retried without a new miss.
-        finish_list.note_miss_job(conn, appid, int(job["id"]), now)  # type: ignore[call-overload]
+        # Own try: the sweep's batch is not committed yet and must not be lost
+        # because the list could not be written.
+        try:
+            finish_list.note_miss_job(conn, appid, int(job["id"]), now)  # type: ignore[call-overload]
+        except Exception:
+            logger.exception(
+                "event-sweep: prefill job %s for app %d is queued, but could not "
+                "be noted for retries; if it fails, only a new miss tries again.",
+                job["id"], appid,
+            )
         if created:
             enqueued.append(appid)
         else:  # pragma: no cover - needs a job created between guard 2 and here

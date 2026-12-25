@@ -4794,7 +4794,7 @@ storm shape the setting exists to prevent and is therefore not selectable.
 
 A miss-triggered prefill that fails is tried again **without a new miss**:
 15 minutes, 1 hour, 4 hours and 12 hours after each failure. That is at most
-**five jobs per trigger**, the first one included; then vault-api gives up and
+**five jobs per trigger**, the first one included and manual ones aside; then vault-api gives up and
 logs one warning. A later miss triggers again as before and starts a new count.
 
 - The retries run day or night: like the miss trigger they ignore the schedule
@@ -4807,6 +4807,10 @@ logs one warning. A later miss triggers again as before and starts a new count.
 - A game deleted from the cache (`DELETE /v1/cache/{appid}`, also as a package
   of a grouped delete or when a depot could not be removed) is not loaded again
   by a retry. A new miss triggers as usual.
+- A lost Steam login counts as a failure too: after about 17 hours without a
+  new login every waiting game has been given up, and logging in later does not
+  resume them. A new miss or a manual prefill does.
+- A game that became a Steam tool app with an upgrade is dropped from the list.
 - A job lost to a restart counts as failed. So does one whose row was deleted
   from the history before its outcome was read.
 - Each retry is a normal prefill job, so client priority applies, and up to

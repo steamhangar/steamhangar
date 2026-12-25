@@ -34,7 +34,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from vault_api import jobs
+from vault_api import jobs, tool_apps
 from vault_api.config import Settings
 
 logger = logging.getLogger(__name__)
@@ -146,7 +146,12 @@ def tick(conn: sqlite3.Connection, settings: Settings, now: datetime) -> TickRes
         )
     ]
     for appid in appids:
-        outcome = _settle(conn, appid, now)
+        try:
+            outcome = _settle(conn, appid, now)
+        except Exception:
+            # One bad row must not keep the others from being settled.
+            logger.exception("finish-list: could not settle app %d; skipped.", appid)
+            continue
         if outcome.closed is not None:
             closed.append((appid, outcome.closed))
         elif outcome.failed:
@@ -260,7 +265,10 @@ def _settle(conn: sqlite3.Connection, appid: int, now: datetime) -> _Outcome:
 
 
 def _start_one(conn: sqlite3.Connection, now: datetime) -> int | None:
-    """Queue the oldest due retry; ``None`` when nothing is due."""
+    """Queue the oldest due retry; ``None`` when nothing is due.
+
+    A row that cannot be queued is skipped, so it never blocks the next one.
+    """
     rows = conn.execute(
         """
         SELECT appid, attempts FROM finish_list
@@ -275,16 +283,37 @@ def _start_one(conn: sqlite3.Connection, now: datetime) -> int | None:
         # step is adopted by the next tick.
         if jobs.active_job_for_app(conn, appid) is not None:
             continue
-        job, _created = jobs.enqueue_prefill(conn, appid)
+        try:
+            job, created = jobs.enqueue_prefill(conn, appid)
+        except tool_apps.ToolAppNotPrefillable:
+            # Became a tool app with an upgrade: never prefilled any more.
+            with jobs.immediate_transaction(conn):
+                conn.execute(
+                    "UPDATE finish_list SET state = ?, closed_at = ? "
+                    "WHERE appid = ? AND state = ?",
+                    (STATE_CANCELLED, jobs.to_utc_iso(now), appid, STATE_OPEN),
+                )
+            logger.info(
+                "finish-list: app %d is a Steam tool app now; no further retries.", appid
+            )
+            continue
+        except Exception:
+            logger.exception("finish-list: could not queue app %d; skipped.", appid)
+            continue
         # A crash before this write is harmless: the job is newer than the
         # stored job_id, so the next tick adopts it with the same count.
         attempt = int(row["attempts"]) + 1
         with jobs.immediate_transaction(conn):
-            conn.execute(
+            noted = conn.execute(
                 "UPDATE finish_list SET job_id = ?, attempts = ?, next_try_at = NULL "
-                "WHERE appid = ?",
-                (int(job["id"]), attempt, appid),  # type: ignore[call-overload]
-            )
+                "WHERE appid = ? AND state = ?",
+                (int(job["id"]), attempt, appid, STATE_OPEN),  # type: ignore[call-overload]
+            ).rowcount
+        if not noted:
+            # The game was deleted from the cache since the row was read.
+            if created:
+                jobs.cancel_job(conn, int(job["id"]))  # type: ignore[call-overload]
+            continue
         logger.info(
             "finish-list: queued prefill job %s for app %d again (attempt %d of %d).",
             job["id"], appid, attempt, MAX_ATTEMPTS,

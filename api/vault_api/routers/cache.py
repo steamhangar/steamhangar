@@ -592,8 +592,10 @@ def delete_cached_app(
         ) from exc
 
     # WP FINISH-API-1b (ADR-0032): end the open retries of everything deleted
-    # here, committed before the first file goes, so the scheduler cannot
-    # start one meanwhile. Never a reason to refuse or change the deletion.
+    # here, committed before the first file goes, so the scheduler starts none
+    # while files are removed. A retry queued since the job check above is the
+    # same accepted race as described there. Never a reason to refuse or change
+    # the deletion.
     try:
         with open_db() as conn:
             finish_list.cancel_deleted(conn, sorted(delete_set.members))
