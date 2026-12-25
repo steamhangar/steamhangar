@@ -2470,6 +2470,12 @@ tolerance). Left over:
 seven packages after review PASS. The branch goes to `main` only after the
 goldens round. Next: wave 3.
 
+**Status 2026-12-25 late (rc24 waves 3 and 4):** all packages after review
+PASS on `wp/rc24-wave3`; goldens re-recorded (21 Android, 13 web) and looked
+through; `verify full` 659/0; release notes reviewed. Left before the tag: a
+fully green CI run including the app's lint and release tests, merge to
+`main`, `component-versions.py write`, the operator's yes.
+
 Orchestrator defaults, shown to the operator without objection so far:
 DL-STATS-CACHE-1 dropped (lag of at most 30 s); design-check findings of
 size M or larger go to v0.2.0; CI-NIGHTLY-2 waits for the job logs (Antrag
