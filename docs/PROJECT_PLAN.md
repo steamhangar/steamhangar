@@ -502,7 +502,7 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       - [ ] OUTPUT-TRIM-FAIL-1
       - [ ] DESIGN-CHECK-1
       - [ ] CAP503-NITS-1
-      - [ ] PROXY-VERSION-CHECK-1 (with ABOUT-CORE-RETAG-1)
+      - [x] PROXY-VERSION-CHECK-1 (with ABOUT-CORE-RETAG-1)
       - [ ] CORE-LIVE-PARITY-1
       - [ ] DL-STATS-NITS-1
       - [ ] CAP503-NAME-1
@@ -822,7 +822,7 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
         app's own version (inconsistent once the APK is reused).
         (fixed in RELEASE-SPLIT-1c: download plans report
         `clientFilesVersion(index, "app")`; "none" keeps the server's)
-      - [ ] ABOUT-CORE-RETAG-1 (finding, RELEASE-SPLIT-1c): once the server
+      - [x] ABOUT-CORE-RETAG-1 (done 2026-12-25 with PROXY-VERSION-CHECK-1; finding, RELEASE-SPLIT-1c): once the server
         is unchanged and enforce retags vault-core, the retagged core image
         records its OLD build version and commit, while vault-api (rebuilt
         every release) has the new ones, so About shows vault-core "Check"

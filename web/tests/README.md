@@ -4253,3 +4253,15 @@ Signal (900003) queued, the running 900001 resumed by choice. While it holds
 a new prefill, cached check or GC job stays queued; after 6 job polls the
 hold ends by itself, the paused job resumes and the queue drains; Pause on
 the client-paused job makes it manual, Resume overrides the hold.
+
+### WP PROXY-VERSION-CHECK-1 with ABOUT-CORE-RETAG-1 (rc24): About compares the proxy, accepts retagged images
+
+`about-view.test.js`: vault-proxy is compared with vault-api like
+vault-core (a mismatch is "Check", details open); a proxy without a version
+or commit, an `invalid` value or a dev build on either side stays "OK"; a
+core or proxy that names the server component's older release is "OK" with
+its own note (`same_component`), every other old or differing build is still
+"Check". `release-split-1c.test.js`: the Settings page passes `release` to
+the table. `about-android-twin.test.js`: the three new notes equal
+`strings.xml`. Kotlin twins: `AboutPresentationTest`,
+`AboutCrossFrontendContractTest`, the `AppFeat2WiringTest` call pin.

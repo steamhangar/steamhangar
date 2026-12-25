@@ -802,12 +802,15 @@
     <string name="settings_about_note_vault_api">This server. It also serves the web UI.</string>
     <string name="settings_about_note_vault_core">Version recorded at vault-core\'s last start, not a live check.</string>
     <string name="settings_about_note_core_same_release">Recorded at vault-core\'s last start: the same version and commit as vault-api, so both come from the same release. Not a live check: vault-api has no network path to vault-core.</string>
+    <string name="settings_about_note_core_same_component">Recorded at vault-core\'s last start: the release in which the server images last changed. The current release reuses that vault-core image unchanged, so vault-core is up to date. Not a live check: vault-api has no network path to vault-core.</string>
     <string name="settings_about_note_core_mismatch">The version or commit vault-core recorded at its last start differs from vault-api\'s. Usually vault-core was not restarted after an update; restart it so both run the same release.</string>
     <string name="settings_about_note_core_not_comparable">vault-core\'s recorded version cannot be compared with vault-api\'s: one of them did not report a valid version and commit.</string>
     <string name="settings_about_note_core_not_reported">vault-core has not recorded a version yet. It records one in the shared cache volume each time it starts.</string>
     <string name="settings_about_note_vault_runner">OK means the runner checked in within the last 90 s.</string>
     <string name="settings_about_note_steamprefill">The SteamPrefill build that prefill jobs run with. SteamPrefill reports a version but no commit id.</string>
     <string name="settings_about_note_vault_proxy">The egress proxy that limits where vault-api may connect. OK means it answered and refused a host that is not on its allowlist.</string>
+    <string name="settings_about_note_proxy_same_component">vault-proxy answers and refuses hosts that are not on its allowlist. It reports the release in which the server images last changed. The current release reuses that vault-proxy image unchanged, so vault-proxy is up to date.</string>
+    <string name="settings_about_note_proxy_mismatch">vault-proxy answers and refuses hosts that are not on its allowlist, but the version or commit it reports differs from vault-api\'s. Usually the vault-proxy container was not updated with the rest; recreate it so both run the same release.</string>
     <string name="settings_about_note_vault_dns">Optional component. vault-api does not check it, so there is no status to show.</string>
     <string name="settings_about_dash_note">A dash means the component did not report this value.</string>
     <string name="settings_about_trademark">SteamHangar is a community project and is not affiliated with Valve Corporation. “Steam” is a trademark of Valve Corporation.</string>

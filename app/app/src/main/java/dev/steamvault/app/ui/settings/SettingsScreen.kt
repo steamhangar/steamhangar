@@ -1134,7 +1134,7 @@ private fun AboutSection(controller: SettingsController, scope: kotlinx.coroutin
             // WP RELEASE-SPLIT-1c: product line and component versions
             // above the rows (nothing for a server before 1c / local build).
             aboutReleaseFor(controller.about?.release)?.let { AboutReleaseBlock(it) }
-            for (row in aboutRowsFor(controller.about?.components.orEmpty())) {
+            for (row in aboutRowsFor(controller.about?.components.orEmpty(), controller.about?.release)) {
                 AboutRowView(row)
             }
             Text(
@@ -1209,12 +1209,15 @@ private fun AboutRowView(row: AboutRow) {
         AboutNote.VAULT_API -> stringResource(R.string.settings_about_note_vault_api)
         AboutNote.VAULT_CORE -> stringResource(R.string.settings_about_note_vault_core)
         AboutNote.CORE_SAME_RELEASE -> stringResource(R.string.settings_about_note_core_same_release)
+        AboutNote.CORE_SAME_COMPONENT -> stringResource(R.string.settings_about_note_core_same_component)
         AboutNote.CORE_MISMATCH -> stringResource(R.string.settings_about_note_core_mismatch)
         AboutNote.CORE_NOT_COMPARABLE -> stringResource(R.string.settings_about_note_core_not_comparable)
         AboutNote.CORE_NOT_REPORTED -> stringResource(R.string.settings_about_note_core_not_reported)
         AboutNote.VAULT_RUNNER -> stringResource(R.string.settings_about_note_vault_runner)
         AboutNote.STEAMPREFILL -> stringResource(R.string.settings_about_note_steamprefill)
         AboutNote.VAULT_PROXY -> stringResource(R.string.settings_about_note_vault_proxy)
+        AboutNote.PROXY_SAME_COMPONENT -> stringResource(R.string.settings_about_note_proxy_same_component)
+        AboutNote.PROXY_MISMATCH -> stringResource(R.string.settings_about_note_proxy_mismatch)
         AboutNote.VAULT_DNS -> stringResource(R.string.settings_about_note_vault_dns)
         null -> null
     }

@@ -6832,11 +6832,11 @@ value outside the grammar is `"invalid"`. No marker: `version` and
 `commit` are `null` and `detail` says "Its refusal page names no version: a
 vault-proxy image from before rc23, or the page could not be written (see
 the proxy's log)." (the entrypoint logs a WARNING when the write fails, and
-a refusal cut off before the marker reads the same); a proxy that does not answer stays
-`unreachable` with `null` values. A version page of its own was rejected
-in WP VER-2: tinyproxy 1.11.3 can serve one only for its `StatHost`, it
-runs its destination filter BEFORE that check (`process_request` in
-`reqs.c`), so that host would have to be on the egress allowlist, and the
+a refusal cut off before the marker reads the same); a proxy that does not
+answer stays `unreachable` with `null` values. A version page of its own was
+rejected in WP VER-2: tinyproxy 1.11.3 can serve one only for its
+`StatHost`, it runs its destination filter BEFORE that check (`process_request`
+in `reqs.c`), so that host would have to be on the egress allowlist, and the
 filter matches case-insensitively while the `StatHost` comparison is a
 case-sensitive `strcmp`, so an upper-case spelling would be forwarded. The
 refusal page needs no allowlist entry. Every client that gets a 403 from
