@@ -5,6 +5,7 @@ import dev.steamvault.app.net.model.OwnedGame
 import dev.steamvault.app.repo.SteamIdentityRepository
 import dev.steamvault.app.repo.SteamIdentityState
 import dev.steamvault.app.repo.SteamLoginResult
+import dev.steamvault.app.storage.CredentialStore
 import dev.steamvault.app.storage.InMemoryCredentialStore
 import dev.steamvault.app.storage.ProfileKind
 import dev.steamvault.app.ui.onboarding.logic.OnboardingStep
@@ -291,5 +292,38 @@ class OnboardingControllerTest {
         assertEquals("https://hangar.example.org", store.getBaseUrl())
         assertEquals("new-key", store.getApiKey())
         assertEquals(ProfileKind.PUBLIC_DOMAIN, store.getProfileKind())
+    }
+
+    @Test
+    fun `MUTATION PIN -- finish never leaves one server's key beside another's address (SERVER-SWITCH-1)`() {
+        val base = InMemoryCredentialStore().apply {
+            setBaseUrl("http://10.0.0.50:8080")
+            setProfileKind(ProfileKind.SYSTEM_VPN)
+            setApiKey("old-key")
+        }
+        val seen = mutableListOf<Pair<String?, String?>>()
+        fun record() {
+            seen += base.getBaseUrl() to base.getApiKey()
+        }
+        val store = object : CredentialStore by base {
+            override fun setBaseUrl(url: String?) {
+                base.setBaseUrl(url)
+                record()
+            }
+            override fun setProfileKind(kind: String?) {
+                base.setProfileKind(kind)
+                record()
+            }
+            override fun setApiKey(key: String?) {
+                base.setApiKey(key)
+                record()
+            }
+        }
+        val controller = OnboardingController(store, FakeSteamIdentityRepository(), FakeOnboardingStrings())
+        controller.applyVerifiedConnection(ConnectivityProfileChoice.PUBLIC_DOMAIN, "https://hangar.example.org", "new-key")
+        controller.finish()
+
+        assertEquals("https://hangar.example.org" to "new-key", seen.last())
+        for ((url, key) in seen.dropLast(1)) assertNull("$url must have no key while the connection is written", key)
     }
 }

@@ -426,6 +426,9 @@ class OnboardingController(
      * as it happened). Only reachable via the Done step, which is only
      * reachable after step 1's [tested] gate passed. */
     fun finish() {
+        // Key cleared first, set last: a reader on another thread never pairs
+        // one server's key with another's address (`buildVaultApiClient`).
+        credentialStore.setApiKey(null)
         credentialStore.setBaseUrl(baseUrlText.trim())
         credentialStore.setProfileKind(
             when (profileChoice) {

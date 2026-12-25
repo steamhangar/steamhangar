@@ -29,8 +29,7 @@ interface SteamLibraryFetcher {
  * maintain forever -- see `app/README.md`'s "Steam library via the vault
  * relay" section and the ADR-0004 addendum for the full reasoning.
  *
- * [vaultApiClientProvider] mirrors the "read fresh on every call" pattern
- * [VaultApiClient]'s own `apiKeyProvider` already uses:
+ * [vaultApiClientProvider] is read fresh on every call:
  * [dev.steamvault.app.MainActivity] constructs this class's production
  * instance once (via
  * [dev.steamvault.app.repo.SteamIdentityRepositoryImpl]'s lazy default),

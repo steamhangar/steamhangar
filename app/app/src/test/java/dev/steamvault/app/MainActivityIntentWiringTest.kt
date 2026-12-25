@@ -249,4 +249,23 @@ class MainActivityIntentWiringTest {
             )
         }
     }
+
+    @Test
+    fun `MUTATION PIN -- every destination is composed under the connection's key (SERVER-SWITCH-1)`() {
+        val keyed = block("key(vaultApiClientState, demoState)", '{')
+        for (name in listOf("Library", "Clients", "Downloads", "Settings")) {
+            val call = "-> ${name}DestinationContent()"
+            assertTrue("$call must sit inside the key block, or its controllers outlive a server switch -- block:\n$keyed", keyed.contains(call))
+            assertEquals("$call must be composed once", 1, code.split(call).size - 1)
+        }
+    }
+
+    @Test
+    fun `MUTATION PIN -- address and key are paired only by buildVaultApiClient (SERVER-SWITCH-1)`() {
+        val worker = stripComments(read("src/main/java/dev/steamvault/app/notifications/NotificationPollWorker.kt"))
+        for ((name, text) in listOf("MainActivity" to code, "NotificationPollWorker" to worker)) {
+            assertTrue("$name must use buildVaultApiClient(credentialStore)", text.contains("buildVaultApiClient(credentialStore)"))
+            assertFalse("$name must not build a client with its own key lambda", text.contains("apiKeyProvider"))
+        }
+    }
 }

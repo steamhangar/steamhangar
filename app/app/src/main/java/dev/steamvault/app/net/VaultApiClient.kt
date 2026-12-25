@@ -109,10 +109,9 @@ private fun defaultOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
  * `X-Api-Key` is attached to EVERY request, including `/v1/health` —
  * mirroring web/js/api.js's `request()`, which sends it unconditionally
  * rather than special-casing the one route api/README.md documents as
- * unauthenticated ("Auth"). [apiKeyProvider] is read fresh on every call
- * (not cached at construction) so a key change in
- * [dev.steamvault.app.storage.CredentialStore] takes effect on the very
- * next request without rebuilding this client.
+ * unauthenticated ("Auth"). [apiKeyProvider] is called for every request; it
+ * must only ever return a key of [profile]'s own server. For the stored
+ * connection use [buildVaultApiClient], which binds the two together.
  */
 class VaultApiClient(
     private val profile: ConnectivityProfile,

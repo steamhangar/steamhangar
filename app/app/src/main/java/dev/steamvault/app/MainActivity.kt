@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -39,11 +40,11 @@ import dev.steamvault.app.demo.DemoSteamRelayRepository
 import dev.steamvault.app.demo.DemoTrafficRepository
 import dev.steamvault.app.demo.DemoUpdatesRepository
 import dev.steamvault.app.net.VaultApiClient
+import dev.steamvault.app.net.buildVaultApiClient
 import dev.steamvault.app.net.model.JobSummary
 import dev.steamvault.app.net.pairing.IncomingLinkRoute
 import dev.steamvault.app.net.pairing.PairingRequest
 import dev.steamvault.app.net.pairing.routeIncomingLink
-import dev.steamvault.app.net.profile.buildConnectivityProfile
 import dev.steamvault.app.net.steam.PendingLoginState
 import dev.steamvault.app.notifications.NotificationRouting
 import dev.steamvault.app.repo.OffCardInfoRepository
@@ -129,8 +130,7 @@ class MainActivity : ComponentActivity() {
      * may still be `null` at the moment this lazy block itself runs (Steam
      * OpenID sign-in, unlike library fetching, is reachable during
      * onboarding, before any connection exists), but the lambda below
-     * re-reads the field every time it is invoked, same "read fresh"
-     * pattern [refreshVaultApiClient]'s own `apiKeyProvider` lambda uses.
+     * re-reads the field every time it is invoked.
      *
      * WP APP-FIX-1 (P1): this repository is per-ACTIVITY-instance (a `by
      * lazy` field on an Activity is gone the moment the Activity is
@@ -329,11 +329,17 @@ class MainActivity : ComponentActivity() {
                             clientsControllerState?.close()
                         },
                     ) {
-                        when (destination) {
-                            Destination.LIBRARY -> LibraryDestinationContent()
-                            Destination.CLIENTS -> ClientsDestinationContent()
-                            Destination.DOWNLOADS -> DownloadsDestinationContent()
-                            Destination.SETTINGS -> SettingsDestinationContent()
+                        // WP SERVER-SWITCH-1: another connection is another
+                        // screen instance. Without the key a pairing
+                        // confirmed while the Library is showing left its
+                        // remembered controllers polling the old server.
+                        key(vaultApiClientState, demoState) {
+                            when (destination) {
+                                Destination.LIBRARY -> LibraryDestinationContent()
+                                Destination.CLIENTS -> ClientsDestinationContent()
+                                Destination.DOWNLOADS -> DownloadsDestinationContent()
+                                Destination.SETTINGS -> SettingsDestinationContent()
+                            }
                         }
                     }
 
@@ -428,20 +434,9 @@ class MainActivity : ComponentActivity() {
      * connection must not leave demo state behind"). */
     private fun refreshVaultApiClient() {
         demoState = null
-        val profile = buildConnectivityProfile(credentialStore)
-        val hasApiKey = !credentialStore.getApiKey().isNullOrBlank()
-        val client = if (profile != null && hasApiKey) {
-            // Review fix (N4): read the store FRESH inside the lambda, not a
-            // captured local -- VaultApiClient's own kdoc promises
-            // apiKeyProvider is "read fresh on every call... so a key change
-            // in CredentialStore takes effect on the very next request
-            // without rebuilding this client"; capturing a snapshot string
-            // here would have silently broken that promise for this app's
-            // only caller.
-            VaultApiClient(profile, apiKeyProvider = { credentialStore.getApiKey().orEmpty() })
-        } else {
-            null
-        }
+        // WP SERVER-SWITCH-1: address and key are bound together per client;
+        // every write of a connection comes through here for a new one.
+        val client = buildVaultApiClient(credentialStore)
         vaultApiClientState = client
         settingsControllerState = client?.let {
             SettingsController(
