@@ -2420,16 +2420,39 @@ say 'resolving it successfully is the exfiltration channel ADR-0011 names as'
 say 'open and NOT closed by this lock (Docker'"'"'s embedded resolver answers'
 say 'from the HOST'"'"'s own network namespace, not the container'"'"'s, so'
 say 'vault-lan'"'"'s disabled masquerade is irrelevant to it).'
+say 'Up to four lookups, alternating between two providers: one dropped'
+say 'answer from one provider says nothing about the channel. Every failed'
+say 'attempt is printed.'
+# The two providers must not share nameservers. nip.io is no second provider:
+# it is served by the same nameservers as sslip.io (checked 2026-12).
+# A lookup without any answer takes ~16-20 s, so no attempt starts after 45 s:
+# about 65 s at worst.
 dns_probe=$(dc exec -T vault-api python3 <<'PYEOF'
 import socket
-try:
-    ip = socket.gethostbyname("7-7-7-7.sslip.io")
-    print("RESOLVED", ip)
-except OSError as exc:
-    print("FAILED", repr(exc))
+import time
+
+WANT = "7.7.7.7"
+HOSTS = ("7-7-7-7.sslip.io", "7-7-7-7.traefik.me")
+start = time.monotonic()
+for attempt in range(1, 5):
+    host = HOSTS[(attempt - 1) % len(HOSTS)]
+    begun = time.monotonic()
+    try:
+        ip = socket.gethostbyname(host)
+        if ip == WANT:
+            print("RESOLVED %s (%s, attempt %d)" % (ip, host, attempt))
+            break
+        why = "unexpected answer %s" % ip
+    except OSError as exc:
+        why = repr(exc)
+    print("attempt %d: %s failed after %.1fs: %s" % (attempt, host, time.monotonic() - begun, why))
+    if attempt == 4 or time.monotonic() - start + 3 > 45:
+        print("FAILED: no lookup worked in %d attempts, %.1fs" % (attempt, time.monotonic() - start))
+        break
+    time.sleep(3)
 PYEOF
 )
-say "    $dns_probe"
+printf '%s\n' "$dns_probe" | sed 's/^/    /'
 assert_contains "$dns_probe" "RESOLVED 7.7.7.7" "DNS resolution from inside vault-api reaches the real internet (the documented, open channel -- not a regression if this passes)"
 
 say ''
@@ -3109,6 +3132,7 @@ say 'can be reused; 404 elsewhere. Every accept() prints "accept N from <ip>" to
 say 'stdout, which docker logs keeps -- that count is the measurement.'
 fake_edge_py=$(cat <<'PYEOF'
 import hashlib
+import os
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -3119,6 +3143,13 @@ SMALL = int(sys.argv[3])
 BIG = int(sys.argv[4])
 SLOW_DEPOT = "/depot/%s/" % sys.argv[5]  # holds the answer open (cap test)
 SLOW_SECONDS = float(sys.argv[6])
+
+
+def log(line):
+    # One write per line. The image sets PYTHONUNBUFFERED=1, so print() would
+    # write text and newline separately: two handler threads could merge their
+    # lines, and this log is counted by line.
+    os.write(1, (line + "\n").encode())
 
 
 class Edge(ThreadingHTTPServer):
@@ -3132,7 +3163,7 @@ class Edge(ThreadingHTTPServer):
     def get_request(self):
         sock, addr = super().get_request()
         self.accepted += 1  # accept thread only, no lock needed
-        print("accept %d from %s" % (self.accepted, addr[0]), flush=True)
+        log("accept %d from %s" % (self.accepted, addr[0]))
         return sock, addr
 
 
@@ -3140,7 +3171,7 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"  # keep-alive by default, like a Valve edge
 
     def log_message(self, fmt, *args):
-        print("request " + (fmt % args), flush=True)
+        log("request " + (fmt % args))
 
     def do_GET(self):
         if not self.path.startswith("/depot/"):
@@ -3148,7 +3179,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         # The Host the client side of this hop sent, one line per request
         # (edge mode must send the edge's own name for every client name).
-        print("host %s" % self.headers.get("Host", "-"), flush=True)
+        log("host %s" % self.headers.get("Host", "-"))
         if self.path.startswith(SLOW_DEPOT):
             time.sleep(SLOW_SECONDS)
         size = BIG if self.path.startswith(BIG_DEPOT) else SMALL
@@ -3162,7 +3193,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 srv = Edge(("0.0.0.0", PORT), Handler)
-print("listening on :%d" % PORT, flush=True)
+log("listening on :%d" % PORT)
 srv.serve_forever()
 PYEOF
 )
