@@ -749,7 +749,7 @@
     <string name="library_owned_loading">Loading your Steam library…</string>
     <string name="library_owned_unset">Only games the vault knows are listed. Set your SteamID64 in Settings to list every game you own.</string>
     <string name="library_owned_server_too_old">This server is too old to store the library SteamID64, so only games the vault knows are listed. Update the server to list every game you own.</string>
-    <string name="library_owned_no_relay_key">No Steam Web API key configured. Library queries answer 409 until one is set. Showing vault games only.</string>
+    <string name="library_owned_no_relay_key">No Steam Web API key is set. The server needs one to list the games you own. Showing vault games only.</string>
     <string name="library_owned_stored_id_rejected">The stored library SteamID64 was rejected. That does not look like a valid SteamID64 (17 digits). Showing vault games only.</string>
     <string name="library_owned_failed">Could not load your Steam library: %1$s Showing vault games only.</string>
     <string name="library_owned_private">Steam returned no games for this SteamID64. The profile or its game details are probably private.</string>
@@ -770,7 +770,7 @@
     <string name="settings_library_id_env_only">The library SteamID64 is set by the server environment; change it there.</string>
     <string name="settings_library_id_readonly">This vault\'s settings are read-only.</string>
     <string name="settings_library_id_invalid">That does not look like a valid SteamID64 (17 digits).</string>
-    <string name="settings_library_id_no_relay_key">No Steam Web API key configured. Library queries answer 409 until one is set.</string>
+    <string name="settings_library_id_no_relay_key">No Steam Web API key is set. The server needs one to list the games you own.</string>
     <string name="settings_library_id_toast_saved">Library SteamID64 saved.</string>
     <string name="settings_library_id_toast_cleared">Library SteamID64 cleared.</string>
     <string name="settings_library_id_toast_unchanged">SteamID64 unchanged.</string>

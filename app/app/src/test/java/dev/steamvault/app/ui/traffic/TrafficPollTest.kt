@@ -43,6 +43,37 @@ class TrafficPollTest {
     }
 
     @Test
+    fun `MUTATION PIN -- restart forgets a failure at once, drops the fetch still out and asks again`() = runTest {
+        val old = CompletableDeferred<Unit>()
+        var calls = 0
+        val poll = TrafficPoll(
+            initialRange = "7d",
+            fetch = { r ->
+                calls++
+                val mine = calls
+                if (mine == 2) old.await()
+                if (mine <= 2) throw VaultApiError.Network("down")
+                Answer(r)
+            },
+            hasFigures = { it.figures },
+        )
+        poll.refreshOnce()
+        assertEquals("down", poll.error)
+        launch { poll.refreshOnce() }
+        testScheduler.advanceUntilIdle()
+        poll.restart(this)
+        assertNull("loading again, before the new answer", poll.error)
+        testScheduler.advanceUntilIdle()
+        assertEquals(Answer("7d"), poll.data)
+        old.complete(Unit)
+        testScheduler.advanceUntilIdle()
+        assertNull("the failure from before the restart is dropped", poll.error)
+        poll.restart(this)
+        testScheduler.advanceUntilIdle()
+        assertEquals("an answer is in: nothing to ask", 3, calls)
+    }
+
+    @Test
     fun `a 404 marks an old server, hides the figures and stops polling`() = runTest {
         var calls = 0
         val poll = TrafficPoll<Answer>(

@@ -1,5 +1,7 @@
 package dev.steamvault.app.net.error
 
+import java.io.IOException
+
 /**
  * The six-kind error taxonomy (WP 4b.2 brief), pinned to the SAME kind
  * names `web/js/errors.js`'s `ERROR_KINDS` uses so both frontends describe
@@ -71,6 +73,22 @@ sealed class VaultApiError(
             status >= 400 -> KIND_VALIDATION
             else -> KIND_UNKNOWN
         }
+
+        /**
+         * The local end of a connect timeout ("failed to connect to /a (port
+         * 8080) from /b (port 45678) after 10000ms"): "name/address" or
+         * "/address", IPv4 or IPv6 with an optional zone, then its port.
+         */
+        private val LOCAL_END = Regex(""" from \S*/\S+ \(port \d+\)""")
+
+        /**
+         * A request that never got an answer. The message leaves out the
+         * local end: its port differs on every try, and an error on screen
+         * is a live region, so TalkBack would read each failed poll as a
+         * new error (WP STATE-TRUTH-NITS-2).
+         */
+        fun network(method: String, path: String, e: IOException): Network =
+            Network("$method $path failed: ${e.message?.replace(LOCAL_END, "") ?: "network error"}", cause = e)
 
         /** Build the taxonomy subclass matching [status] for a non-2xx HTTP response. */
         fun forHttpStatus(

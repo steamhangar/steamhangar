@@ -57,7 +57,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -117,6 +119,7 @@ import dev.steamvault.app.ui.library.logic.visibleGames
 import dev.steamvault.app.ui.theme.VaultColors
 import dev.steamvault.app.ui.theme.VaultMenuShape
 import dev.steamvault.app.ui.theme.VaultSnackbar
+import dev.steamvault.app.ui.theme.VaultToastMargin
 import dev.steamvault.app.ui.theme.vaultFieldButtonBorder
 import dev.steamvault.app.ui.theme.vaultFilterChipBorder
 import dev.steamvault.app.ui.theme.vaultFilterChipColors
@@ -306,7 +309,7 @@ fun LibraryScreen(
                 // swaps the 3px key line from --accent to --stale, like the web's
                 // `.toast.warn .toast-key` (theme.css); never Material's baseline
                 // errorContainer red. VaultSnackbar draws both (ANDROID-SHEET-BG-1).
-                VaultSnackbar(toastState.message, modifier = Modifier.padding(12.dp), warn = toastState.warn)
+                VaultSnackbar(toastState.message, modifier = Modifier.padding(VaultToastMargin), warn = toastState.warn)
             }
         },
         bottomBar = {
@@ -347,18 +350,26 @@ fun LibraryScreen(
                     visible = filtersOpen,
                 )
             }
-            OwnedNoticeRow(
-                state = ownedState,
-                onOpenSettings = onOpenSettings,
-                onReload = { scope.launch { ownedLibrary.load() } },
-            )
+            // WP STATE-TRUTH-NITS-2: before the first games answer the note in
+            // place of the cards is the one place that states an error. The
+            // banner is for a failed refresh above older cards, and a failed
+            // owned list waits: its "Showing vault games only" is not true
+            // yet, and it usually failed for the same reason.
+            val firstLoadFailed = !controller.gamesKnown && controller.loadError != null
+            if (controller.gamesKnown || ownedNoticeFor(ownedState) != OwnedNotice.FAILED) {
+                OwnedNoticeRow(
+                    state = ownedState,
+                    onOpenSettings = onOpenSettings,
+                    onReload = { scope.launch { ownedLibrary.load() } },
+                )
+            }
 
-            controller.loadError?.let { error ->
+            controller.loadError?.takeIf { controller.gamesKnown }?.let { error ->
                 Text(
                     text = stringResource(R.string.library_load_error, error),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
 
@@ -367,7 +378,7 @@ fun LibraryScreen(
             // without the vault having said so (web `renderGrid`).
             val unknownText = libraryUnknownText(controller.gamesKnown, controller.loadError)
             if (unknownText != null) {
-                CenteredNote(unknownText)
+                CenteredNote(unknownText, isError = firstLoadFailed)
             } else if (cardModels.isEmpty()) {
                 EmptyState(query = controller.query, hasFilter = controller.filterKey != "all")
             } else {
@@ -750,15 +761,17 @@ private fun EmptyState(query: String, hasFilter: Boolean) {
     )
 }
 
-/** The one text in place of the cards: nothing found, loading, or the error. */
+/** The one text in place of the cards: nothing found, loading, or the error,
+ * which TalkBack reads when it replaces the loading text. */
 @Composable
-private fun CenteredNote(text: String) {
+private fun CenteredNote(text: String, isError: Boolean = false) {
     Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Text(
             text = text,
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.semantics { if (isError) { liveRegion = LiveRegionMode.Polite } },
         )
     }
 }
@@ -843,6 +856,7 @@ private fun OwnedNoticeRow(state: OwnedLibraryState, onOpenSettings: () -> Unit,
             text = text,
             style = MaterialTheme.typography.bodySmall,
             color = if (warn) VaultColors.StatusStale else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.semantics { if (notice == OwnedNotice.FAILED) { liveRegion = LiveRegionMode.Polite } },
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (noticeOffersSettings(notice)) {

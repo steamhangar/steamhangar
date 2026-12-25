@@ -11,17 +11,19 @@ class DownloadsLoadStateTest {
     fun `Active and Queue -- loading, error without data, empty, and data known survives an error`() {
         assertEquals("Loading downloads…", emptyJobsText("downloads", "Nothing.", known = false, error = null))
         assertEquals("Loading the queue…", emptyJobsText("the queue", "Nothing.", known = false, error = null))
-        assertEquals("Could not load the queue: boom", emptyJobsText("the queue", "Nothing.", known = false, error = "boom"))
+        assertEquals("the banner has the cause", "Not loaded.", emptyJobsText("the queue", "Nothing.", known = false, error = "boom"))
         assertEquals("Nothing.", emptyJobsText("the queue", "Nothing.", known = true, error = null))
         assertEquals("Nothing.", emptyJobsText("the queue", "Nothing.", known = true, error = "boom"))
     }
 
     @Test
     fun `History -- loading, error without data, empty, and data known survives an error`() {
-        assertEquals("Loading history…", emptyHistoryBoxText("all", loaded = false, error = null))
-        assertEquals("Could not load history: boom", emptyHistoryBoxText("all", loaded = false, error = "boom"))
-        assertEquals("Nothing finished yet.", emptyHistoryBoxText("all", loaded = true, error = null))
-        assertEquals("Nothing finished in the last 7 days.", emptyHistoryBoxText("7d", loaded = true, error = "boom"))
+        assertEquals("Loading history…", emptyHistoryBoxText("all", loaded = false, error = null, pageFailed = false))
+        assertEquals("still loading", "Loading history…", emptyHistoryBoxText("all", loaded = false, error = null, pageFailed = true))
+        assertEquals("Could not load history: boom", emptyHistoryBoxText("all", loaded = false, error = "boom", pageFailed = false))
+        assertEquals("the banner has the cause", "Not loaded.", emptyHistoryBoxText("all", loaded = false, error = "boom", pageFailed = true))
+        assertEquals("Nothing finished yet.", emptyHistoryBoxText("all", loaded = true, error = null, pageFailed = false))
+        assertEquals("Nothing finished in the last 7 days.", emptyHistoryBoxText("7d", loaded = true, error = "boom", pageFailed = true))
     }
 
     @Test

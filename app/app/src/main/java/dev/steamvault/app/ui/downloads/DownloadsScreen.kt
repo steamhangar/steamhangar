@@ -52,6 +52,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,8 +66,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -83,6 +86,7 @@ import dev.steamvault.app.repo.SettingsRepository
 import dev.steamvault.app.repo.TrafficRepository
 import dev.steamvault.app.ui.status.StatusKind
 import dev.steamvault.app.ui.theme.VaultSnackbar
+import dev.steamvault.app.ui.theme.VaultToastMargin
 import dev.steamvault.app.ui.theme.vaultCommandBox
 import dev.steamvault.app.ui.theme.vaultJobCardBorder
 import dev.steamvault.app.ui.theme.vaultJobCardColors
@@ -237,6 +241,12 @@ fun DownloadsScreen(
         }
     }
     LaunchedEffect(historyFilter) { historyFilter.load() }
+    SideEffect {
+        controller.onRecovered = {
+            statsPoll.restart(scope)
+            historyFilter.restart(scope)
+        }
+    }
     val historyDelete = remember(historyRepository) { historyRepository?.let { HistoryDeleteFlow(it) } }
 
     val gamesByAppid = remember(controller.games) { controller.games.associateBy { it.appid } }
@@ -355,18 +365,20 @@ fun DownloadsScreen(
                     delay(controller.toastMs)
                     controller.dismissToast()
                 }
-                VaultSnackbar(message, modifier = Modifier.padding(12.dp))
+                VaultSnackbar(message, modifier = Modifier.padding(VaultToastMargin))
             }
         },
     ) { innerPadding ->
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             if (demoMode) DemoModeBanner()
+            // WP STATE-TRUTH-NITS-2: the one place that states and announces the
+            // cause; the lists below only say that they are not loaded.
             controller.loadError?.let { error ->
                 Text(
                     text = stringResource(R.string.downloads_load_error, error),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
             PauseAllDialog(controller, scope)
@@ -455,7 +467,12 @@ private fun DownloadsBody(
         item(key = "bulk-bar") { DownloadsBulkBar(controller, scope) }
         item(key = "stats") {
             val rateCap = rateCapLine(controller.settings, controller.schedule, System.currentTimeMillis())
-            DownloadsStatsHeader(statsPoll, scope, rateCap, onRangeChosen = { ranges.statistics = it })
+            DownloadsStatsHeader(
+                statsPoll, scope, rateCap,
+                onRangeChosen = { ranges.statistics = it },
+                pageFailed = controller.firstLoadFailed,
+                pagePending = !controller.jobsKnown && controller.loadError == null,
+            )
         }
 
         // ---- Active: running, then paused (web folds Paused into Active) ----
@@ -582,7 +599,7 @@ private fun DownloadsBody(
             )
         }
         if (historyModels.isEmpty()) {
-            item(key = "history-empty") { EmptyLine(emptyHistoryBoxText(historyFilter.range, historyFilter.loaded, historyFilter.error)) }
+            item(key = "history-empty") { EmptyLine(emptyHistoryBoxText(historyFilter.range, historyFilter.loaded, historyFilter.error, controller.firstLoadFailed)) }
         } else {
             partialHistoryText(historyFilter.loaded, historyFilter.error)?.let { note ->
                 item(key = "history-partial") { EmptyLine(note) }
