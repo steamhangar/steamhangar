@@ -2416,7 +2416,11 @@ the Filters popover closes after every category chip tap (the panel is
 rebuilt, `lib/disclosure.js` takes the tap for a click outside); with
 Shift+Tab focus can sit under the top bar (`scroll-padding-top`). Not
 planned yet (**DESIGN-NITS-2**): onboarding "Skip" and input targets under
-44 px; focus behind the bulk bar not measured.
+44 px; focus behind the bulk bar not measured; between ~480 and 592 px
+the Filters popover sits away from its button (`kit.css` ~1084, a lower
+container threshold would fix it). DESIGN-FIX-1a **done 2026-12-25** (review
+PASS, measured in Chromium); the goldens round must record the new shot
+`library-filters-400`.
 
 Orchestrator defaults, shown to the operator without objection so far:
 DL-STATS-CACHE-1 dropped (lag of at most 30 s); design-check findings of
