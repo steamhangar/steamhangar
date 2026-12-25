@@ -188,6 +188,16 @@ export function availableGenres(rows) {
     .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" }) || a.id - b.id);
 }
 
+/**
+ * Did a `GET /v1/games` diff change any row's `meta`? Looks only at rows the
+ * diff already calls updated; added/removed rows render fully anyway.
+ */
+export function metaChanged(diff) {
+  return (diff?.updated || []).some(
+    ({ prev, curr }) => JSON.stringify(prev?.meta ?? null) !== JSON.stringify(curr?.meta ?? null),
+  );
+}
+
 /** "N games hidden: metadata unknown", or "" when nothing is hidden. */
 export function unknownNote(n) {
   if (!Number.isInteger(n) || n <= 0) return "";

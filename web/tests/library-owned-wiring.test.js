@@ -144,6 +144,16 @@ const noticeText = (s) => {
 const cardAppids = (s) => s.querySelectorAll(".card").map((c) => Number(c.dataset.appid));
 const card = (s, appid) => s.querySelector(`.card[data-appid="${appid}"]`);
 
+/** A click as the browser delivers it to the disclosure: the node's own
+ * handler first, then the document's, with the path fixed at dispatch
+ * (fake-dom's `dispatchEvent` does not bubble). */
+function clickThrough(node) {
+  const path = [];
+  for (let n = node; n; n = n.parentNode) path.push(n);
+  node.dispatchEvent({ type: "click", target: node });
+  dom.document.dispatchEvent({ type: "click", target: node, composedPath: () => path });
+}
+
 async function openLibrary() {
   const section = renderLibrary();
   await until(() => cardAppids(section).length >= server.vaultGames.length, "vault cards on screen");
@@ -336,23 +346,26 @@ test("DESIGN-FIX-1b: the Filters popover's controls survive a filter change and 
     plain.map((g) => ({ ...g, meta: { single_player: true, multiplayer: g.appid === 10, genres: [1], release_year: 2015, review_percent: 85 } }));
   server.vaultGames = withMeta();
   try {
-    // Metadata alone does not repaint a mounted view: poll first, then open.
-    store.refreshNow();
-    await until(() => (store.snapshot("games") || []).some((g) => g.meta), "games with metadata");
     const s = await openLibrary();
     const panel = s.querySelector(".lib-meta");
     const active = () => dom.document.activeElement;
     s.querySelector(".lib-filters-btn").dispatchEvent({ type: "click" });
     assert.equal(panel.hidden, false);
+    store.refreshNow();
+    await until(() => panel.querySelector('[data-cat="multi"]') !== null, "the filter controls");
 
     const chip = panel.querySelector('[data-cat="multi"]');
     chip.focus();
-    chip.dispatchEvent({ type: "click" });
+    clickThrough(chip);
     assert.deepEqual(cardAppids(s), [10], "the filter really applied");
     assert.equal(panel.querySelector('[data-cat="multi"]') === chip, true, "same chip node");
     assert.equal(chip.getAttribute("aria-pressed"), "true");
     assert.equal(active() === chip, true);
     assert.equal(panel.hidden, false, "still open");
+    // Positive control: the same helper does reach the outside-click close.
+    clickThrough(s.querySelector(".lib-sub"));
+    assert.equal(panel.hidden, true, "a click outside closes");
+    s.querySelector(".lib-filters-btn").dispatchEvent({ type: "click" });
 
     // Enter in a year field fires `change` while it keeps the focus.
     const year = panel.querySelector('[data-role="yearFrom"]');
@@ -385,4 +398,162 @@ test("DESIGN-FIX-1b: the Filters popover's controls survive a filter change and 
   } finally {
     server.vaultGames = plain;
   }
+});
+
+// ---------------------------------------------------------------------
+// WP META-PANEL-STALE-1: metadata that arrives with a poll while the view
+// is open. Cards carry a marker, so "the grid was not repainted" is checked
+// without comparing nodes.
+// ---------------------------------------------------------------------
+
+const META = { single_player: true, multiplayer: false, genres: [1], release_year: 2015, review_percent: 85 };
+const markCards = (s) => s.querySelectorAll(".card").forEach((c) => (c.__marker = "kept"));
+const markedCards = (s) => s.querySelectorAll(".card").filter((c) => c.__marker === "kept").length;
+const genreLabels = (panel) => panel.querySelector('[data-role="genre"]').children.map((o) => o.textContent);
+const chipCount = (s, key) => s.querySelector(`.fchip[data-f="${key}"] .n`).textContent;
+const metaNote = (panel) => {
+  const n = panel.querySelector('.lib-meta-note[role="status"]');
+  return n.hidden ? "" : n.textContent;
+};
+
+/** Open the library on three vault games without metadata; `poll(metas)`
+ * serves `{appid: meta}` from then on and waits until a poll applied it. */
+async function withMetaPolls(run) {
+  const plain = server.vaultGames;
+  server.steamid = "";
+  const poll = async (metas) => {
+    server.vaultGames = plain.map((g) => ({ ...g, meta: metas[g.appid] ?? null }));
+    const want = JSON.stringify(server.vaultGames);
+    store.refreshNow();
+    await until(() => JSON.stringify(store.snapshot("games")) === want, "the poll's games");
+  };
+  try {
+    await poll({});
+    const s = await openLibrary();
+    // The open's owned load renders everything once when it lands. Wait for
+    // it, or that render would paint the panel instead of the poll.
+    await until(() => s.querySelector('button.linkbtn[data-action="reload"]').getAttribute("aria-disabled") === "false", "owned load landed");
+    assert.equal(cardAppids(s).length, 3);
+    const panel = s.querySelector(".lib-meta");
+    assert.match(panel.textContent, /carries store metadata yet/);
+    markCards(s);
+    await run({ s, panel, poll, filtersBtn: s.querySelector(".lib-filters-btn") });
+    // Leave no filter behind for the next test.
+    panel.querySelector('[data-role="clear-meta"]')?.dispatchEvent({ type: "click" });
+  } finally {
+    server.vaultGames = plain;
+  }
+}
+
+test("META-PANEL-STALE-1: metadata arriving with the popover closed is there on the next open; the grid is not repainted", async () => {
+  await withMetaPolls(async ({ s, panel, poll, filtersBtn }) => {
+    const sortKeys = () => s.querySelector(".lib-sort-sel").children.map((o) => o.value);
+    assert.equal(sortKeys().includes("rating"), false);
+    await poll({ 10: META });
+    assert.equal(panel.hidden, true, "a poll opens nothing");
+    filtersBtn.dispatchEvent({ type: "click" });
+    assert.equal(panel.querySelector('[data-role="no-meta"]') === null, true, "the note is gone");
+    assert.deepEqual(genreLabels(panel), ["Any genre", "Action"]);
+    assert.equal(sortKeys().includes("rating"), true, "the metadata sorts are offered too");
+    assert.equal(markedCards(s), 3, "same cards");
+  });
+});
+
+test("META-PANEL-STALE-1: an open popover swaps the note for the controls, then follows the genre list around a half-typed year", async () => {
+  await withMetaPolls(async ({ s, panel, poll, filtersBtn }) => {
+    filtersBtn.dispatchEvent({ type: "click" });
+    await poll({ 10: META });
+    assert.equal(panel.hidden, false, "still open");
+    assert.deepEqual(genreLabels(panel), ["Any genre", "Action"]);
+
+    const genre = panel.querySelector('[data-role="genre"]');
+    genre.value = "1";
+    genre.dispatchEvent({ type: "change" });
+    assert.deepEqual(cardAppids(s), [10]);
+    markCards(s);
+    const year = panel.querySelector('[data-role="yearFrom"]');
+    year.focus();
+    year.value = "20";
+    await poll({ 10: { ...META, genres: [1, 3] }, 30: { ...META, genres: [2] } });
+    assert.deepEqual(genreLabels(panel), ["Any genre", "Action", "RPG", "Strategy"]);
+    assert.equal(genre.value, "1", "the chosen genre stays chosen");
+    assert.equal(year.value, "20", "the half-typed year stays");
+    assert.equal(panel.querySelector('[data-role="yearFrom"]') === year && dom.document.activeElement === year, true, "same field, still focused");
+    assert.equal(panel.hidden, false);
+    assert.equal(metaNote(panel), "1 game hidden: metadata unknown", "game 30 is known now, 20 is not");
+    assert.equal(markedCards(s), 1, "the filter still yields the same card: not repainted");
+    year.value = "";
+
+    // A genre can leave the list again.
+    await poll({ 10: META });
+    assert.deepEqual(genreLabels(panel), ["Any genre", "Action"]);
+  });
+});
+
+test("META-PANEL-STALE-1: an active filter follows new metadata in grid, chip counts and note, also for games the chip hides", async () => {
+  await withMetaPolls(async ({ s, panel, poll }) => {
+    const multi = { ...META, multiplayer: true };
+    await poll({ 10: multi });
+    panel.querySelector('[data-cat="multi"]').dispatchEvent({ type: "click" });
+    assert.deepEqual(cardAppids(s), [10]);
+    assert.equal(chipCount(s, "all"), "1");
+    assert.equal(metaNote(panel), "2 games hidden: metadata unknown");
+
+    await poll({ 10: multi, 30: multi });
+    assert.deepEqual(cardAppids(s), [10, 30]);
+    assert.equal(chipCount(s, "all"), "2");
+    assert.equal(metaNote(panel), "1 game hidden: metadata unknown");
+
+    // The "Cached" chip hides game 20: only the counts move, not the grid.
+    const chips = s.querySelector(".fchip[data-f]").parentNode;
+    const pick = (key) => chips.dispatchEvent({ type: "click", target: { closest: () => s.querySelector(`.fchip[data-f="${key}"]`) } });
+    pick("cached");
+    try {
+      markCards(s);
+      await poll({ 10: multi, 20: multi, 30: multi });
+      assert.equal(chipCount(s, "all"), "3");
+      assert.equal(metaNote(panel), "");
+      assert.equal(markedCards(s), 2, "the visible cards are not repainted");
+    } finally {
+      pick("all");
+    }
+    await poll({ 10: META, 20: multi, 30: multi });
+    assert.deepEqual(cardAppids(s).sort(), [20, 30], "a game that stops matching leaves");
+  });
+});
+
+test("META-PANEL-STALE-1: a rating sort is redone only when new metadata changes the order", async () => {
+  await withMetaPolls(async ({ s, poll }) => {
+    const rated = (n) => ({ ...META, review_percent: n });
+    await poll({ 10: rated(90), 20: rated(80), 30: rated(70) });
+    const sort = s.querySelector(".lib-sort-sel");
+    const setSort = (key) => {
+      sort.value = key;
+      sort.dispatchEvent({ type: "change" });
+    };
+    setSort("rating");
+    try {
+      assert.deepEqual(cardAppids(s), [10, 20, 30]);
+      markCards(s);
+      await poll({ 10: rated(91), 20: rated(80), 30: rated(70) });
+      assert.equal(markedCards(s), 3, "same order: not repainted");
+      await poll({ 10: rated(91), 20: rated(80), 30: rated(95) });
+      assert.deepEqual(cardAppids(s), [30, 10, 20]);
+    } finally {
+      setSort("name");
+    }
+  });
+});
+
+test("META-PANEL-STALE-1: metadata that goes away brings the note back, and the focus moves to the Filters button", async () => {
+  await withMetaPolls(async ({ s, panel, poll, filtersBtn }) => {
+    await poll({ 10: META });
+    filtersBtn.dispatchEvent({ type: "click" });
+    panel.querySelector('[data-role="yearTo"]').focus();
+    await poll({});
+    assert.match(panel.textContent, /carries store metadata yet/);
+    assert.equal(panel.hidden, false);
+    assert.equal(dom.document.activeElement === filtersBtn, true, "not dropped to <body>");
+    assert.equal(markedCards(s), 3);
+  });
 });

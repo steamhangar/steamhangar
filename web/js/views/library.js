@@ -160,6 +160,7 @@ import {
   RATING_STEPS,
   applyMetaFilter,
   availableGenres,
+  metaChanged,
   metaFilterActive,
   activeFilterCount,
   normalizeMetaFilter,
@@ -714,6 +715,22 @@ function renderEmptyState() {
   return p;
 }
 
+/** The games the grid shows now, in order (metadata filter, search, chip,
+ * sort). */
+function gridGames() {
+  // WP STATE-TRUTH-1: no answer yet means no cards either: owned-only rows
+  // would all read "not downloaded" without the vault having said so.
+  return !state.gamesKnown ? [] : sortGames(
+    visibleGames(metaFiltered().games, {
+      query: state.query,
+      filterKey: state.filterKey,
+      liveJobsByAppid,
+    }),
+    currentSort(),
+    liveJobsByAppid,
+  );
+}
+
 // **DOM node count is independent of column count (WP 4e.1 finding, worth
 // pinning here in a comment rather than re-discovering it in Phase 4e's next
 // package).** `renderGrid` below builds one `buildCard(...)` node per VISIBLE
@@ -729,17 +746,8 @@ function renderEmptyState() {
 // exists here regardless of column count — see the coder's WP 4e.1 report
 // for the measured cost of a full rebuild at N=400 (~30ms synchronous).
 function renderGrid() {
-  // WP STATE-TRUTH-1: no answer yet means no cards either: owned-only rows
-  // would all read "not downloaded" without the vault having said so.
-  const list = !state.gamesKnown ? [] : sortGames(
-    visibleGames(metaFiltered().games, {
-      query: state.query,
-      filterKey: state.filterKey,
-      liveJobsByAppid,
-    }),
-    currentSort(),
-    liveJobsByAppid,
-  );
+  const list = gridGames();
+  // In painted order: applyMetaTick compares against it.
   state.visibleAppids = new Set(list.map((g) => g.appid));
   // `selecting` shows the pick circles (css/kit.css, Library block).
   els.grid.className = ["grid", LAYOUT_CLASS[state.layout], state.selecting ? "selecting" : ""].filter(Boolean).join(" ");
@@ -1008,6 +1016,8 @@ function renderMetaPanel() {
     const note = el("p", "lib-meta-note", state.gamesKnown ? NO_META_TEXT : gamesUnknownText());
     note.dataset.role = "no-meta";
     els.metaControls = null;
+    // The controls go away: keep the focus off <body>.
+    if (panel.contains(document.activeElement)) els.filtersBtn.focus();
     panel.replaceChildren(note);
     return;
   }
@@ -1645,6 +1655,31 @@ function patchCard(appid) {
   patchCardVolatile(cardEl, game, cardEl.dataset.dk);
 }
 
+/**
+ * WP META-PANEL-STALE-1: metadata that arrives with a poll. No card shows
+ * metadata, so the filter panel and the sort options are patched and the
+ * grid stays, unless an active metadata filter or a rating/year sort now
+ * yields other cards or another order.
+ * @returns {boolean} true when it rendered everything itself
+ */
+function applyMetaTick(diff) {
+  if (!metaChanged(diff)) return false;
+  const filtering = metaFilterActive(state.metaFilter);
+  if (filtering || state.sort.key === SORT_KEY.RATING || state.sort.key === SORT_KEY.YEAR) {
+    const next = gridGames();
+    const painted = [...state.visibleAppids];
+    if (next.length !== painted.length || next.some((g, i) => g.appid !== painted[i])) {
+      fullRender();
+      return true;
+    }
+  }
+  // The chips also count games the current chip or search hides.
+  if (filtering) renderChips();
+  renderSortControl();
+  renderMetaPanel();
+  return false;
+}
+
 /** One `GET /v1/games` tick: patch/rebuild exactly the cards that need it,
  * or fall back to a full render when the plan says so or when a
  * structural transition would also change which cards the current
@@ -1668,6 +1703,7 @@ function applyGamesTick(diff) {
     fullRender();
     return;
   }
+  if (applyMetaTick(diff)) return;
   for (const appid of plan.rebuild) {
     const game = state.games.find((g) => g.appid === appid);
     if (!game || !stillMatchesCurrentView(game)) {
