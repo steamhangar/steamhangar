@@ -129,12 +129,12 @@ test("shows after a NETWORK/SERVER streak spanning >= 20 s, with the last-update
   assert.equal(h.banner.lost(), true);
 });
 
-test("no last-update suffix when no poll ever succeeded in this page life", () => {
+test("no \"last data\" claim when no poll ever succeeded in this page life", () => {
   const h = harness();
   h.store.emit("jobs", NET());
   h.advance(LOST_AFTER_MS);
   h.store.emit("jobs", NET());
-  assert.equal(h.text(), "Lost connection to the vault — showing the last data received. Retrying…");
+  assert.equal(h.text(), "No connection to the vault — no data received yet. Retrying…");
   assert.equal(connectionLostText(null), h.text());
 });
 

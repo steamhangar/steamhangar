@@ -344,6 +344,9 @@ const state = {
   // that (first load, a failed fetch while vault-api restarts) the chips
   // and the subtitle say "loading", never "0".
   gamesKnown: Array.isArray(store.snapshot("games")),
+  // WP STATE-TRUTH-1: the last failed poll's text while no answer is in;
+  // null = still loading.
+  gamesError: null,
   parentOf: new Map(),
   jobs: store.snapshot("jobs") || [],
   query: "",
@@ -670,6 +673,12 @@ async function onCheckUpdates() {
 /** WP WEB-FIX-20.2: the chip count and subtitle while no games answer is in. */
 export const COUNT_LOADING_TEXT = "…";
 export const LIBRARY_LOADING_TEXT = "Loading library…";
+export const LIBRARY_ERROR_TEXT = "Could not load the library";
+
+/** WP STATE-TRUTH-1: what stands in for the games while none are known. */
+function gamesUnknownText() {
+  return state.gamesError ? `${LIBRARY_ERROR_TEXT}: ${state.gamesError}` : LIBRARY_LOADING_TEXT;
+}
 
 function renderChips() {
   const counts = chipCounts(metaFiltered().games, { query: state.query, liveJobsByAppid });
@@ -720,7 +729,9 @@ function renderEmptyState() {
 // exists here regardless of column count — see the coder's WP 4e.1 report
 // for the measured cost of a full rebuild at N=400 (~30ms synchronous).
 function renderGrid() {
-  const list = sortGames(
+  // WP STATE-TRUTH-1: no answer yet means no cards either: owned-only rows
+  // would all read "not downloaded" without the vault having said so.
+  const list = !state.gamesKnown ? [] : sortGames(
     visibleGames(metaFiltered().games, {
       query: state.query,
       filterKey: state.filterKey,
@@ -738,8 +749,8 @@ function renderGrid() {
     if (!state.gamesKnown) {
       const p = document.createElement("p");
       p.className = "empty";
-      p.dataset.role = "library-loading";
-      p.textContent = LIBRARY_LOADING_TEXT;
+      p.dataset.role = state.gamesError ? "library-error" : "library-loading";
+      p.textContent = gamesUnknownText();
       els.grid.appendChild(p);
       return;
     }
@@ -836,7 +847,7 @@ function updateSubtitle() {
   // WP WEB-FEAT-1: "owned" only when the owned list really loaded — see
   // lib/owned-library.js's header for both wordings and the count choice.
   if (!state.gamesKnown) {
-    els.sub.textContent = LIBRARY_LOADING_TEXT;
+    els.sub.textContent = state.gamesError ? `${LIBRARY_ERROR_TEXT}.` : LIBRARY_LOADING_TEXT;
     return;
   }
   els.sub.textContent = librarySubtitle({
@@ -994,7 +1005,7 @@ function renderMetaPanel() {
   const available = metaAvailable(state.rawGames);
   paintFiltersButton();
   if (!available) {
-    const note = el("p", "lib-meta-note", NO_META_TEXT);
+    const note = el("p", "lib-meta-note", state.gamesKnown ? NO_META_TEXT : gamesUnknownText());
     note.dataset.role = "no-meta";
     panel.replaceChildren(note);
     return;
@@ -1689,11 +1700,20 @@ function applyGamesTick(diff) {
 // view is mounted.
 // ---------------------------------------------------------------------
 
-store.subscribe("games", ({ items, diff }) => {
-  if (!Array.isArray(items)) return; // {error} payload — nothing to render
+store.subscribe("games", ({ items, diff, error }) => {
+  if (!Array.isArray(items)) {
+    // {error} payload: games already on screen stay. WP STATE-TRUTH-1: with
+    // none ever received, say so instead of "loading" for good.
+    const text = errorText(error);
+    if (state.gamesKnown || state.gamesError === text) return;
+    state.gamesError = text;
+    fullRender();
+    return;
+  }
   state.vaultGames = items;
   const firstAnswer = !state.gamesKnown;
   state.gamesKnown = true;
+  state.gamesError = null;
   // Re-merge with the owned list the loader already holds — a games tick
   // never re-fetches it (WP WEB-FEAT-1, no relay polling).
   remerge();

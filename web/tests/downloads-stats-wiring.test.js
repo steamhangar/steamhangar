@@ -302,7 +302,8 @@ test("MUTATION TARGET: History filter — default All with the fetched rows; 24 
     await until(() => historyIds(s) === "3", "7d shows job 3");
     seg(s, "history-range", "24h").dispatchEvent({ type: "click" });
     await until(() => s.querySelectorAll(".hitem").length === 0, "nothing in 24 h");
-    assert.ok(s.querySelectorAll("p.empty").some((p) => p.textContent === "Nothing finished in the last 24 hours."));
+    // WP STATE-TRUTH-1: said once the range's own fetch has answered.
+    await until(() => s.querySelectorAll("p.empty").some((p) => p.textContent === "Nothing finished in the last 24 hours."), "the empty 24 h text");
   } finally {
     server.jobs = saved;
     server.deep = savedDeep;

@@ -305,6 +305,11 @@ function staticIcon(svgMarkup) {
 // ---------------------------------------------------------------------
 const state = {
   jobs: store.snapshot("jobs") || [],
+  // WP STATE-TRUTH-1: false until a `GET /v1/jobs` answer is in; until then
+  // `jobsError` holds the last failed poll's text (null = still loading). An
+  // empty `jobs` means "nothing there" only once it is known.
+  jobsKnown: Array.isArray(store.snapshot("jobs")),
+  jobsError: null,
   games: store.snapshot("games") || [],
   // WP WEB-FIX-4: false until a real `GET /v1/games` answer is in. Before
   // that every job "lacks" a vault name, and that must not start the
@@ -325,8 +330,10 @@ const state = {
 const traffic = { range: readStoredStatsRange(), throughput: null, series: null, error: null, noFigures: false };
 /** WP DOWNLOADS-3: `shown` = rows on screen (first page, then +20 per
  * "Show more"); `loaded` = the range fetch has answered at least once, so
- * the subline may count the list. */
-const history = { range: "all", jobs: [], gen: 0, shown: HISTORY_FIRST_PAGE, loaded: false };
+ * the subline may count the list. WP STATE-TRUTH-1: `error` = the text of
+ * the last range fetch when it failed (its earlier rows stay), `pending` =
+ * one is out. */
+const history = { range: "all", jobs: [], gen: 0, shown: HISTORY_FIRST_PAGE, loaded: false, error: null, pending: false };
 
 /** A job by id from the store's list or the history fetch. */
 function findJobById(jobId) {
@@ -1638,9 +1645,24 @@ function hintMessage(text) {
   return p;
 }
 
+/** WP STATE-TRUTH-1: the box text of an empty Active or Queue list: what is
+ * known only after an answer, before that "loading" or the error. */
+function emptyJobsText(what, emptyText) {
+  if (state.jobsKnown) return emptyText;
+  return state.jobsError ? `Could not load ${what}: ${state.jobsError}` : `Loading ${what}…`;
+}
+
+/** Same for the History list, which has its own `?range=` fetch. */
+function emptyHistoryBoxText() {
+  if (history.loaded) return emptyHistoryText(history.range);
+  return history.error ? `Could not load history: ${history.error}` : "Loading history…";
+}
+
 /** WP DOWNLOADS-3: the idle count is the History list's own set for the
  * selected range (`historyRows()`), not the store's 20-job poll. */
 function subtitleText(p) {
+  // WP STATE-TRUTH-1: "Idle" is a claim about jobs nobody has seen yet.
+  if (!state.jobsKnown) return state.jobsError ? "Could not load downloads." : "Loading downloads…";
   const bits = [];
   if (p.running.length) bits.push(`${p.running.length} running`);
   if (p.paused.length) bits.push(`${p.paused.length} paused`);
@@ -1676,7 +1698,7 @@ function fullRender() {
   setBadge(els.activeCount, active.length);
   els.activeBody.replaceChildren();
   if (!active.length) {
-    els.activeBody.appendChild(emptyMessage("No download running. Start one from the Library."));
+    els.activeBody.appendChild(emptyMessage(emptyJobsText("downloads", "No download running. Start one from the Library.")));
   } else {
     for (const job of active) els.activeBody.appendChild(buildJobCard(job, gamesByAppid));
   }
@@ -1687,7 +1709,7 @@ function fullRender() {
   const focusedJid = focusedGripJid();
   els.queueBody.replaceChildren();
   if (!p.queued.length) {
-    els.queueBody.appendChild(emptyMessage("Nothing waiting."));
+    els.queueBody.appendChild(emptyMessage(emptyJobsText("the queue", "Nothing waiting.")));
     els.queueHint.textContent = "";
     els.queueHint.hidden = true;
   } else {
@@ -1717,9 +1739,10 @@ function historyRows() {
   return partitionJobs(filterJobsByRange(mergeJobLists(state.jobs, history.jobs), history.range)).history;
 }
 
-/** Identity of the rows on screen; a history fetch that changes nothing
- * visible does not rebuild them. */
+/** Identity of what is on screen (the rows, or the empty box's text); a
+ * history fetch that changes nothing visible does not rebuild it. */
 function historyKey(rows) {
+  if (!rows.length) return emptyHistoryBoxText();
   return rows.map((j) => `${j.id}:${j.status}`).join(",");
 }
 
@@ -1748,7 +1771,7 @@ function renderHistory(gamesByAppid = gamesByAppidMap()) {
   els.historyKey = historyKey(finished);
   els.historyBody.replaceChildren();
   if (!finished.length) {
-    els.historyBody.appendChild(emptyMessage(emptyHistoryText(history.range)));
+    els.historyBody.appendChild(emptyMessage(emptyHistoryBoxText()));
   } else {
     // WP DOWNLOADS-3: the first page, then 20 more per click. An expanded
     // row keeps its state across the rebuild (`getExcerptState`). A row a
@@ -1779,18 +1802,26 @@ function showMoreHistory() {
 async function loadHistory() {
   const gen = ++history.gen;
   const range = history.range;
-  let items = [];
+  history.pending = true;
+  let items = null;
+  let error = null;
   try {
     const answer = await api.jobs(HISTORY_LIMIT, { range });
     items = Array.isArray(answer) ? answer : [];
-  } catch {
-    // The store's newest jobs still show; the filter applies to them.
-    items = [];
+  } catch (err) {
+    error = errorText(err);
   }
   if (gen !== history.gen) return; // a newer range was chosen meanwhile
-  history.jobs = items;
-  const firstAnswer = !history.loaded;
-  history.loaded = true;
+  history.pending = false;
+  history.error = error;
+  const firstAnswer = !history.loaded && items !== null;
+  if (items !== null) {
+    history.jobs = items;
+    history.loaded = true;
+  }
+  // WP STATE-TRUTH-1: a failed fetch keeps this range's earlier rows (and the
+  // store's newest jobs still show); the next jobs poll that gets through
+  // asks again.
   if (!mounted()) return;
   maybeLoadOwnedNames(); // WP WEB-FIX-20.2: deep rows may need owned names
   if (historyKey(historyRows()) !== els.historyKey) renderHistory();
@@ -1803,6 +1834,7 @@ function setHistoryRange(range) {
   history.jobs = [];
   history.shown = HISTORY_FIRST_PAGE;
   history.loaded = false;
+  history.error = null;
   renderHistory();
   loadHistory();
 }
@@ -1950,6 +1982,7 @@ async function confirmHistoryDelete() {
   showToast(historyDeletedText(result));
   history.jobs = [];
   history.loaded = false; // no subline count from the store's 20-job poll meanwhile
+  history.error = null;
   if (mounted()) renderHistory();
   loadHistory();
   trafficPoll.refresh();
@@ -2332,8 +2365,18 @@ function buildSection() {
 // reasoning), never per mount.
 // ---------------------------------------------------------------------
 
-store.subscribe("jobs", ({ items, diff }) => {
-  if (!Array.isArray(items)) return; // {error} payload — nothing to render
+store.subscribe("jobs", ({ items, diff, error }) => {
+  if (!Array.isArray(items)) {
+    // {error} payload: jobs already on screen stay. WP STATE-TRUTH-1: with
+    // none ever received, say so instead of "loading" for good.
+    const text = errorText(error);
+    if (state.jobsKnown || state.jobsError === text) return;
+    state.jobsError = text;
+    fullRender();
+    return;
+  }
+  state.jobsKnown = true;
+  state.jobsError = null;
   // WP CAP-503-FIX-1b: a first active job asks for the hold at once.
   const becameActive = !hasActiveJob(state.jobs) && hasActiveJob(items);
   state.jobs = items;
@@ -2341,6 +2384,7 @@ store.subscribe("jobs", ({ items, diff }) => {
   updateNavPip(items); // unconditional: the pip lives in the nav, not this view
 
   if (!mounted()) return;
+  if (history.error && !history.pending) loadHistory(); // WP STATE-TRUTH-1: retry
   const plan = planJobsUpdate(diff);
   if (plan.full && reorder.holds > 0) {
     // WP D20: a drag or a move request holds the queue; the release repaints.
