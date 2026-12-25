@@ -29,7 +29,7 @@ test("wiring: the Filters button is a disclosure over the metadata panel, always
   // and the button counts 0.
   assert.doesNotMatch(src, /filtersWrap\.hidden\s*=/);
   const panel = src.slice(src.indexOf("function renderMetaPanel()"), src.indexOf("const cats = el("));
-  assert.match(panel, /if \(!available\) \{\s*const note = el\("p", "lib-meta-note", NO_META_TEXT\);[\s\S]*?panel\.replaceChildren\(note\);\s*return;/);
+  assert.match(panel, /if \(!available\) \{\s*const note = el\("p", "lib-meta-note", state\.gamesKnown \? NO_META_TEXT : gamesUnknownText\(\)\);[\s\S]*?panel\.replaceChildren\(note\);\s*return;/);
   assert.match(src, /const active = metaAvailable\(state\.rawGames\) \? activeFilterCount\(state\.metaFilter\) : 0;/);
   assert.match(src, /els\?\.filtersDisclosure\.dispose\(\)/);
   assert.match(src, /els\?\.splitDisclosure\.dispose\(\)/);

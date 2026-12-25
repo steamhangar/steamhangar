@@ -3,11 +3,14 @@
  * Operator report (rc20.1): right after the vault-api update the chip read
  * "Cached 0" until a later poll brought "Cached 22" back.
  *
- *   (a) while no `GET /v1/games` answer is in (it failed: vault-api
- *       restarting) the chips show "…", the subtitle and the grid
- *       "Loading library…";
+ *   (a) while no `GET /v1/games` answer is in the chips show "…", the
+ *       subtitle and the grid "Loading library…"; once a poll failed
+ *       (vault-api restarting) they name the error instead of loading for
+ *       good (WP STATE-TRUTH-1, E-4), also when the owned list is in;
  *   (b) the failed poll is retried on the short schedule (2.5 s);
  *   (c) the first answer re-renders chips, subtitle and grid;
+ *   (d) with games on screen a failed refresh changes nothing; a real empty
+ *       answer reads as empty (WP STATE-TRUTH-1);
  *   and every mount asks for fresh games/jobs/cache at once.
  *
  * Harness: fake-dom.js, Map-backed localStorage with a stored key, a
@@ -50,7 +53,12 @@ const game = (appid, name) => ({
   depot_count: 1, size_bytes: 2_000_000_000, needs_force: false, installed_on: [],
 });
 
-const server = { gamesFail: true, games: [game(10, "Ten"), game(20, "Twenty")], calls: new Map() };
+const STEAMID_ROW = {
+  key: "steam_library_steamid", effective: "76561198042117903", source: "db", fallback: "", applies: "immediately", env_only: false,
+};
+const OWNED = { configured: true, game_count: 1, games: [{ appid: 30, name: "Owned Thirty" }] };
+const server = { gamesFail: true, holdGames: true, games: [game(10, "Ten"), game(20, "Twenty")], calls: new Map() };
+const held = [];
 const count = (p) => server.calls.get(p) || 0;
 function respond(status, data) {
   const text = JSON.stringify(data);
@@ -59,14 +67,17 @@ function respond(status, data) {
 globalThis.fetch = async (url) => {
   const p = new URL(String(url)).pathname;
   server.calls.set(p, count(p) + 1);
+  if (p === "/v1/games" && server.holdGames) await new Promise((r) => held.push(r));
   if (p === "/v1/games") return server.gamesFail ? respond(502, { detail: "Bad Gateway" }) : respond(200, server.games);
   if (p === "/v1/jobs" || p === "/v1/clients") return respond(200, []);
   if (p === "/v1/cache/summary") return respond(200, { total_bytes: 0, top_consumers: [] });
-  if (p === "/v1/settings") return respond(200, { readonly: false, settings: [] });
+  if (p === "/v1/settings") return respond(200, { readonly: false, settings: [STEAMID_ROW] });
+  if (p === "/v1/steam/owned-games") return respond(200, OWNED);
   return respond(404, { detail: "Not Found" });
 };
 
 const { renderLibrary, COUNT_LOADING_TEXT, LIBRARY_LOADING_TEXT } = await import("../js/views/library.js");
+const { ownedLibrary } = await import("../js/owned-singleton.js");
 const { store } = await import("../js/store-singleton.js");
 const { navigateTo } = await import("../js/router.js");
 
@@ -85,13 +96,15 @@ async function until(pred, label, timeoutMs = 2000) {
 }
 const chips = (s) => s.querySelectorAll(".fchip").map((c) => c.textContent);
 const sub = (s) => s.querySelector(".lib-sub").textContent;
+const metaNote = (s) => s.querySelector('[data-role="no-meta"]').textContent;
 let section = null;
 
 test("(a) no games answer yet: chips say …, subtitle and grid say Loading library…, never 0", async () => {
   assert.equal(COUNT_LOADING_TEXT, "…");
   assert.equal(LIBRARY_LOADING_TEXT, "Loading library…");
   section = renderLibrary();
-  await until(() => count("/v1/games") >= 1, "the first, failing games poll");
+  await until(() => count("/v1/games") >= 1, "the first games poll");
+  await until(() => ownedLibrary.current().games?.length === 1, "the owned list, before any games answer");
   await tick(30);
   const shown = chips(section);
   assert.ok(shown.length > 0, "chips are there");
@@ -99,13 +112,38 @@ test("(a) no games answer yet: chips say …, subtitle and grid say Loading libr
   assert.ok(!shown.some((c) => / 0$/.test(c)), "no chip claims 0");
   assert.equal(sub(section), "Loading library…");
   assert.equal(section.querySelector('[data-role="library-loading"]').textContent, "Loading library…");
+  assert.equal(section.querySelectorAll(".card").length, 0, "no owned card claims a cache state the vault has not told");
+  assert.equal(metaNote(section), "Loading library…", "the Filters popover knows of no missing metadata yet");
+});
+
+test("(a) error without data: subtitle, grid and Filters popover name the error, chips still say …", async () => {
+  server.holdGames = false;
+  for (const r of held.splice(0)) r();
+  await until(() => sub(section) === "Could not load the library.", "the error subtitle");
+  assert.equal(section.querySelector('[data-role="library-loading"]'), null);
+  assert.equal(section.querySelector('[data-role="library-error"]').textContent, "Could not load the library: Bad Gateway");
+  assert.equal(metaNote(section), "Could not load the library: Bad Gateway");
+  for (const c of chips(section)) assert.match(c, / …$/, `"${c}" shows no number`);
 });
 
 test("(b)+(c) the failed poll is retried after ~2.5 s and the first answer re-renders chips, subtitle and grid", async () => {
   server.gamesFail = false;
-  await until(() => chips(section).includes("All 2"), "real counts", 4500);
+  await until(() => chips(section).includes("All 3"), "real counts", 4500);
   assert.notEqual(sub(section), "Loading library…");
-  assert.equal(section.querySelector('[data-role="library-loading"]'), null);
+  assert.equal(section.querySelector('[data-role="library-error"]'), null);
+  assert.equal(section.querySelectorAll(".card").length, 3, "two vault games and the owned one");
+});
+
+test("(d) error with older data: a failed refresh keeps the cards and the counts", async () => {
+  server.gamesFail = true;
+  const before = { games: count("/v1/games"), sub: sub(section) };
+  store.refresh("games");
+  await until(() => count("/v1/games") > before.games, "the failing refresh");
+  await tick(30);
+  assert.equal(section.querySelectorAll(".card").length, 3);
+  assert.equal(sub(section), before.sub);
+  assert.ok(chips(section).includes("All 3"));
+  server.gamesFail = false;
 });
 
 test("a remount asks for games, jobs and the cache summary at once", async () => {
@@ -119,4 +157,16 @@ test("a remount asks for games, jobs and the cache summary at once", async () =>
     "fresh data on the remount, not on the store's next 15 s tick",
     1000,
   );
+});
+
+test("(d) a real, empty answer reads as empty, not as loading or an error", async () => {
+  server.games = [];
+  OWNED.games = [];
+  OWNED.game_count = 0;
+  await ownedLibrary.load();
+  navigateTo("downloads");
+  navigateTo("library");
+  section = renderLibrary();
+  await until(() => chips(section).includes("All 0"), "the empty answer");
+  assert.equal(section.querySelector(".grid .empty").textContent, "Nothing here with this filter.");
 });
