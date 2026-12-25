@@ -153,8 +153,10 @@ at the end, under a dated heading, one entry each with the WP that proved it.
   goes, pin those blocks as exact directive lists on the survivor (step 2g:
   the Host allowlist, store-guard, nocache and BYPASS maps, `/depot/`,
   `@miss`, `/tmp/`, the heartbeat) and list which behaviours lost their
-  live test (core/README.md "Testing", CORE-LIVE-PARITY-1) instead of
-  claiming coverage. Static includes the twin used become goldens of the
+  live test (core/README.md "Testing") instead of claiming coverage. The
+  live tests came back with CORE-LIVE-PARITY-1 (2026-12-25): a rig that
+  also replays seeded config mutants, each of which must turn exactly its
+  own check red, so a check cannot pass vacuously. Static includes the twin used become goldens of the
   hooks' default renders (`core/docker/golden/`, cmp in the image build).
 - **No marker tokens in template comments.** The Dockerfile counts
   `# VAULT_EVENT_LOG_LINE` (3) and `# VAULT_DEBUG_TP_LINE` (28) in the
