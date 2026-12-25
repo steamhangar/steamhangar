@@ -515,6 +515,7 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       - [x] DL-CARD-NITS-1 (with APP-DL-CARD-SHOT-1)
       - [ ] STATE-TRUTH-1-ANDROID
       - [x] ETA-ZERO-1 (ADR-0016 exception)
+      - [ ] SERVER-SWITCH-1 (app: old server polled with the new key)
       - [ ] META-PANEL-STALE-1
       - [ ] ANDROID-TWIN-DETAIL-1a
       - [ ] ANDROID-TWIN-DETAIL-1b

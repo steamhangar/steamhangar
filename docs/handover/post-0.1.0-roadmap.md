@@ -2437,6 +2437,15 @@ tolerance). Left over:
   does not repaint the Filters popover (`library.js` ~917, ~1652), so it can
   say "no store metadata" until the view is reopened. **Decided: rc24
   wave 3** (operator, 2026-12-25).
+- **SERVER-SWITCH-1 (app, S, older; found by reading 2026-12-25, not
+  reproduced; rc24 wave 3)**: confirming a pairing link while the Library is
+  on screen keeps the old controllers alive (`remember` without a key), so
+  the app goes on polling the old server, mixes its games with the new
+  server's owned list, and sends the new API key to the old address
+  (`MainActivity.kt` ~441 reads the key fresh on each call).
+- **STATE-TRUTH-NITS-2 (app)**: on a first failure the same error is shown
+  and read out two or three times (banner and texts); the change from
+  loading to error is not announced (no live region).
 - **DESIGN-NITS-3**: a half-typed year plus Escape drops the stored year;
   the Settings side nav sticks under the top bar (`kit.css` ~697); a
   "still open" assertion that cannot fail
