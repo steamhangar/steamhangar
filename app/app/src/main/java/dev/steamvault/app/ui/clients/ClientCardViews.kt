@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -367,21 +369,7 @@ private fun AgentHealthRow(bypass: Boolean, head: String, text: String, open: Bo
 @Composable
 private fun NowBoxView(now: NowBox) {
     when (now) {
-        is NowBox.Loading -> Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().clip(BoxShape).background(VaultColors.Raised).padding(horizontal = 12.dp, vertical = 10.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(now.title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = VaultColors.Text)
-                Text(now.sub, style = MaterialTheme.typography.bodySmall, color = VaultColors.Dim)
-            }
-            Text(
-                now.speed,
-                style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, fontSize = 15.sp),
-                color = VaultColors.Accent,
-                modifier = Modifier.padding(start = 12.dp),
-            )
-        }
+        is NowBox.Loading -> LoadingBox(now)
         is NowBox.Idle -> Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -393,8 +381,49 @@ private fun NowBoxView(now: NowBox) {
     }
 }
 
-/** Kit dashed outline (`border:1px dashed var(--line)`). */
-private fun Modifier.dashedBorder(radius: Dp = VaultRadiusM): Modifier = drawBehind {
+/** Gap between the loading title and the speed beside it. */
+private val NowSpeedGap = 12.dp
+
+/** The speed stays beside the title while this many of the title's em are left for it. */
+private const val NOW_TITLE_MIN_EM = 4
+
+/**
+ * What is loading, with its speed on the right. WP CCARD-LOADING-1: where the
+ * speed (it never wraps) would leave the title less than [NOW_TITLE_MIN_EM],
+ * as in the three-column card at font 2.0, it goes under the title instead.
+ */
+@Composable
+private fun LoadingBox(now: NowBox.Loading) {
+    val titleStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
+    val speedStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val text: @Composable () -> Unit = {
+        Text(now.title, style = titleStyle, color = VaultColors.Text)
+        Text(now.sub, style = MaterialTheme.typography.bodySmall, color = VaultColors.Dim)
+    }
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxWidth().clip(BoxShape).background(VaultColors.Raised).padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        val speedWidth = with(density) { measurer.measure(now.speed, speedStyle, softWrap = false, maxLines = 1).size.width.toDp() }
+        val titleRoom = maxWidth - speedWidth - NowSpeedGap
+        val titleMinimum = with(density) { titleStyle.fontSize.toDp() } * NOW_TITLE_MIN_EM
+        if (titleRoom < titleMinimum) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column { text() }
+                Text(now.speed, style = speedStyle, color = VaultColors.Accent)
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.weight(1f)) { text() }
+                Text(now.speed, style = speedStyle, color = VaultColors.Accent, modifier = Modifier.padding(start = NowSpeedGap))
+            }
+        }
+    }
+}
+
+/** Kit dashed outline (`border:1px dashed var(--line)`; the "+N more" chip's is --line-soft). */
+private fun Modifier.dashedBorder(radius: Dp = VaultRadiusM, color: Color = VaultColors.Line): Modifier = drawBehind {
     val w = 1.dp.toPx()
     drawRoundRect(
         color = VaultColors.Line,

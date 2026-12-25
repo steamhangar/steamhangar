@@ -351,8 +351,7 @@ class TwinDetailLayoutTest {
                         val where = "$tag column ${index + 1} ($left..$right): \"$text\" at ${at.left()}..${at.right()}"
                         assertTrue(where, at.left() >= left - 2 * TOLERANCE && at.right() <= right + 2 * TOLERANCE)
                         assertTrue("$where is not above the footer", at.bottom() < footer.top())
-                        // At font 2.0 the speed (it never wraps away) leaves the loading title next to no room; the web box does the same.
-                        if (scale <= 1.3f || name != "loading") assertNotCut(where, layoutOf(at))
+                        assertNotCut(where, layoutOf(at))
                     }
                     left = right + 32 * px
                 }
@@ -377,6 +376,34 @@ class TwinDetailLayoutTest {
         composeRule.onNode(hasText(BYPASS_HINT_SUMMARY) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
         explanation.assertExists()
         val wideLeft = textNode("card", RECENT_HEADING).left()
+    @Test
+    @Config(qualifiers = "w900dp-h800dp-420dpi")
+    fun `MUTATION TARGET -- the loading speed is beside the title, and under it only where the title has no room`() {
+        show { scale ->
+            // The narrowest three columns, and the Clients page's width at 360dp.
+            for (width in listOf(806, 336)) {
+                Box(Modifier.width(width.dp).testTag("now-$width-$scale")) { ClientCard(CARD.copy(now = LOADING), onRename = {}, onRemove = {}) }
+            }
+        }
+        fun stacked(tag: String): Boolean {
+            val title = textNode(tag, LOADING.title)
+            val sub = textNode(tag, LOADING.sub)
+            val speed = textNode(tag, LOADING.speed)
+            for (text in listOf(title, sub, speed)) assertNotCut(tag, layoutOf(text))
+            assertEquals("$tag: the speed is one line", 1, layoutOf(speed).lineCount)
+            val under = speed.top() >= sub.bottom() + 4 * px - TOLERANCE
+            if (under) {
+                assertEquals("$tag: under the title, at its left edge", title.left(), speed.left(), TOLERANCE)
+            } else {
+                assertTrue("$tag: beside the title, 12dp apart at least", speed.left() >= title.right() + 12 * px - TOLERANCE)
+            }
+            return under
+        }
+        for (tag in listOf("now-806-1.0", "now-806-1.3", "now-336-1.0", "now-336-1.3")) assertTrue("$tag: beside the title", !stacked(tag))
+        assertTrue("three columns at font 2.0: under the title", stacked("now-806-2.0"))
+        stacked("now-336-2.0")
+    }
+
         for (next in listOf(805, 806)) {
             composeRule.runOnUiThread { width.value = next }
             composeRule.waitForIdle()

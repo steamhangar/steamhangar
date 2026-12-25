@@ -100,8 +100,8 @@ class AndroidRedesign1aWiringTest {
         assertCalledFrom(views, "Text(OUTDATED_BOX_TITLE", "OutdatedBox")
         assertCalledFrom(views, "Text(BYPASS_HINT_SUMMARY", "AgentHealthRow")
         assertCalledFrom(views, "stringResource(R.string.clients_bypass_explanation)", "AgentHealthRow")
-        assertCalledFrom(views, "is NowBox.Loading -> Row(", "NowBoxView")
-        assertCalledFrom(views, "now.speed,", "NowBoxView")
+        assertCalledFrom(views, "is NowBox.Loading -> LoadingBox(now)", "NowBoxView")
+        assertCalledFrom(views, "Text(now.speed, style = speedStyle", "LoadingBox")
         assertCalledFrom(views, "moreChipText(recent.more)", "RecentZone")
         assertCalledFrom(views, "recent.chips.isEmpty() -> HintText(model.noRecent)", "RecentZone")
     }
