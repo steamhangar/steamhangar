@@ -372,7 +372,8 @@ not touch that cooldown.
    is loaded: "finishing" it would load the whole game. The nightly sweep
    loads installed games anyway when a window is set. See FINISH-UNCACHED-1.
    This needs a disk walk, so it is the last check, made right before
-   queueing. While the cache directory cannot be read, the row waits instead.
+   queueing. While the cache directory is empty or
+   cannot be read, the row waits instead: an unmounted volume looks like that.
 3. **New game (bit 4 clear):** no window is set, or the window is open.
 4. **Cap:** the list has started fewer than **3** games for PCs in the last 24
    hours. Retries of a started game do not count. A game that leaves the list
@@ -389,7 +390,8 @@ update, the row waits; only unfinished entries are compared, those of online
 PCs and of the old id of a renamed PC (up to 7 days) included, and a `miss` row
 for the same game is still retried.
 
-A row held back by 4, 5, an unreadable cache or FINISH-MIXED-1 waits without using up an attempt; one log line says
+A row held back by 4, 5, an empty or unreadable cache or FINISH-MIXED-1 waits
+without using up an attempt; one log line says
 so when it starts to wait. Updates go first, then the oldest row. The job goes
 through `jobs.enqueue_prefill`, unchanged.
 
@@ -606,6 +608,12 @@ line, needs its own exception), **FINISH-GAP-1** (the 10-minute gap).
    - Weg B: an own switch "Finish interrupted downloads" (default on). Adds
      one setting to the exception (`config.py`, `settings_store.py`, web and
      app settings, about one more package).
+5. **FINISH-MIXED-1: one PC lists a game as new, another as an update.**
+   - Weg A (recommended): the update rules as soon as one PC has it installed,
+     so it starts only when it is cached.
+   - Weg B: the rules of the offline PC's own entry, so a full download is
+     possible.
+   - Until decided, the row waits.
 
 [lutris]: https://github.com/lutris/lutris/blob/master/docs/steam.rst
 [gs-types]: https://docs.rs/crate/game-scanner/1.0.4/source/src/steam/types.rs
