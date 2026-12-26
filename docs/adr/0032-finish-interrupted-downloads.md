@@ -609,8 +609,8 @@ line, needs its own exception), **FINISH-GAP-1** (the 10-minute gap).
      one setting to the exception (`config.py`, `settings_store.py`, web and
      app settings, about one more package).
 5. **FINISH-MIXED-1: one PC lists a game as new, another as an update.**
-   - Weg A (recommended): the update rules as soon as one PC has it installed,
-     so it starts only when it is cached.
+   - Weg A (recommended): the update rules as soon as one PC lists it as an
+     unfinished update, so it starts only when it is cached.
    - Weg B: the rules of the offline PC's own entry, so a full download is
      possible.
    - Until decided, the row waits.
