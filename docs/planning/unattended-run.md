@@ -62,6 +62,9 @@ published. A fix for that rc is made on a `wp/` branch from its tag, tagged
 from there, and merged forward into `main`. Only v0.2.0 waits for a final tag
 (`v0.1.0`); no later minor does.
 
+**Work notes.** ANN-5a to c of the v0.8.0 plan are preferably built right after
+`v0.2.0-rc1`, once the operator created the private repository.
+
 **Milestones.** ADR-0029 lets the operator look at the dev instance after each
 milestone. The run rebuilds it, says what to look at and goes on; it waits for
 the look only before `rc1`. (Reading of the orchestrator, never asked; an

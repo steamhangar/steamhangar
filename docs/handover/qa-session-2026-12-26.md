@@ -125,12 +125,13 @@ after the answers):
 - v0.8.0: the running game always finishes; the run writes no posts. Architecture,
   ADRs, security documents and learnings stay public; roadmap, plans and run notes
   become private.
-- Order: at most one tagged version ahead of production; the next one may be
-  built, but its tag waits for the rollout.
+- Order: at most one version ahead of production (Q-R2).
 - Never asked, readings of the orchestrator; an objection is enough: the run does
   not wait for the operator's look after each milestone, only before `rc1`
   (ADR-0029 says after each); and it names a version's package list in its report
-  and goes on, although `CLAUDE.md` asks to show the list before delegating.
+  and goes on, although `CLAUDE.md` asks to show the list before delegating; and the next version may be built, but
+  its tag waits for the rollout of the last one (the answer to Q-R2 was only "one
+  version ahead").
 
 ## New open question
 
@@ -140,7 +141,8 @@ every `v*` tag with a changed agent signs, also one the run set; whoever can pus
 such a tag can also change the workflow and read the key itself, then sign for
 good outside GitHub. Weg B (recommended): an own environment with the operator's
 approval, only when the agent changed; the key is out of reach until then, and
-workflow changes are looked at before approving. A stolen update key means foreign
+workflow changes are looked at before approving. Only the operator may approve,
+not the account the run uses. A stolen update key means foreign
 programs on every PC. The Android key has the weakness of Weg A today (APK-KEY-1).
 Default if open: stop before AU-3, no rc1. Needed before
 AU-3 of v0.4.0; the full text is in `docs/planning/v0.4.0-v0.5.0.md`, section 7.

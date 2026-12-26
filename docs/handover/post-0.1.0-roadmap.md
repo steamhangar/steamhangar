@@ -491,7 +491,8 @@ once decided (the decision then lives in the item it belongs to).
     GitHub for good. That nobody does so is a rule, not a barrier.
   - Weg B (recommended): an own GitHub environment with the operator's
     approval. The key is out of reach until then, also for a changed workflow;
-    look at workflow changes before approving. The click is needed only when
+    look at workflow changes before approving. Only the operator may approve,
+    not the account the run uses. The click is needed only when
     the agent changed; such a tag stays unfinished until then. Reason for the
     recommendation: a stolen update key means foreign programs on every PC.
   Default if open: stop before AU-3, build the rest, no rc1. Design:
