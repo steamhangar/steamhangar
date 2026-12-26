@@ -1,9 +1,36 @@
 # Version plans
 
-One file per planned minor, written before its first package starts
-(ADR-0029). A plan is a proposal until the operator has answered its
-questions; the answers are then recorded in the plan and in
-`docs/PROJECT_PLAN.md`.
+Written before the first package of a minor starts (ADR-0029). A plan is a
+proposal until the operator has answered its questions; the answers are then
+recorded in the plan and in `docs/PROJECT_PLAN.md`. All plans below are accepted
+(2026-12-27).
+
+## Which file holds which version
+
+The version order was decided on 2026-12-27 (Q40-1, Q50-1, Q60-5). Three files hold
+two or more versions, because their parts share one design; the file name says
+which.
+
+| Version | Theme | File | Packages | Size |
+|---|---|---|---|---|
+| 0.2.0 | rename to GameHangar, launcher-neutral identity | `v0.2.0.md` | 25 | 42.5 h |
+| 0.3.0 | privacy | `v0.3.0.md` | 14 | 22 h |
+| 0.4.0 | devices: own keys, installer, self-update | `v0.4.0-v0.5.0.md`, Part A | 21 | 36.5 h |
+| 0.5.0 | storage: limit, cleanup, device history | `v0.4.0-v0.5.0.md`, Part B | 9 | 16 h |
+| 0.6.0 | Steam login by QR code | `v0.6.0-v0.7.0.md`, Part A | 12 | 20.5 h |
+| 0.7.0 | several Steam accounts | `v0.6.0-v0.7.0.md`, Part B | 10 | 18 h |
+| 0.8.0 | schedules, failure test, announcement | `v0.8.0-v1.0.0.md` | 30 | 52 h |
+| 0.9.0 | contract and upgrade tests | `v0.8.0-v1.0.0.md`, 3.8 | 5 | 9 h |
+| 1.0.0 | retired names removed | `v0.8.0-v1.0.0.md`, 3.8 | 1 | 1 h |
+
+Until 2026-12-27 the files were named after the older order: `v0.4.0.md` is now
+`v0.4.0-v0.5.0.md`, `v0.5.0.md` is `v0.6.0-v0.7.0.md`, `v0.6.0.md` is
+`v0.8.0-v1.0.0.md`. Older notes and commits use the old names. The rules for the
+run are in `unattended-run.md`.
+
+Sizes are the coder's work per package; review, CI and goldens come on top.
+
+## Sections of a plan
 
 Every plan has these sections, in this order:
 
