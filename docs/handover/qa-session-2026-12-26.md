@@ -125,4 +125,41 @@ v0.2.0.
 
 ## Answers
 
-None yet.
+Given by the operator on 2026-12-27, all 33. **Bold** marks an answer that
+differs from the recommendation, so the plan text has to follow it.
+
+| ID | Answer | Meaning |
+|---|---|---|
+| Q-R3 | A | yes, as written; amended the same day by FINISH-SWITCH-1 below |
+| FINISH-UNCACHED-1 | A | leave it |
+| FINISH-PAUSED-1 | A | finish it too |
+| FINISH-SWITCH-1 | **B** | an own switch. Accepted amendment of the exception: exactly one setting "Finish interrupted downloads", on by default, in `config.py` and `settings_store.py`, with a switch in the web and app settings. It covers both behaviours. Behaviour 2 depends on this switch only; the retries still need the miss trigger |
+| FINISH-MIXED-1 | **B** | the rules of the PC that is offline; a full download is possible |
+| Q20-1 | A | rc25, once it runs in production |
+| Q20-2 | A | the four checks |
+| Q-R1 | A | the run sets rc tags itself when all is green and no open question blocks the tag; final tags wait for the operator |
+| Q-R2 | A | at most one version ahead of production |
+| Q40-1, Q50-1, Q60-5 | A | the order as listed |
+| Q20-3 | A | rename the organisation to `gamehangarhq` and the repo to `gamehangar`; done by the operator |
+| Q20-4 | **B** | `io.github.gamehangarhq.app` |
+| Q20-5 | **A** | API, database and both apps, as decided 2026-10-18 |
+| Q30-1 | A | a new install sends nothing optional and asks |
+| Q30-2 | A | for ever, with a setting in the storage minor |
+| Q30-3 | **B** | own store requests at night, only in Full details |
+| Q30-4 | A | webhooks keep running and are shown |
+| Q40-2 | A | for the logged-on user |
+| Q40-3 | A | not signed yet; apply to the free programme before the announcement |
+| Q40-4 | **B** | the agent updates itself, signed; two to three more packages |
+| Q40-5 | A | Windows, Linux desktop, Steam Deck |
+| Q40-6 | A | full rights, each phone removable on its own |
+| Q40-7 | A | the agent's own id |
+| Q40-8 | A | yes, simple and complete; replaces the decision of 2026-10-18 |
+| Q60-6 | **B** | replace the details in the files and move the work notes to a private repository |
+| Q50-0 | **C** | yes, but no QR code at all without HTTPS |
+| Q50-2 | A | yes, if they agree themselves after a notice |
+| Q50-3 | A | account names on the opened card and as a filter |
+| Q50-4 | A | yes, two sentences |
+| Q60-1 | A | full or limited, one limit |
+| Q60-2 | B | the running game finishes, the others wait for the next window |
+| Q60-3 | A | no quiet hours |
+| Q60-4 | A | failure test before the announcement |
