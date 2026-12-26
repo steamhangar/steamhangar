@@ -1,7 +1,10 @@
 # Rules for an unattended run (PLAN-RULES)
 
 Status: accepted by the operator on 2026-12-27 (Q-R1 Weg A, Q-R2 Weg A, Q-R3
-Weg A with one amendment, section 5). The answers to all other questions are in
+Weg A with one amendment, section 5). Three points were not asked and are
+readings of the orchestrator, marked where they stand: package lists (section 2),
+lead over production and milestones (section 3); an objection is enough.
+The answers to all other questions are in
 `docs/handover/qa-session-2026-12-26.md` and in the version plans.
 
 ## 1. Goal
@@ -48,7 +51,8 @@ For each version, in order:
 **Lead over production (Q-R2).** The next version may be built while the last
 one waits for its rollout, but it gets no tag before that rollout is confirmed,
 and the version after it does not start. So at most one tagged version is ahead of
-production. A fault found in production goes first.
+production. A fault found in production goes first. (The answer is "one version
+ahead"; that the tag waits is a reading of the orchestrator.)
 
 **Before v0.2.0.** The way there is fixed: rc25 is tagged and rolled out, the four
 checks of Q20-2 pass, the operator says yes to `v0.1.0`.
@@ -60,7 +64,8 @@ from there, and merged forward into `main`. Only v0.2.0 waits for a final tag
 
 **Milestones.** ADR-0029 lets the operator look at the dev instance after each
 milestone. The run rebuilds it, says what to look at and goes on; it waits for
-the look only before `rc1`.
+the look only before `rc1`. (Reading of the orchestrator, never asked; an
+objection is enough.)
 
 **Rehearsals.** The run cannot start the publish workflow by hand. A plan that
 needs a publish rehearsal lists it as an operator task. v0.2.0 and v0.4.0 do.
@@ -117,7 +122,8 @@ one is run again by the next push and noted.
 - **Answer: Weg A, amended the same day** by FINISH-SWITCH-1 Weg B: the exception
   also covers exactly one setting "Finish interrupted downloads", on by default, in
   `config.py` and `settings_store.py`, with a switch in the web and app settings.
-  ADR-0032 holds the exact text. Anything beyond it is asked again.
+  ADR-0032 gets this text before rc25 is merged. Anything beyond it is asked
+  again.
 
 Settled without a question: the run reports once per tag, per stop and per new
 open decision, not daily.

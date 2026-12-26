@@ -16,7 +16,7 @@ which.
 | 0.2.0 | rename to GameHangar, launcher-neutral identity | `v0.2.0.md` | 25 | 42.5 h |
 | 0.3.0 | privacy | `v0.3.0.md` | 14 | 22 h |
 | 0.4.0 | devices: own keys, installer, self-update | `v0.4.0-v0.5.0.md`, Part A | 21 | 36.5 h |
-| 0.5.0 | storage: limit, cleanup, device history | `v0.4.0-v0.5.0.md`, Part B | 9 | 16 h |
+| 0.5.0 | storage: limit, cleanup, device history | `v0.4.0-v0.5.0.md`, Part B | 9 | 15.5 h |
 | 0.6.0 | Steam login by QR code | `v0.6.0-v0.7.0.md`, Part A | 12 | 20.5 h |
 | 0.7.0 | several Steam accounts | `v0.6.0-v0.7.0.md`, Part B | 10 | 18 h |
 | 0.8.0 | schedules, failure test, announcement | `v0.8.0-v1.0.0.md` | 30 | 52 h |
