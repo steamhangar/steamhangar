@@ -244,59 +244,71 @@ freeze imposed). `1.0.0` criteria: ADR-0029 section 6 (accepted
   out to be unreliable, add the switch (default off); if it is reliable,
   drop the idea.
 
-### v0.1.x: bug fixes only
+### v0.1.0 final and v0.1.x
 
-No features, no schema bump unless a fix needs one. **The public
+`v0.1.0` final is rc25, once it runs in production (Q20-1, 2026-12-27). Four
+checks hold the tag, everything else moves to a 0.1.x list (Q20-2): a prefill
+succeeds in production, three days without a new fault, the agent installs for
+a normal Windows user, the database is in the backup job.
+
+v0.1.x: no features, no schema bump unless a fix needs one. **The public
 announcement (WP 5.6, r/selfhosted) is NOT made at 0.1.0**; it waits for
-0.6.0 (ADR-0029), so no public user ever has to migrate through the
-rename.
+0.8.0 (ADR-0029, amendment 2026-12-27), so no public user ever has to migrate
+through the rename.
+
+### Versions from 0.2.0 on (order and scope decided 2026-12-27)
+
+All questions of the plans are answered
+(`docs/handover/qa-session-2026-12-26.md`, "Answers"). Each version's design,
+packages, tests, risks and operator tasks are in its plan file, the mapping in
+`docs/planning/README.md`, the rules of the run in
+`docs/planning/unattended-run.md`. Here only goal, scope and what gates it.
+The former cut (0.4.0 agents and storage, 0.5.0 Steam accounts, 0.6.0
+schedules) is replaced.
 
 ### v0.2.0: rename to GameHangar and launcher-neutral identity
 
 - **Goal:** the product carries its final name before anything else
   ships, so no later user migrates through the rename.
-- **Packages (to be cut in the version's planning session):** D18
-  RENAME-2 (user decision 2026-10-16; GitHub org choice A/B/C in D18
-  still open), incl. the GameHangar logo and header briefing.
-- **LAUNCHER-PREP-1** (user decision 2026-10-18, Weg A; prepares D17
-  before `1.0.0`): first the per-launcher measurements from the D17
-  checklist (ports, DNS names, `Range` headers during a real download);
-  then one ADR for a launcher-neutral game identity (launcher plus id,
-  ids not assumed numeric), the cache namespace rule (D17 "Prepare
-  earlier" 3) and the single front door (item 1, already decided); then
-  the API, schema (`launcher` dimension, default `steam`) and both apps
-  move to that identity. Ships with the rename because the Android
-  `applicationId` changes there anyway, so the app break costs no extra
-  reinstall. Goal: D17 itself becomes a 1.x minor without a contract
-  break, not `2.0.0`.
-- **Entry:** `v0.1.0` final tagged; D18 org decision taken.
-- **Exit:** release gate; migration from 0.1.x (volumes,
-  `applicationId`, image namespace) tested on the operator's stack.
+- **Scope:** D18 RENAME-2 incl. logo; LAUNCHER-PREP-1 in full (API, schema,
+  web, app; Q20-5), without launcher measurements first. 25 packages.
+- **Decided:** organisation `gamehangarhq`, repo `gamehangar` (Q20-3); app id
+  `io.github.gamehangarhq.app` (Q20-4).
+- **Entry:** `v0.1.0` final tagged. **Gate inside:** the operator's rename on
+  GitHub comes before the address packages and before the app package.
+- **Exit:** release gate; upgrade from 0.1.x tested and done on the operator's
+  stack.
 
 ### v0.3.0: privacy
 
-- **Goal:** one privacy mode instead of many switches, and the store
-  data that depends on it.
-- **Packages:** D22 privacy mode (ADR-0023 draft), then LIBRARY-META-1d
-  store night fill on top of it.
-- **Entry:** v0.2.0 tagged; D21 privacy review result available.
+- **Goal:** one privacy mode instead of many switches.
+- **Scope:** D22 with three levels; LIBRARY-META-1d as own store requests at
+  night, only in Full details (Q30-3). 14 packages.
+- **Decided:** a new install sends nothing optional before a level is chosen
+  (Q30-1); webhooks keep running and are shown (Q30-4).
 - **Exit:** release gate.
 
-### v0.4.0: agents and devices
+### v0.4.0: devices
 
-- **Goal:** a proper agent install and client identity that survives
-  network changes.
-- **Packages:** Weg B for agents (agent reports its OS, API serves a
-  minimum agent version) together with the real installer (the installer
-  part of D6); AGENT-PLATFORMS-1 (installer and agent for Windows, Linux,
-  macOS, SteamOS on Steam Deck and Steam Frame; scope per platform is an
-  open decision at the 0.4.0 cut, see D6); D28 CLIENT-NAME-MAC-1; D5
-  named, scoped API keys; D29 PAIR-2 (builds on D5).
-- **Entry:** v0.3.0 tagged; D6 open questions (service plus tray or
-  tray-only, code signing) decided.
-- **Exit:** release gate, plus an install and a pairing on a real
-  Windows PC with a standard user.
-- **CLEANUP-SUGGEST-1 (user wish 2026-10-18, proposed for 0.4.0):** a
+- **Goal:** each PC and phone has its own key and can be removed alone; the
+  agent installs like normal software and updates itself.
+- **Scope:** D5, D29, D28 (name by the agent's own id, not the MAC address,
+  Q40-7), the installer part of D6, Weg B for agents, AGENT-PLATFORMS-1 for
+  Windows, Linux desktop and Steam Deck (Q40-5), signed self-update (AU-1 to
+  AU-3, Q40-4). 21 packages.
+- **Decided:** runs for the logged-on user (Q40-2); not signed for Windows yet
+  (Q40-3); phones of others keep full rights (Q40-6).
+- **Open:** Q40-9, see "Open decisions".
+- **Exit:** release gate, install and pairing on a real Windows PC with a
+  standard user and on a Steam Deck.
+
+### v0.5.0: storage
+
+- **Goal:** a size limit and suggestions what can go; nothing is deleted
+  without a click.
+- **Scope:** the two items below and DEV-HISTORY-1, a setting for the history
+  per device (default for ever, Q30-2). 9 packages.
+- **CLEANUP-SUGGEST-1 (user wish 2026-10-18; v0.5.0):** a
   cached game that a client reported as installed and that no client
   reports any more (uninstalled everywhere, for longer than a grace period,
   e.g. 30 days, and only counting agents that are still reporting) is
@@ -306,8 +318,8 @@ rename.
   confirm. Suggestion only, never automatic. Needs the install history per
   client (agent reports keep snapshots; check retention
   `VAULT_AGENT_REPORT_KEEP`) and must not count a client that simply went
-  offline. Fits 0.4.0 (agents and devices); the user may pull it earlier.
-- **CACHE-MAX-1 (user decision 2026-10-18, Weg B, 0.4.0 with
+  offline.
+- **CACHE-MAX-1 (user decision 2026-10-18, Weg B; v0.5.0 with
   CLEANUP-SUGGEST-1):** optional maximum cache size (blank = no limit).
   vault-core uses `proxy_store` (ADR-0001): nothing is evicted on its own
   and there is no nginx `max_size`, so the limit is ours. At or above the
@@ -321,33 +333,52 @@ rename.
   - vault-core stores no new MISS for depots that are not in the cache
     yet; it only passes them through (clients still download, just
     uncached). Misses for depots already cached are stored (updates).
+    **Changed 2026-12-27 (Q40-8, Weg A):** while SteamHangar itself runs a
+    download, vault-core stores everything, so another new game that a PC
+    loads in that time is stored too. This replaces the strict rule above
+    for that time; an update is then always complete.
   - UI: warning with the current size vs the limit and the
     CLEANUP-SUGGEST-1 candidates with the space each frees.
-  - Never deletes on its own. Open for the cut: how vault-core learns
+  - Never deletes on its own. Settled in the plan (flag file
+    with expiry, off below 98 %): how vault-core learns
     "over limit" and "known depot" cheaply (flag file written by
     vault-api, map of cached depot ids), and a hysteresis so it does not
     flap at the edge.
 
-### v0.5.0: Steam accounts
+### v0.6.0: Steam login by QR code
 
-- **Goal:** Steam login without a terminal and several Steam accounts
-  per household.
-- **Packages:** D2 QR login, D3 several accounts. Not cut yet.
-- **Entry:** v0.4.0 tagged; the package cut is redone against the
-  current schema and the 11 open user questions (D2 1-5, D3 1-6) are
-  settled; the ADR drafts 0018/0019 live on unmerged branches (see the
-  state note under D2).
-- **Exit:** release gate, plus a real QR login and a prefill per account
-  on the operator's stack.
+- **Goal:** Steam login without a password and, over HTTPS, without a terminal.
+- **Scope:** D2 with an own login program (Q50-0). 12 packages.
+- **Decided:** no QR code at all without HTTPS; the server believes HTTPS only
+  from a proxy the operator named (QL-5c).
+- **Exit:** release gate, a real login and a real download.
 
-### v0.6.0: schedules, then the public announcement
+### v0.7.0: several Steam accounts
 
-- **Goal:** real schedules for prefill and updates; then the product
-  goes public.
-- **Packages:** D8 SCHED-FEAT-1 weekday schedules and several windows
-  per day, incl. rate per window.
-- **Entry:** v0.5.0 tagged.
-- **Exit:** release gate; then the public announcement (WP 5.6, user decision 2026-10-18: the announcement comes once schedules are in).
+- **Goal:** everybody's games are prefilled with their own account.
+- **Scope:** D3. 10 packages.
+- **Decided:** other people's accounts only if they agree themselves after a
+  notice (Q50-2); names on the opened card and as a filter (Q50-3).
+- **Exit:** release gate, a second real account.
+
+### v0.8.0: schedules, failure test, then the public announcement
+
+- **Goal:** real schedules; a stack that was put through its failures; then the
+  product goes public.
+- **Scope:** D8; FAULT-SIM-1 before the announcement (Q60-4); the announcement
+  papers; private details replaced and the work notes moved to a private
+  repository (Q60-6). 30 packages.
+- **Decided:** a window is full or limited speed with one limit (Q60-1);
+  waiting automatic downloads wait for the next window (Q60-2); no quiet hours
+  (Q60-3); two sentences on Valve's rules (Q50-4).
+- **Exit:** release gate; then the operator announces (WP 5.6).
+
+### v0.9.0 and v1.0.0
+
+- **v0.9.0:** written contract and upgrade tests (MIG-2, CON-1 to CON-4), fixes
+  besides. 5 packages.
+- **v1.0.0:** after four weeks of 0.9.0 in production; removes the retired names
+  (CON-5). Criteria: ADR-0029 point 6.
 
 ### Before 1.0.0: fault simulation (user wish 2026-10-18)
 
@@ -360,11 +391,10 @@ rename.
   vault-api restart mid-job, runner crash, agent offline / clock skew,
   DNS bypass, wrong-size chunks. Output: a fault matrix (fault, how
   simulated, expected behaviour, observed, fix ID), the fixes as packages,
-  and tests or verify steps that keep them simulated. Slot: to be set at
-  the planning of the minor before 1.0.0 (part of the 1.0.0 criteria
-  "operator-facing contract stable").
+  and tests or verify steps that keep them simulated. Slot: v0.8.0, before
+  the announcement (Q60-4, 2026-12-27; `docs/planning/v0.8.0-v1.0.0.md`, 3.6).
 
-### v0.7.0 and later: beyond Steam and integrations (order not set)
+### After 1.0.0: beyond Steam and integrations (order not set)
 
 - **Goal:** more launchers and outside integrations, each when wanted.
 - **Items:** D17 multi-launcher (needs D18 and LAUNCHER-PREP-1;
@@ -450,15 +480,21 @@ once decided (the decision then lives in the item it belongs to).
   **Decided 2026-11-01: Weg A** (product version as the main line,
   component list with "unchanged since" below), implemented in
   RELEASE-SPLIT-1c.
-- **D18 GitHub org** (v0.2.0): ask GitHub for the inactive `GameHangar`
-  name, pick a free org, or keep `steamhangar` and rename product and repo
-  only. See D18.
-- **D2/D3 questions** (v0.5.0): D2 1-5 and D3 1-6 from the ADR drafts on
-  `wp/docs-adr-post-0.1.0-d1-d3`; settle them in the D2/D3 planning session.
-- **D6 desktop client**: service plus tray, or tray-only; and code signing
-  as a cost decision (paid OV/EV certificate, Store/winget signing, or
-  accept the SmartScreen warning). See D6.
-- **D17 cache path** (v0.7.0+): Weg A extend vault-core, Weg B a lancache
+- **Q40-9, signature of agent updates** (new 2026-12-27; blocks AU-3 and
+  `v0.4.0-rc1`, nothing before): the agent updates itself (Q40-4 B) and the
+  run sets rc tags itself (Q-R1 A), so who may cause a signature?
+  - Weg A (recommended): the private key is a secret in the protected
+    `release` environment on GitHub, as the Android key is today. Every `v*`
+    tag that builds a new agent signs it, also an rc tag the run set. No work
+    per release. Whoever can push a `v*` tag, the run included, can get a
+    program signed; it reaches the PCs only after the operator updated the
+    server.
+  - Weg B: an own GitHub environment with the operator's approval. A release
+    with a changed agent waits for that click; the run cannot get anything
+    signed alone, but such a tag stays unfinished until then.
+  Default if open: stop before AU-3, build the rest, no rc1. Design:
+  `docs/planning/v0.4.0-v0.5.0.md`, 3.8.
+- **D17 cache path** (after 1.0.0): Weg A extend vault-core, Weg B a lancache
   sidecar behind vault-core, or a mix; the 2026-10-15 assessment favours
   Weg B or the mix. See D17.
 - **AIO-DEFAULT-1** (decided 2026-10-18 by the operator: **Weg B** — production `.env` now via Antrag A-20261018-02, the code default with rc21 and then the `.env` line goes; rc20.3 not needed) (measured 2026-10-18): how
@@ -484,6 +520,14 @@ once decided (the decision then lives in the item it belongs to).
   a heartbeat probe from outside took up to 7.6 s during a cold download.
   With AIO it stayed at or below 0.3 s. Once AIO is live, a retry is
   probably not needed; decide after AIO-DEFAULT-1.
+
+Decided 2026-12-27 (removed from the list above; all 33 answers in
+`docs/handover/qa-session-2026-12-26.md`): the D18 GitHub organisation (Q20-3);
+the D2/D3 questions (settled in `docs/planning/v0.6.0-v0.7.0.md` with Q50-0 to
+Q50-3; the ADR drafts 0018 and 0019 are rewritten there, not merged); the D6
+questions (Q40-2: for the logged-on user, no service, no tray; Q40-3: not signed
+for Windows yet).
+
 Decided 2026-11-21 (removed from the list above): the thirteen audit
 decisions of 2026-11-20; the answers live in "Audit 2026-11-20: findings",
 "Wave 3 (decided 2026-11-21)".
@@ -781,11 +825,12 @@ API key is typed in by hand.
     downloaded .pkg; a Homebrew tap formula that builds the Go agent
     from source with a `brew services` launchd entry needs no notarization
     (free path for a CLI agent; a tray app would need the paid account).
-  - Open decision (cut at v0.4.0 planning): all platforms in 0.4.0, or
-    Windows + Linux/SteamOS (Deck) in 0.4.0 and macOS / Steam Frame in a
-    later minor. Exit adds a real install per shipped platform.
+  - Decided 2026-12-27 (Q40-5): Windows, Linux desktop and Steam Deck in
+    0.4.0; Steam Frame gets the same file marked untested, macOS is not
+    included. Exit adds a real install per shipped platform.
 
-**Open decision.** Service plus tray, or tray-only:
+**Decided 2026-12-27 (Q40-2):** per logged-on user, no service, no tray, no
+administrator. The options were service plus tray, or tray-only:
 - A service runs without a logged-on user, can read every user's Steam
   libraries, and needs admin to install.
 - A tray-only client runs per user and needs no admin, but reports only
@@ -836,6 +881,9 @@ User request 2026-10-04: a nightly-only check misses updates published
 during the day. `schedule_window` is a single `HH:MM-HH:MM` range today;
 allow a list. Workaround: one wide window such as `06:00-24:00` with a
 60-minute interval.
+
+**Decided 2026-12-27:** `docs/planning/v0.8.0-v1.0.0.md` (3.1 to 3.5) replaces the
+design points below; a window is full or limited speed with one limit (Q60-1).
 
 **Scope extended (user, 2026-10-04).** Weekdays and several different
 windows per day, e.g. Mon-Fri 12:00-16:00 plus 22:00-06:00 and the weekend
@@ -1001,7 +1049,7 @@ tooltips instead of text walls. Order: Wave 2, before D15.
 ## D17: MULTI-LAUNCHER-1, cache more launchers than Steam ("GameHangar")
 
 Roadmap only, **not before v0.2** (user decision 2026-10-15; since
-ADR-0029 planned for v0.7.0 or later). No work
+ADR-0029 a 1.x minor after `1.0.0`). No work
 package exists yet. This section keeps the plan readable months later:
 why it came up, what was measured, what the code does today, which
 options exist and what should be prepared earlier so the later step stays
@@ -1131,7 +1179,7 @@ These do not need D17 to start; they keep the door open.
    change to stay safe. Size reporting must not assume `depot/` is the
    whole cache.
 4. **Name before public release.** Decided: GameHangar (D18). It must
-   land before the public announcement (v0.6.0 since ADR-0029; the rename
+   land before the public announcement (v0.8.0 since 2026-12-27; the rename
    itself is v0.2.0, see Release plan), not
    after.
    Component names are already neutral (`vault-core`, `vault-api`, ...).
@@ -1170,11 +1218,16 @@ These do not need D17 to start; they keep the door open.
 
 User decision 2026-10-15: the product is renamed to GameHangar, because
 D17 makes it more than a Steam cache. Timing (user decision 2026-10-16):
-with v0.2.0, before the public announcement (v0.6.0 since ADR-0029,
+with v0.2.0, before the public announcement (v0.8.0 since 2026-12-27,
 see "Release plan"); it
 does not depend on D17 being built. Model: ADR-0013 (SteamVault ->
 SteamHangar), which lists what a rename touches and how volumes are
 carried over.
+
+**Decided 2026-12-27:** organisation `gamehangarhq`, repo `gamehangar` (Q20-3,
+done by the operator), app id `io.github.gamehangarhq.app` (Q20-4), volumes kept
+by pinning the project name. `docs/planning/v0.2.0.md` replaces the inventory and
+steps below.
 
 What it touches (inventory 2026-10-15, check again before starting):
 
@@ -1362,6 +1415,9 @@ coder brief), and which controls overlap or contradict. Output:
 `docs/security/privacy-review.md` plus findings for the D22 design.
 
 ## D22: PRIVACY-MODE-1, one privacy mode instead of many switches
+
+**Decided 2026-12-27:** three levels, `docs/planning/v0.3.0.md` replaces the
+sketch below.
 
 User idea 2026-10-15: replace the many single privacy controls with a mode,
 for example `off`, `light`, `secure`, `strict`, each a bundle. Proposed, not
@@ -1860,7 +1916,7 @@ D1, D3 (incl. device/account note per game), D2, D4, D5, D6.
 **Superseded (2026-10-16)** by "Release plan (user decisions 2026-10-16)"
 near the top of this file; kept for the record. Items 1, 3 and 5 are
 done (DOCS-FIX-3, D1, D7 apart from the `:443` measurement); D2/D3 are
-v0.5.0, D8 is v0.6.0 (re-cut 2026-10-18, ADR-0029).
+v0.6.0 and v0.7.0, D8 is v0.8.0 (re-cut 2026-12-27, ADR-0029 amendment).
 
 1. DOCS-FIX-3 lands before `v0.1.0` (it is in item 13 B).
 2. Write the ADR drafts for D1, D2 and D3, review them, and settle the
@@ -1909,7 +1965,8 @@ Design (proposed):
 Packages: **LIBRARY-META-1a (api)** table, migration, nightly oracle job,
 tests; **LIBRARY-META-1b (api)** filter and sort parameters; **LIBRARY-META-1c
 (web)** chips and sort; **LIBRARY-META-1d (api)** optional store night fill
-after D22.
+after D22 (decided 2026-12-27, Q30-3 Weg B: own store requests at night, only in
+the level Full details, no separate switch; `docs/planning/v0.3.0.md`, 3.5).
 
 **Window decoupling, LIB-META-WINDOW-1 (api, rc20; user decision
 2026-10-16, Weg B).** As built in rc19 the nightly `library_meta` job runs
@@ -1962,6 +2019,10 @@ is kept longer. Touches GC, the API and the Settings UI. Dependencies:
 none. State: later, unscheduled.
 
 ## D28: CLIENT-NAME-MAC-1, client names that survive DHCP changes
+
+**Decided 2026-12-27 (Q40-7, Weg A):** the name hangs on the agent's own id, not
+on the MAC address; no hardware number is stored. The design below is replaced by
+`docs/planning/v0.4.0-v0.5.0.md`, 3.4.
 
 User wish 2026-10-14 (D15 names: "by MAC where the vault can learn it").
 The agent reports its MAC address(es) in the report payload (optional
@@ -2507,29 +2568,34 @@ questions, each with a recommendation), collected in
 All six (PLAN-020 to PLAN-060 and PLAN-RULES) are written (2026-12-25); first
 review: text corrections in all of them, no redesign. PLAN-040 finds v0.4.0 too large (22 packages) and proposes devices in
 v0.4.0 and storage (CACHE-MAX-1, CLEANUP-SUGGEST-1, device history) as a minor
-of its own (open decision Q40-1).
+of its own (decided 2026-12-27, Q40-1 Weg A).
 PLAN-050 likewise proposes the QR login (D2) and several accounts (D3) as two
-minors (open decision Q50-1, to be answered together with Q40-1).
-Proposed order if every split is taken (open, asked as one question): 0.2.0
+minors (decided 2026-12-27, Q50-1 Weg A).
+Order (decided 2026-12-27): 0.2.0
 rename, 0.3.0 privacy, 0.4.0 devices, 0.5.0 storage, 0.6.0 QR login, 0.7.0
 several accounts, 0.8.0 schedules, fault test and announcement, 0.9.0 contract
 and upgrade tests, 1.0.0.
-Once the order is decided the orchestrator amends ADR-0029 (its version list)
-and the version blocks (**VER-LIST-1**).
+**VER-LIST-1 done 2026-12-27:** ADR-0029 amended (version list, size), version
+blocks here and in the plan re-cut, plan files renamed after their versions
+(`docs/planning/README.md`). The PLAN names above keep the old numbers.
 Findings of PLAN-050:
-- **STEAM-SSA-1 (open decision):** the Steam Subscriber Agreement (section 4)
+- **STEAM-SSA-1 (decided 2026-12-27, Q50-4 Weg A: two sentences, ANN-1 and
+  ANN-6 in v0.8.0):** the Steam Subscriber Agreement (section 4)
   forbids scripts and bots that interact with Steam. Read literally that
   covers scheduled prefills. Proposal: say so openly in the README and the
   announcement.
 - **DEPS-PREFILL-373 (S):** SteamPrefill 3.7.3 is out (pinned: 3.7.2). Read
-  its diff and bump the pin before v0.5.0.
+  its diff and bump the pin before v0.6.0 (QL-0).
 Findings of PLAN-060:
 - **MIG-FIXTURE-1 (S, at the `v0.1.0` tag):** keep a database and `.env`
   fixture of the final, so the upgrade tests 1.0.0 asks for have a start.
-- **REPO-PRIVATE-DETAILS-1 (open decision Q60-6):** a few public work notes
+- **REPO-PRIVATE-DETAILS-1 (decided 2026-12-27, Q60-6 Weg B: replace the
+  details and move the work notes to a private repository, ANN-5a to ANN-5c;
+  the public history keeps the old text):** a few public work notes
   name a person, a server or home-network addresses, against our own rule.
 - **SCHED-QUEUE-1:** the queue ignores the end of the window, so waiting
-  automatic jobs run on during the day (open decision Q60-2).
+  automatic jobs run on during the day (decided 2026-12-27, Q60-2 Weg B: they
+  wait for the next window; SCH-5a).
 - **DOC-STALE-1 (S):** `SECURITY.md` says there are no tagged releases, the
   README that images are unpublished; no third-party licence notice.
 Findings of PLAN-030, both to be closed in v0.3.0:
@@ -2582,7 +2648,9 @@ Production window: Antrag A-20261225-03 filed (window on, rate cap kept).
 Design done 2026-12-25: `docs/adr/0032-finish-interrupted-downloads.md`
 (second review PASS), still on its branch `wp/finish-interrupted-1-adr`.
 Nothing of it reaches `main` before the operator accepts the exception text.
-Open decisions (asked in the question session 2026-12-26):
+Decided 2026-12-27 (question session): exception text yes, with the own switch
+added; FINISH-UNCACHED-1 Weg A; FINISH-PAUSED-1 Weg A; FINISH-SWITCH-1 **Weg B**;
+FINISH-MIXED-1 **Weg B**. The items below are the questions as asked:
 - **ADR-0016 exception for rc25**: the exact text in ADR-0032, yes or no.
   Since 2026-12-25 it also names `routers/cache.py`: deleting a game from the
   cache ends its waiting retry, otherwise the game would come back by itself.
