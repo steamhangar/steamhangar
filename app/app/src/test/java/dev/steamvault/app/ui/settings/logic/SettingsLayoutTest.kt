@@ -47,6 +47,48 @@ class SettingsLayoutTest {
         assertFalse("env-only rows without a named place stay off the page", "manifest_keep" in all)
     }
 
+    /** WP FINISH-SWITCH-UI-1: right after "Complete cached games automatically",
+     * whatever the server's order; a server without the key gives no row. */
+    @Test
+    fun `finish interrupted downloads sits in the window section and is absent on an older server`() {
+        val key = "finish_interrupted_downloads"
+        val older = listOf(e("auto_complete_cached"), e("schedule_window"))
+        val placed = SettingsLayout.placeEntries(listOf(e(key)) + older)
+        assertEquals(
+            listOf("schedule_window", "auto_complete_cached", key),
+            placed.sections.getValue("window").map { it.key },
+        )
+        assertEquals(
+            listOf("schedule_window", "auto_complete_cached"),
+            SettingsLayout.placeEntries(older).sections.getValue("window").map { it.key },
+        )
+    }
+
+    @Test
+    fun `finish interrupted downloads is an Off On choice with the web wording`() {
+        val key = "finish_interrupted_downloads"
+        val meta = SettingsLayout.fieldMeta(key)
+        assertEquals("Finish interrupted downloads", meta.label)
+        assertEquals(
+            "Finishes a Steam download that a PC left unfinished when it was switched off, and retries failed " +
+                "automatic prefills. The retries also need the cache-miss trigger.",
+            meta.help,
+        )
+        assertEquals(listOf("false" to "Off", "true" to "On"), meta.options)
+        assertTrue(SettingsLayout.isOffOn(key))
+        assertTrue(SettingsLayout.isOffOn("auto_complete_cached"))
+        assertFalse("three choices", SettingsLayout.isOffOn("auto_gc"))
+        assertFalse("a text field", SettingsLayout.isOffOn("schedule_window"))
+        assertFalse("an unknown key", SettingsLayout.isOffOn("brand_new_normal"))
+        // Set via env: plain text, the boolean from the wire in words.
+        val pinned = e(key) {
+            it.copy(effective = JsonPrimitive(false), editable = false, source = "env", env_var = "VAULT_FINISH_INTERRUPTED_DOWNLOADS")
+        }
+        assertTrue(SettingsLayout.isPinned(pinned))
+        assertEquals("Off", SettingsLayout.displayValue(pinned))
+        assertEquals("Set via env (VAULT_FINISH_INTERRUPTED_DOWNLOADS)", SettingsLayout.envNote(pinned))
+    }
+
     @Test
     fun `env wins notes`() {
         val pinned = e("vault_name") { it.copy(editable = false, env_var = "VAULT_NAME", source = "env") }
