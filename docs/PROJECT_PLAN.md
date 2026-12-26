@@ -541,14 +541,19 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       details in the roadmap):
       - [ ] FINISH-INTERRUPTED-1 (finish a Steam download that a PC started
         and did not complete, at night or as automatic downloads are set)
-    - v0.2.0 rename: D18 incl. logo, LAUNCHER-PREP-1
-    - v0.3.0 privacy: D22 then LIBRARY-META-1d
-    - v0.4.0 agents and devices: Weg B for agents with the installer (D6
-      part), D28, D5, D29
-    - v0.5.0 Steam accounts: D2, D3 (after a new package cut)
-    - v0.6.0 schedules: D8; then the public announcement (WP 5.6)
-    - v0.7.0+: D17, D4 / DUAL-STACK-1 follow-ups, D25, D26, D27, Phase 6,
-      iOS app
+      - [ ] FINISH-SWITCH-API-1 one setting "Finish interrupted downloads",
+        on by default (api; operator 2026-12-27, FINISH-SWITCH-1 Weg B)
+      - [ ] FINISH-SWITCH-UI-1 its switch in the web and app settings
+      - [ ] FINISH-MIXED-1 Weg B: start rule follows the entry of the PC that
+        is offline (change to FINISH-API-1d)
+      - [ ] ADR-0032 gets the amended exception text before the merge
+    - versions after `v0.1.0` (order decided 2026-12-27, ADR-0029
+      amendment; package lists in `docs/planning/`): v0.2.0 rename and
+      launcher-neutral identity, v0.3.0 privacy, v0.4.0 devices, v0.5.0
+      storage, v0.6.0 QR login, v0.7.0 several Steam accounts, v0.8.0
+      schedules, failure test and announcement, v0.9.0 contract and upgrade
+      tests, v1.0.0; then D17, D4 / DUAL-STACK-1 follow-ups, D25, D26, D27,
+      Phase 6, iOS app
     - operator items: DUAL-STACK-1, Sunday cold-game test
 
     The former "rc20 candidates" block (2026-10-16) is split into these
@@ -890,81 +895,100 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
         in section 12 (origin item 13 B) and are ticked there, not repeated here
       - [ ] close: release gate, every open B box ticked or moved by the
         user, measurements written up; then tag **`v0.1.0` final**
+    - **`v0.1.0` final** (decided 2026-12-27): rc25, once it runs in
+      production (Q20-1). Only four checks hold the tag (Q20-2): a prefill
+      succeeds in production, three days without a new fault, the agent
+      installs for a normal Windows user, the database is in the backup job.
+      This replaces "every open B box" above; the others go to a 0.1.x list.
     - **v0.1.x:** bug fixes only. The public announcement (WP 5.6,
-      r/selfhosted) is NOT made at 0.1.0; it waits for 0.6.0 (ADR-0029).
+      r/selfhosted) is NOT made at 0.1.0; it waits for 0.8.0 (ADR-0029
+      amendment 2026-12-27).
 
-    - [ ] **v0.2.0 — rename to GameHangar, launcher-neutral identity** (re-cut 2026-10-18,
-      ADR-0029; packages cut in the version's planning session; entry:
-      `v0.1.0` final and the D18 org decision)
-      - [ ] **D18 RENAME-2** SteamHangar -> GameHangar (user decision
-        2026-10-16: before the announcement; GitHub org choice A/B/C
-        still open), incl. the GameHangar logo and header briefing
-      - [ ] **LAUNCHER-PREP-1** (user decision 2026-10-18, Weg A):
-        per-launcher measurements (D17 checklist), ADR for a
-        launcher-neutral game identity (launcher plus id), cache
-        namespace and single front door; then API, schema (`launcher`,
-        default `steam`) and both apps on that identity, so D17 later
-        ships as a 1.x minor without a contract break (ADR-0029)
-      - [ ] close: release gate, migration from 0.1.x tested (volumes,
-        `applicationId`, image namespace)
+    **Versions after `v0.1.0`** (re-cut and all questions answered
+    2026-12-27; ADR-0029 amendment, rules in
+    `docs/planning/unattended-run.md`). Packages, sizes, tests and operator
+    tasks are only in the plan file named; the boxes here are the themes.
 
-    - [ ] **v0.3.0 — privacy**
-      - [ ] **D22** privacy mode (ADR-0023 draft), then
-        **LIBRARY-META-1d** store night fill on top of it
+    - [ ] **v0.2.0 — rename to GameHangar, launcher-neutral identity**
+      (`docs/planning/v0.2.0.md`, 25 packages; entry: `v0.1.0` final)
+      - [ ] operator: trademark search, then rename the organisation to
+        `gamehangarhq` and the repo to `gamehangar` (Q20-3); the app package
+        waits for it, because the app id contains the name
+      - [ ] **D18 RENAME-2** (RN2-0 to RN2-15) incl. logo; app id
+        `io.github.gamehangarhq.app` (Q20-4)
+      - [ ] **LAUNCHER-PREP-1** in full (LP-1 to LP-7, Q20-5): API, schema
+        (`launcher`), web and app; no launcher measurements first
+      - [ ] close: release gate, upgrade from 0.1.x tested (MIG-1, RN2-13)
+
+    - [ ] **v0.3.0 — privacy** (`docs/planning/v0.3.0.md`, 14 packages)
+      - [ ] **D22** three levels (PM-1 to PM-11); a new install sends nothing
+        optional before a level is chosen
+      - [ ] **LIBRARY-META-1d** own store requests at night, only in Full
+        details (LM-1, LM-3; Q30-3)
       - [ ] close: release gate
 
-    - [ ] **v0.4.0 — agents and devices** (entry: D6 questions decided)
-      - [ ] **Weg B for agents** (decided 2026-10-16, with the
-        installer): the agent reports its OS, the API stores it, and the
-        Clients page opens the matching tab; the API serves a minimum agent
-        version that replaces the Weg A "differs from server" check. Needs a
-        schema bump and an agent release; already-running agents report no
-        OS until updated. Ships with the real installer (the installer part
-        of D6, box above).
-      - [ ] **AGENT-PLATFORMS-1** (user wish 2026-10-18; roadmap D6)
-        installer and background agent beyond Windows: Linux desktop
-        (.deb/Flatpak/AUR, systemd user service), macOS (darwin builds,
-        .pkg/Homebrew, launchd, notarization cost decision), SteamOS on
-        Steam Deck (per-user install that survives OS updates, SD-card
-        libraries) and Steam Frame (arm64, check user services first).
-        Platform scope for 0.4.0 is an open decision at its cut.
-      - [ ] **CLEANUP-SUGGEST-1** (user wish 2026-10-18; roadmap 0.4.0)
-        suggest deleting cached games no reporting client has installed
-        any more (grace period, offline clients don't count), with the
-        space it frees; never automatic.
-      - [ ] **CACHE-MAX-1** (user decision 2026-10-18, Weg B; roadmap)
-        optional maximum cache size: above it no new games and no storing
-        of misses for uncached depots (pass-through), updates of cached
-        games keep running and storing, UI warning with cleanup
-        suggestions, never deletes on its own.
-      - [ ] **CLIENT-NAME-MAC-1** (roadmap D28, user wish 2026-10-14;
-        pairs with the installer and the Weg B agent work): the agent
-        reports its MAC, vault-api accepts `key_type = "mac"` (reserved
-        today, answered with 422), so client names survive DHCP changes.
-      - D5 named, scoped API keys and D29 PAIR-2 (boxes above; D29 builds
-        on D5)
-      - [ ] close: release gate, install and pairing on a real Windows PC
-        with a standard user
+    - [ ] **v0.4.0 — devices** (`docs/planning/v0.4.0-v0.5.0.md`, Part A, 21
+      packages)
+      - [ ] **D5, D29** own key per device, pairing by code (DK-1 to DK-7);
+        phones of others keep full rights, each removable alone
+      - [ ] **D28 CLIENT-NAME-MAC-1**: a PC's name hangs on the agent's own id,
+        not on the MAC address (Q40-7)
+      - [ ] **Weg B for agents, installer part of D6, AGENT-PLATFORMS-1**:
+        resident agent for the logged-on user, installer, Windows, Linux
+        desktop and Steam Deck (AG-1 to AG-7b); not signed for Windows yet
+      - [ ] **Self-update of the agent, signed** (AU-1 to AU-3, Q40-4)
+      - [ ] operator: open decision Q40-9 (who gives the update signature) and
+        the two update keys, before AU-3
+      - [ ] close: release gate, install and pairing on a real Windows PC with a
+        standard user and on a Steam Deck
 
-    - [ ] **v0.5.0 — Steam accounts**: D2 QR login
-      and D3 several accounts (boxes above). Entry: the package cut is
-      redone against the current schema and the 11 open user questions
-      (D2 1-5, D3 1-6) are settled; the ADR drafts 0018/0019 live on
-      unmerged branches. Exit: release gate, plus a real QR login and a
-      prefill per account on the operator's stack.
+    - [ ] **v0.5.0 — storage** (same file, Part B, 9 packages)
+      - [ ] **CACHE-MAX-1** optional size limit; above it no new games, updates
+        go on, nothing is deleted. While SteamHangar itself loads something,
+        other new games are stored too (Q40-8, 2026-12-27; replaces that part of
+        the decision of 2026-10-18)
+      - [ ] **CLEANUP-SUGGEST-1** suggestions only, never automatic
+      - [ ] **DEV-HISTORY-1** setting for the history per device, default for
+        ever (Q30-2)
+      - [ ] close: release gate
 
-    - [ ] **v0.6.0 — schedules, then the announcement**: D8 schedules
-      incl. rate per window (box D8 above). Exit: release gate; then the
-      public announcement (WP 5.6).
+    - [ ] **v0.6.0 — Steam login by QR code** (D2;
+      `docs/planning/v0.6.0-v0.7.0.md`, Part A, 12 packages)
+      - [ ] own login program (Q50-0), no code in the browser without proven
+        HTTPS (QL-5c), otherwise the terminal
+      - [ ] close: release gate, one real login and download
 
-    - [ ] **v0.7.0 and later — beyond Steam and integrations** (order not
-      set): D17 multi-launcher (needs D18 and LAUNCHER-PREP-1; a 1.x
-      minor after `1.0.0`, ADR-0029), D4 IPv6 and
-      the DUAL-STACK-1 follow-ups, Phase 6 external integrations, the iOS
-      app, and the old post-v1 backlog moved from `docs/WORKPACKAGES.md`
-      on 2026-10-16: D25 TSNET-1 embedded tailscale (requirement A6), D26
-      NOTIFY-CURSOR-1 server-side notification cursor, D27 DEPOT-GRACE-1
-      per-depot grace windows.
+    - [ ] **v0.7.0 — several Steam accounts** (D3; same file, Part B, 10
+      packages)
+      - [ ] accounts of others only with their own agreement after a notice
+        (Q50-2); names on the opened card and as a filter (Q50-3)
+      - [ ] close: release gate, a second real account
+
+    - [ ] **v0.8.0 — schedules, failure test, announcement**
+      (`docs/planning/v0.8.0-v1.0.0.md`, 30 packages)
+      - [ ] **D8** several windows per day and weekday, full or limited speed
+        (SCH-1 to SCH-11); waiting automatic downloads wait for the next window
+      - [ ] **FAULT-SIM-1** before the announcement (FS-1 to FS-4, up to three
+        fixes)
+      - [ ] **REPO-PRIVATE-DETAILS-1** replace private details and move the work
+        notes to a private repository (ANN-5a to ANN-5c, Q60-6; operator creates
+        the repository)
+      - [ ] announcement papers (ANN-1 to ANN-6) incl. two sentences on Valve's
+        rules (Q50-4)
+      - [ ] close: release gate; then the operator announces (WP 5.6)
+
+    - [ ] **v0.9.0 — contract and upgrade tests** (same file, 3.8: MIG-2, CON-1
+      to CON-4)
+
+    - [ ] **v1.0.0** (CON-5) after four weeks of 0.9.0 in production, criteria in
+      ADR-0029 point 6
+
+    - [ ] **After 1.0.0 — beyond Steam and integrations** (order not set): D17
+      multi-launcher (a 1.x minor, needs LAUNCHER-PREP-1), D4 IPv6 and the
+      DUAL-STACK-1 follow-ups, Phase 6 external integrations, the iOS app, and
+      the old post-v1 backlog moved from `docs/WORKPACKAGES.md` on 2026-10-16:
+      D25 TSNET-1 embedded tailscale (requirement A6), D26 NOTIFY-CURSOR-1
+      server-side notification cursor, D27 DEPOT-GRACE-1 per-depot grace windows.
 
     - [ ] **Operator items (independent of versions)**
       - [ ] DUAL-STACK-1 (after the line change) AAAA check, then stepwise
@@ -999,8 +1023,8 @@ is done, tick it HERE, not in the archive.
 
 - [ ] (origin: Phase 5) Announcement: r/selfhosted, r/homelab, LanCache Discord (stay fair:
       frame as a complement/alternative, not a "LanCache killer").
-      Waits for v0.6.0 (user decision 2026-10-16: after the D18 rename;
-      2026-10-18, ADR-0029: once schedules are in).
+      Waits for v0.8.0 (user decision 2026-10-16: after the D18 rename;
+      2026-10-18, ADR-0029: once schedules are in; 2026-12-27: they are 0.8.0).
 
 ### From Phase 6 ([archive](plan-archive/phase-6-s-track.md))
 
