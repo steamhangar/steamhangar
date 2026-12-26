@@ -2594,7 +2594,8 @@ Open decisions (asked in the question session 2026-12-26):
   setting (recommended), Weg B an own switch.
 - **FINISH-MIXED-1** (open decision, 2026-12-26): PCs report the same game
   differently, one as new, one as an update. Weg A (recommended): update
-  rules as soon as one PC has it installed, so it starts only when cached.
+  rules as soon as one PC lists it as an unfinished update, so it starts only
+  when cached.
   Weg B: rules of the offline PC's own entry, so a full download is possible.
   Until decided the row waits and nothing is loaded (`_may_start`). Only
   unfinished entries are compared (online PCs too, and the old id of a
@@ -2603,6 +2604,9 @@ Open decisions (asked in the question session 2026-12-26):
 Packages: FINISH-API-1b (schema v35, retry of failed miss-triggered
 prefills), then -1c (schema v36, agent field), then -1d (start rules);
 FINISH-AGENT-1 in parallel; FINISH-VERIFY-1 last.
+Status 2026-12-26: -1b, -1c, -1d and the agent package are built and reviewed
+(PASS) and merged on the branch `wp/rc25-wave1` only. Still open before
+`main`: the exception text, the measurement (M1, M5), FINISH-VERIFY-1.
 - **FINISH-MEASURE-1 (operator, needs a Windows PC)**: what Steam writes
   while a download runs; M1 and M5 gate -1c, -1d and the agent package.
 Follow-ups, not in rc25: **FINISH-ORIGIN-1** (show why a job started; web and

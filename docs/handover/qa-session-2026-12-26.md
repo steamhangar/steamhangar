@@ -25,7 +25,7 @@ round 1:
 
 | ID | Question | Options | Rec. | Open |
 |---|---|---|---|---|
-| FINISH-MIXED-1 | Two PCs left the same game unfinished: one as a new game, the other as an update. Which rules apply? | A the update rules as soon as one PC has it installed, so it only starts when it is already cached. B the rules of the PC that is offline, so a full download is possible | A | the game waits, nothing is loaded |
+| FINISH-MIXED-1 | Two PCs left the same game unfinished: one as a new game, the other as an update. Which rules apply? | A the update rules as soon as one PC lists it as an unfinished update, so it only starts when it is already cached. B the rules of the PC that is offline, so a full download is possible | A | the game waits, nothing is loaded |
 
 What counts as a difference: every PC with an unfinished entry, online PCs and
 the old id of a renamed PC (up to 7 days) included. A PC that has the game
