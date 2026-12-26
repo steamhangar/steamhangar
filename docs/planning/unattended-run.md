@@ -26,8 +26,10 @@ production is needed.
   (ADR-0029). The order is 0.2.0 rename, 0.3.0 privacy, 0.4.0 devices, 0.5.0
   storage, 0.6.0 QR login, 0.7.0 several accounts, 0.8.0 schedules, failure test
   and announcement, 0.9.0 contract and upgrade tests, 1.0.0.
-- The plans already hold the package lists the operator has seen. The run does
-  not ask for them again.
+- `CLAUDE.md` asks to show the package list of a phase before delegating. The run
+  names it in its report at the start of a version and goes on without waiting,
+  because the lists are in the accepted plans. (Reading of the orchestrator, not
+  an answer; an objection is enough.)
 
 ## 3. What the run does on its own
 
