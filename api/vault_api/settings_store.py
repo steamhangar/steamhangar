@@ -240,6 +240,13 @@ OVERRIDABLE_SPECS: dict[str, SettingSpec] = {
             _non_blank(config.parse_strict_bool), _identity,
             grammar="true/false (also yes/no, on/off, 1/0)",
         ),
+        # WP FINISH-SWITCH-1 (ADR-0032): the finish list, both behaviours.
+        SettingSpec(
+            "finish_interrupted_downloads", "VAULT_FINISH_INTERRUPTED_DOWNLOADS", "next_sweep",
+            False, config.DEFAULT_FINISH_INTERRUPTED_DOWNLOADS,
+            _non_blank(config.parse_strict_bool), _identity,
+            grammar="true/false (also yes/no, on/off, 1/0)",
+        ),
         SettingSpec(
             "auto_gc", "VAULT_AUTO_GC", "immediately", False, config.DEFAULT_AUTO_GC,
             _non_blank(config.parse_auto_gc), _identity,

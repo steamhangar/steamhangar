@@ -552,8 +552,8 @@ def test_a_deleted_game_opens_again_only_after_it_left_the_list(settings, conn) 
 # ---------------------------------------------------------------------------
 
 
-def test_trigger_off_notes_nothing_but_still_drops_rows(settings, conn) -> None:
-    off = replace(settings, miss_trigger_cooldown_minutes=0)
+def test_switched_off_notes_nothing_but_still_drops_rows(settings, conn) -> None:
+    off = replace(settings, finish_interrupted_downloads=False)
     report(conn, T0, [APP])
     tick(conn, off, T0)
     assert row(conn) is None

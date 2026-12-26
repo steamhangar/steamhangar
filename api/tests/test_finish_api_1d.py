@@ -627,10 +627,10 @@ def test_a_game_deleted_from_the_cache_is_not_started(settings, conn, due_retry)
     assert job_count(conn) == 0
 
 
-def test_trigger_off_starts_nothing(settings, conn) -> None:
+def test_switched_off_starts_nothing(settings, conn) -> None:
     report(conn, T0, {APP: NEW_GAME})
     tick(conn, settings, T0)
-    off = replace(settings, miss_trigger_cooldown_minutes=0)
+    off = replace(settings, finish_interrupted_downloads=False)
     assert tick(conn, off, OFF) == finish_list.TickResult()
     assert job_count(conn) == 0
 

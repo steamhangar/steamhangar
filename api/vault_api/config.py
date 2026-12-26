@@ -365,6 +365,13 @@ DEFAULT_SWEEP_INCLUDE_CACHED = True
 #: DB-overridable (``settings_store``), env wins (D16b).
 DEFAULT_AUTO_COMPLETE_CACHED = True
 
+#: WP FINISH-SWITCH-1 (ADR-0032, operator decision 2026-12-27, Weg B).
+#: ``VAULT_FINISH_INTERRUPTED_DOWNLOADS`` -- may vault-api retry failed miss-triggered
+#: prefills and finish what an offline PC left unfinished (``finish_list``)?
+#: The retries also need the miss trigger, the PC part does not.
+#: DB-overridable (``settings_store``), env wins (D16b).
+DEFAULT_FINISH_INTERRUPTED_DOWNLOADS = True
+
 
 # --------------------------------------------------------------------------
 # WP 3.11 — the cache-event sweep (ADR-0008). OFF by default: the whole
@@ -1386,6 +1393,8 @@ class Settings:
     # games the disk check calls incomplete) -- see
     # DEFAULT_AUTO_COMPLETE_CACHED above.
     auto_complete_cached: bool = DEFAULT_AUTO_COMPLETE_CACHED
+    # WP FINISH-SWITCH-1 -- see DEFAULT_FINISH_INTERRUPTED_DOWNLOADS above.
+    finish_interrupted_downloads: bool = DEFAULT_FINISH_INTERRUPTED_DOWNLOADS
     # WP 3.11 (ADR-0008). Path to vault-core's structured cache-event log.
     # EMPTY = the whole feature is off: no sweeping, no statistics tables
     # growing, no miss trigger. This is the one enable switch.
@@ -1794,6 +1803,10 @@ class Settings:
             # WP AUTO-VERIFY-1. Blank/unset = on (DEFAULT_AUTO_COMPLETE_CACHED).
             auto_complete_cached=_env_bool(
                 "VAULT_AUTO_COMPLETE_CACHED", DEFAULT_AUTO_COMPLETE_CACHED
+            ),
+            # WP FINISH-SWITCH-1. Blank/unset = on.
+            finish_interrupted_downloads=_env_bool(
+                "VAULT_FINISH_INTERRUPTED_DOWNLOADS", DEFAULT_FINISH_INTERRUPTED_DOWNLOADS
             ),
             # WP 3.11 (ADR-0008). Blank/unset = the whole cache-event feature
             # stays off. The path itself is NOT validated here beyond

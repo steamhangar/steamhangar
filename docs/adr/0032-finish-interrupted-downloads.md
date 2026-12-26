@@ -1,6 +1,7 @@
 # ADR-0032: Finish Steam downloads a PC started and did not complete
 
-Status: Proposed (operator's yes to the freeze exception pending)
+Status: Accepted 2026-12-27 with the exception as amended below; the PC part is
+released only after the measurement (M1, M5)
 
 Date: 2026-12-25
 
@@ -419,8 +420,24 @@ through `jobs.enqueue_prefill`, unchanged.
 | Ownership | An app the prefill account does not own runs once, ends `not_owned` with the existing text, and is not tried again while listed |
 | Free space and volume | Points 4 and 5 above. The space is checked when the job is queued, not while it runs. CACHE-MAX-1 later adds its limit at the same place |
 | Window | Only unfinished new games wait for it. A job that started inside may run past its end, as in the sweep |
-| Automatic downloads off | Finishing is on exactly when the miss trigger is on (`miss_trigger_enabled`, api: `config.py:1544`): event log set and cooldown above 0. See FINISH-SWITCH-1 |
+| Switch | `finish_interrupted_downloads`, on by default, turns off both parts. The retries also need the miss trigger (`miss_trigger_enabled`: event log set and cooldown above 0); the PC part does not. See FINISH-SWITCH-1 |
 | Queue | The per-app dedupe is unchanged |
+
+**The switch (FINISH-SWITCH-1, Weg B).** `finish_interrupted_downloads`,
+read once per tick. The scheduler thread always runs, so the PC part needs neither a window
+nor an event log. Without an event log, however, client priority is off
+(existing behaviour), so a running prefill does not pause when the PC returns.
+
+- *Switched off:* nothing is noted, settled or started. Rows no PC lists any
+  more still go, and a deletion still ends its row. A queued or running job goes
+  on.
+- *On again:* open rows continue. The newest job of a game is read first, so
+  what was finished or cancelled meanwhile closes the row; a retry that became
+  due starts. A prefill triggered while off is watched only if the game already
+  had an open row.
+- *Only the miss trigger off:* open `miss` rows are settled but not retried. If
+  a PC lists the game, the row may start under the rules for source `agent`, so
+  that it does not hide the game from the PC part.
 
 ### 5. Privacy
 
@@ -487,7 +504,12 @@ on the game card.
   progress value that may be old, and an estimate that is too low is worse
   than one that is too high.
 
-## ADR-0016 freeze exception (text for the operator to accept)
+## ADR-0016 freeze exception
+
+Accepted by the operator on 2026-12-27, amended the same day by the one setting
+of FINISH-SWITCH-1 (Weg B): the files `config.py` and `settings_store.py`, the
+field in the settings answer and request, the switch in the web and app
+settings, and what each behaviour depends on. Nothing else was amended.
 
 > **Freeze exception: finish interrupted downloads (WP FINISH-INTERRUPTED-1).**
 > The api/ freeze opens for exactly the following, for v0.1.0-rc25. core/ and
@@ -505,17 +527,22 @@ on the game card.
 >   - `routers/cache.py`: deleting a game from the cache ends its open retry;
 >     the deletion itself does not change.
 >   - `routers/agent.py`: the field below (v36).
-> - **Routes:** no new route and no changed answer. `POST /v1/agent/installed`
->   accepts the optional `app_states`: at most 500 entries of `appid`,
->   `state_flags` and optional `bytes_total`.
+>   - `config.py`, `settings_store.py`: the one setting below.
+> - **Routes:** no new route. The answer of `GET /v1/settings` and the answer
+>   and request of `PATCH /v1/settings` carry the one setting below; no other
+>   answer changes. `POST /v1/agent/installed` accepts the optional
+>   `app_states`: at most 500 entries of `appid`, `state_flags` and optional
+>   `bytes_total`.
 > - **Schema, two steps:** v35 is the new table `finish_list` (behaviour 1).
 >   v36 is the nullable column `agent_reports.app_states` (behaviour 2). No
 >   existing data is changed. Older versions refuse a newer database.
 > - **Dropped on a measurement no-go:** if the measurement on a real PC shows
 >   that Steam does not write its state while a download runs, v36,
 >   `app_states` and behaviour 2 are not released. Behaviour 1 is.
-> - **Settings:** none new. Everything below is on when the miss trigger is
->   on; a cooldown of 0 turns both off.
+> - **Settings:** exactly one new, "Finish interrupted downloads"
+>   (`finish_interrupted_downloads`), on by default, with a switch in the web and
+>   app settings. It covers both behaviours. Behaviour 1 needs this setting and
+>   the miss trigger; behaviour 2 depends on this setting only.
 > - **Behaviour 1, failed miss-triggered prefills:** they are retried without
 >   a new miss, after 15 minutes, 1, 4 and 12 hours. That is at most five
 >   attempts per trigger, the first one included; a later miss can trigger
@@ -541,7 +568,8 @@ on the game card.
 > - **Both behaviours:** a game deleted from the cache in the meantime is not
 >   loaded again by a retry.
 > - **Not in the exception:** changes to jobs, the worker, client priority,
->   the sweep's targets, SteamPrefill, a storage limit, and any UI.
+>   the sweep's targets, SteamPrefill, a storage limit, and any UI other than
+>   the one switch.
 >
 > Not frozen, listed for completeness: `agent/` (new field, one resend for old
 > servers), tests, README files, `docs/security/threat-model.md`.
@@ -557,6 +585,7 @@ the accepted exception.
 | **FINISH-API-1b** (schema v35, list core, retry of failed updates) | `db.py`, `finish_list.py`, `event_sweep.py`, `scheduler.py` (call), `routers/cache.py` (call), api/README.md | - | v34 file upgraded and opened twice; failed miss job retried without a new miss, with the window closed and inside the cooldown; every settle row; exactly-once settling; retry times and the fifth failure; one at a time; manual pause does not block; manual Retry adopted; restart during a job in both runner modes; new miss on an open row; trigger guards unchanged; trigger off |
 | **FINISH-API-1c** (schema v36, field, PC feed) | `db.py`, `agent_reports.py`, `routers/agent.py`, `finish_list.py`, `scheduler.py` (snapshots, start time), api/README.md, threat model | 1b | v35 file upgraded; report with and without the field; each range edge, bool, string and float refused; `appids` diff unchanged; the flag rule as one constant function, one case per row of the table above; offline edge; **no PC offline right after a vault-api start**; two PCs; PC returns, uninstalls, is deleted; a row without a job adopts an active one; `miss` over `agent`, also on a closed row; reopen after `gave_up` once per PC session, not with one PC off and one on, not after `done` or `cancelled` |
 | **FINISH-API-1d** (PC start rules) | `finish_list.py`, api/README.md | 1c | window off, open, closed; update of a cached, an uncached and a mapped-only game; cap including unlisted rows, 24-hour edge; space, unknown size, unknown free space; waiting uses no attempt and logs once |
+| **FINISH-SWITCH-1** | api: `config.py`, `settings_store.py`, `finish_list.py`, `event_sweep.py`, api/README.md, env examples and compose passthrough; then the switch in web and app settings | 1d | default, env, stored value; each behaviour with the switch and the miss trigger on and off; off and on again |
 | **FINISH-AGENT-1** | agent: `acf/acf.go` (bit table), `acf/appmanifest.go`, `acf/discover.go`, `report/report.go`, `client/client.go`, `cmd/vault-agent/main.go`, fixtures, `agent/README.md` | - | flags 4, 6, 1026, 1030; no name; same app complete in another library; every limit; left out when empty; resend only for exactly this field and only once, not when another error is in the list |
 | **FINISH-VERIFY-1** | release notes (webhooks, limits) | all | on a real PC: start a new game, shut down, see the job after about 25 min; one with the window closed |
 
@@ -584,13 +613,13 @@ line, needs its own exception), **FINISH-GAP-1** (the 10-minute gap).
   `db.py:1244-1249`), so it needs the database backup taken before the
   upgrade. The new agent keeps working with the older server through the
   resend.
-- Turning it off without a rollback: set the cache-miss trigger cooldown to 0.
-  This also stops the miss trigger.
+- Turning it off without a rollback: the setting "Finish interrupted
+  downloads".
 
-## Open questions for the operator
+## Questions for the operator, answered 2026-12-27
 
 1. **The freeze exception** above, with its limits (3 games per 24 hours,
-   10 GiB reserve): yes or no.
+   10 GiB reserve): yes or no. **Yes**, with the amendment above.
 2. **FINISH-UNCACHED-1: an interrupted update of a game that is installed but
    not in the cache.**
    - Weg A (recommended): do not start it. With a window set, the nightly
@@ -599,11 +628,13 @@ line, needs its own exception), **FINISH-GAP-1** (the 10-minute gap).
      cap, space). For a small patch this can mean 100 GB. Because
      `bytes_total` is then only the patch, the space check would need another
      size source.
+   - **Decided: Weg A.**
 3. **FINISH-PAUSED-1: a download paused by hand, then the PC is shut down.**
    - Weg A (recommended): finish it too. A shutdown may set the same bit
      (assumption 4), and the cost is only traffic and disk space.
    - Weg B: leave paused downloads alone. Only possible if M2 and M3 show that
      Steam tells the two cases apart.
+   - **Decided: Weg A.**
 4. **FINISH-SWITCH-1: how to turn it off.**
    - Weg A (recommended): together with the cache-miss trigger, no new
      setting. Plainly: switching it off also stops the automatic updates by
@@ -612,6 +643,7 @@ line, needs its own exception), **FINISH-GAP-1** (the 10-minute gap).
    - Weg B: an own switch "Finish interrupted downloads" (default on). Adds
      one setting to the exception (`config.py`, `settings_store.py`, web and
      app settings, about one more package).
+   - **Decided: Weg B.**
 5. **FINISH-MIXED-1: one PC lists a game as new, another as an update.**
    - Weg A (recommended): the update rules as soon as one PC lists it as an
      unfinished update, so it starts only when it is cached.

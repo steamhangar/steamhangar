@@ -1288,7 +1288,8 @@ def run_miss_trigger(
         # Own try: the sweep's batch is not committed yet and must not be lost
         # because the list could not be written.
         try:
-            finish_list.note_miss_job(conn, appid, int(job["id"]), now)  # type: ignore[call-overload]
+            if settings.finish_interrupted_downloads:
+                finish_list.note_miss_job(conn, appid, int(job["id"]), now)  # type: ignore[call-overload]
         except Exception:
             logger.exception(
                 "event-sweep: prefill job %s for app %d is queued, but could not "

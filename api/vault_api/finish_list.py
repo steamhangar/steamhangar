@@ -19,8 +19,12 @@ tried again on a new miss, which never comes once the PC is off.
   schedule window is not consulted, like the miss trigger itself) and neither
   reads nor moves the trigger's cooldown.
 
-On exactly when the miss trigger is on (``Settings.miss_trigger_enabled``).
-While it is off nothing is noted, settled or started; open ``miss`` rows stay.
+On while ``Settings.finish_interrupted_downloads`` is (FINISH-SWITCH-1). While it
+is off nothing is noted, settled or started; only rows of PCs that list nothing
+any more go. The retries need the miss trigger as well
+(``Settings.miss_trigger_enabled``). While only the trigger is off, open
+``miss`` rows are settled but not retried, unless a PC lists the app: then the
+PC part may start it, under its own rules.
 
 **A failed job is settled exactly once.** ``next_try_at`` is the marker:
 NULL = the outcome of ``job_id`` has not been counted yet; set = it was a
@@ -82,7 +86,7 @@ _UPDATE_STARTED = 1024
 _NOT_UNFINISHED = 1 | 2048 | 4096
 
 #: Wait after the first, second, third and fourth failure. The next failure
-#: gives up. Constants on purpose (ADR-0032: no new settings).
+#: gives up. Constants on purpose (ADR-0032: not settings).
 RETRY_DELAYS = (
     timedelta(minutes=15),
     timedelta(hours=1),
@@ -363,8 +367,7 @@ def _try_remove(
             waiting = {
                 int(row["appid"])
                 for row in conn.execute(
-                    "SELECT appid FROM finish_list WHERE state = ? AND source = ?",
-                    (STATE_OPEN, SOURCE_AGENT),
+                    "SELECT appid FROM finish_list WHERE state = ?", (STATE_OPEN,)
                 )
             }
             for appid in held.keys() - waiting:
@@ -392,10 +395,8 @@ def tick(
     caller's memory of which app waits for what, passed to every tick so that
     waiting is logged once; it decides nothing.
     """
-    # FINISH-SWITCH-1: on together with the miss trigger. An own switch would
-    # be asked here.
     held = {} if held is None else held
-    enabled = settings.miss_trigger_enabled
+    enabled = settings.finish_interrupted_downloads  # FINISH-SWITCH-1
     listings: dict[int, _Listing] | None = None
     try:
         if clients is not None:
@@ -702,8 +703,10 @@ def _start_one(
 
     Miss-triggered retries first, then the PCs' updates, then their new games,
     each oldest first. A row that cannot be queued is skipped, so it never
-    blocks the next one.
+    blocks the next one. With the miss trigger off there are no miss retries;
+    an open ``miss`` row is then judged like a PC's row.
     """
+    retry_misses = settings.miss_trigger_enabled
     # A row with a job and no next_try_at is not settled yet: never due.
     rows = conn.execute(
         """
@@ -717,14 +720,14 @@ def _start_one(
     ).fetchall()
 
     def order(row: sqlite3.Row) -> int:
-        if row["source"] == SOURCE_MISS:
+        if row["source"] == SOURCE_MISS and retry_misses:
             return 0
         listing = listings.get(int(row["appid"]))
         return 1 if listing is not None and listing.is_update else 2
 
     for row in sorted(rows, key=order):
         appid = int(row["appid"])
-        for_pc = row["source"] == SOURCE_AGENT
+        for_pc = row["source"] == SOURCE_AGENT or not retry_misses
         # Not started since it was listed: a new start, not a retry.
         first_started_at = row["first_started_at"]
         if first_started_at is not None and first_started_at > jobs.to_utc_iso(now):

@@ -474,8 +474,15 @@ def test_a_row_closed_while_its_retry_is_queued_cancels_that_job(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("off", [{"miss_trigger_cooldown_minutes": 0}, {"event_log_path": ""}])
-def test_trigger_off_turns_the_list_off_and_keeps_the_row(settings, conn, off) -> None:
+@pytest.mark.parametrize(
+    "off",
+    [
+        {"miss_trigger_cooldown_minutes": 0},
+        {"event_log_path": ""},
+        {"finish_interrupted_downloads": False},
+    ],
+)
+def test_the_retries_need_the_trigger_and_the_switch(settings, conn, off) -> None:
     fail_until_waiting(conn, settings)
     before = row(conn)
     due = T0 + timedelta(hours=1)
