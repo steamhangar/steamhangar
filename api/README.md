@@ -3535,10 +3535,12 @@ another one of the list is queued, running or paused for client priority.
   started game take no slot.
 - At least **10 GiB** must stay free after the stated download size. If the size
   or the free space is unknown, a new game waits and an update starts. If
-  several PCs list the game, the largest stated size counts, and one PC's known
-  size covers another's missing one.
-- If one PC reports the game as new and another as an update, the row waits
-  (open question FINISH-MIXED-1). A miss-triggered row is still retried.
+  several PCs list the game, the largest size stated for the same kind of
+  download (new game or update) counts, and one PC's known size covers
+  another's missing one.
+- If PCs disagree about new game or update, the entry of the **offline** PC
+  decides; an online PC's entry does not count. If offline PCs disagree among
+  themselves, the row waits. A miss-triggered row is still retried.
 
 Waiting uses no attempt. The log says once per game what it waits for,
 except for the PC to go offline and for the window. A failed job is retried after 15 minutes, 1, 4 and 12

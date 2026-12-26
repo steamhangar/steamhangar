@@ -117,36 +117,85 @@ def test_one_offline_pc_is_enough(settings, conn) -> None:
 
 
 @pytest.mark.parametrize("cached", [True, False])
-@pytest.mark.parametrize("second_pc_at", [T0, OFF])
-def test_pcs_that_disagree_about_new_or_update_start_nothing(
-    settings, conn, cached, second_pc_at
+def test_offline_pcs_that_disagree_about_new_or_update_start_nothing(
+    settings, conn, cached
 ) -> None:
-    """The ADR does not decide this case; nothing may be downloaded in it."""
+    """The decision names one offline PC; nothing may be downloaded here."""
+    cache(conn, settings, APP2)
     cache(conn, settings, APP, on_disk=cached)
     report(conn, T0, {APP: NEW_GAME}, "pc-1")
-    report(conn, second_pc_at, {APP: UPDATE}, "pc-2")
+    report(conn, T0, {APP: UPDATE}, "pc-2")
     assert tick(conn, settings, OFF).started is None
     assert tick(conn, settings, OFF + DAY).started is None
     assert row(conn)["state"] == "open"  # type: ignore[index]
 
 
-def test_a_due_retry_waits_too_while_pcs_disagree(settings, conn, caplog) -> None:
+@pytest.mark.parametrize("online_first", [False, True])
+@pytest.mark.parametrize(
+    ("offline", "online", "cached", "state", "starts"),
+    [
+        (NEW_GAME, UPDATE, False, "open", True),
+        (UPDATE, NEW_GAME, True, "open", True),
+        (UPDATE, NEW_GAME, False, "not_cached", False),
+    ],
+)
+def test_the_entry_of_the_offline_pc_decides(
+    settings, conn, online_first, offline, online, cached, state, starts
+) -> None:
+    cache(conn, settings, APP2)
+    cache(conn, settings, APP, on_disk=cached)
+    report(conn, T0, {APP: offline}, "z-off" if online_first else "a-off")
+    report(conn, OFF, {APP: online}, "on")
+    assert tick(conn, settings, OFF).started == (APP if starts else None)
+    assert row(conn)["state"] == state  # type: ignore[index]
+
+
+@pytest.mark.parametrize(("offline", "starts"), [(NEW_GAME, False), (UPDATE, True)])
+def test_the_window_follows_the_offline_pc(settings, conn, offline, starts) -> None:
+    settings = replace(settings, schedule_window=parse_window("03:00-04:00"))
     cache(conn, settings, APP)
+    report(conn, T0, {APP: offline}, "off")
+    report(conn, OFF, {APP: UPDATE if offline == NEW_GAME else NEW_GAME}, "on")
+    assert tick(conn, settings, OFF).started == (APP if starts else None)
+
+
+def test_the_size_of_a_patch_is_not_the_size_of_a_new_game(settings, conn, caplog) -> None:
+    report(conn, T0, {APP: NEW_GAME}, "off", size=None)
+    report(conn, OFF, {APP: UPDATE}, "on", size=1000)
+    with caplog.at_level(logging.INFO, logger="vault_api.finish_list"):
+        assert tick(conn, settings, OFF).started is None
+    assert "download size or free space unknown" in caplog.text
+
+
+def test_a_retry_follows_the_offline_pc_and_waits_while_offline_pcs_disagree(
+    settings, conn, caplog
+) -> None:
     report(conn, T0, {APP: NEW_GAME}, "pc-1")
-    tick(conn, settings, T0)
-    set_row(conn, attempts=1, job_id=1, next_try_at=jobs.to_utc_iso(T0))
-    report(conn, T0, {APP: UPDATE}, "pc-2")
+    assert tick(conn, settings, OFF).started == APP
+    finish(conn, newest(conn))
+    # A second PC with an update is on: the retry keeps the new-game rules.
+    report(conn, OFF, {APP: UPDATE}, "pc-2")
     held: dict[int, str] = {}
+    assert tick(conn, settings, OFF, held).waiting == (APP,)
+    now = OFF + DELAYS[0]
+    assert tick(conn, settings, now, held).started == APP
+    finish(conn, newest(conn))
+    assert tick(conn, settings, now, held).waiting == (APP,)
+
+    # Now it is off as well: the next retry waits and uses no attempt.
+    now += DELAYS[1]
     with caplog.at_level(logging.INFO, logger="vault_api.finish_list"):
         for minute in range(3):
-            assert tick(conn, settings, OFF + minute * MIN, held).started is None
+            assert tick(conn, settings, now + minute * MIN, held).started is None
     assert [r.getMessage() for r in caplog.records] == [
-        f"finish-list: app {APP} waits: one PC lists it as a new game, another as an update."
+        f"finish-list: app {APP} waits: one offline PC lists it as a new game, "
+        "another as an update."
     ]
-    # Agreed again: the retry runs.
-    report(conn, T0, {}, "pc-2")
-    assert tick(conn, settings, OFF + 5 * MIN, held).started == APP
     assert row(conn)["attempts"] == 2  # type: ignore[index]
+    # The second PC is used again: only the first one is offline.
+    report(conn, now + 5 * MIN, {APP: UPDATE}, "pc-2")
+    assert tick(conn, settings, now + 5 * MIN, held).started == APP
+    assert row(conn)["attempts"] == 3  # type: ignore[index]
 
 
 def test_a_miss_retry_runs_while_pcs_disagree(settings, conn) -> None:

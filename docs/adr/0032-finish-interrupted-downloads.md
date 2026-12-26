@@ -382,16 +382,20 @@ not touch that cooldown.
 5. **Space:** free space minus `bytes_total` is at least **10 GiB**. If the
    size or the free space (`sizes.free_disk_bytes`) is unknown, a new game
    waits and an update may start, as it does today through the miss trigger.
-   If several PCs list the game, the largest stated size counts, and one PC's
-   known size covers another's missing one.
+   If several PCs list the game, the largest size stated for the same kind of
+   download counts, and one PC's known size covers another's missing one. The
+   size of an update is never used for a new game, nor the other way round.
 
-**FINISH-MIXED-1 (open):** if one PC lists the game as new and another as an
-update, the row waits; only unfinished entries are compared, those of online
-PCs and of the old id of a renamed PC (up to 7 days) included, and a `miss` row
-for the same game is still retried.
+**FINISH-MIXED-1 (decided 2026-12-27, Weg B):** if one PC lists the game as new
+and another as an update, the entry of the offline PC decides whether point 2
+or 3 applies, for retries too. An online PC's entry does not count for that.
+The old id of a renamed PC is an offline PC (up to 7 days). If several offline
+PCs disagree among themselves, the row waits (reading to be confirmed). A
+`miss` row for the same game is still retried. `not_cached` stays closed as
+below, also when a second PC that has the game as new goes offline later.
 
-A row held back by 4, 5, an empty or unreadable cache or FINISH-MIXED-1 waits
-without using up an attempt; one log line says
+A row held back by 4, 5, an empty or unreadable cache or disagreeing offline
+PCs waits without using up an attempt; one log line says
 so when it starts to wait. Updates go first, then the oldest row. The job goes
 through `jobs.enqueue_prefill`, unchanged.
 
@@ -613,7 +617,8 @@ line, needs its own exception), **FINISH-GAP-1** (the 10-minute gap).
      unfinished update, so it starts only when it is cached.
    - Weg B: the rules of the offline PC's own entry, so a full download is
      possible.
-   - Until decided, the row waits.
+   - **Decided 2026-12-27: Weg B.** Still open: offline PCs that disagree among
+     themselves. Until that is confirmed, the row waits.
 
 [lutris]: https://github.com/lutris/lutris/blob/master/docs/steam.rst
 [gs-types]: https://docs.rs/crate/game-scanner/1.0.4/source/src/steam/types.rs

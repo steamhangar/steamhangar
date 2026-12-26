@@ -123,6 +123,18 @@ IsCurrent = Callable[[sqlite3.Connection, int, str], bool]
 
 
 @dataclass(frozen=True)
+class _Entry:
+    """One app as one PC lists it. ``offline`` and ``silent`` feed
+    ``_Listing.any_offline`` and ``any_silent``."""
+
+    report: str
+    offline: bool
+    silent: bool
+    is_update: bool
+    bytes_total: int | None
+
+
+@dataclass(frozen=True)
 class _Listing:
     """One app at least one PC lists as unfinished."""
 
@@ -133,10 +145,11 @@ class _Listing:
     #: By the age of the report alone: is a PC still away after giving up? A
     #: restart of vault-api must not look like a PC coming back.
     any_silent: bool
-    #: Is it an update of an installed game (else a new game)? ``None``: one PC
-    #: says so and another does not.
+    #: Is it an update of an installed game (else a new game) on the offline
+    #: PC (FINISH-MIXED-1)? ``None``: offline PCs disagree, or none is offline.
     is_update: bool | None
-    #: Largest download size a PC stated; ``None`` when none did.
+    #: Largest download size stated for that kind of download by any PC: the
+    #: size of a patch says nothing about a new game. ``None`` when unknown.
     bytes_total: int | None
 
 
@@ -208,7 +221,7 @@ def _listings(
     A PC is offline by ``agent_reports.presence``, counted from its last report
     or from the start of vault-api, whichever is later.
     """
-    listings: dict[int, _Listing] = {}
+    entries: dict[int, list[_Entry]] = {}
     for client in clients:
         states = [
             state
@@ -230,24 +243,33 @@ def _listings(
         )
         report = jobs.to_utc_iso(reported)
         for state in states:
-            new = _Listing(
-                newest_report=report,
-                any_offline=offline,
-                any_silent=silent,
-                is_update=bool(state.state_flags & _INSTALLED),
-                bytes_total=state.bytes_total,
-            )
-            known = listings.get(state.appid)
-            if known is not None:
-                new = _Listing(
-                    newest_report=max(known.newest_report, new.newest_report),
-                    any_offline=known.any_offline or new.any_offline,
-                    any_silent=known.any_silent or new.any_silent,
-                    is_update=new.is_update if new.is_update == known.is_update else None,
-                    bytes_total=max(known.bytes_total or 0, new.bytes_total or 0) or None,
+            entries.setdefault(state.appid, []).append(
+                _Entry(
+                    report=report,
+                    offline=offline,
+                    silent=silent,
+                    is_update=bool(state.state_flags & _INSTALLED),
+                    bytes_total=state.bytes_total,
                 )
-            listings[state.appid] = new
-    return listings
+            )
+    return {appid: _combine(of_app) for appid, of_app in entries.items()}
+
+
+def _combine(entries: list[_Entry]) -> _Listing:
+    kinds = {entry.is_update for entry in entries if entry.offline}
+    is_update = kinds.pop() if len(kinds) == 1 else None
+    known_sizes = [
+        entry.bytes_total
+        for entry in entries
+        if entry.is_update == is_update and entry.bytes_total is not None
+    ]
+    return _Listing(
+        newest_report=max(entry.report for entry in entries),
+        any_offline=any(entry.offline for entry in entries),
+        any_silent=any(entry.silent for entry in entries),
+        is_update=is_update,
+        bytes_total=max(known_sizes, default=None),
+    )
 
 
 def _feed_clients(
@@ -632,9 +654,12 @@ def _may_start(
     if listing is None or not listing.any_offline:
         return False
     if listing.is_update is None:
-        # FINISH-MIXED-1: ADR-0032 does not say yet which rules apply, so
-        # nothing is started.
-        _hold(held, appid, "one PC lists it as a new game, another as an update")
+        # FINISH-MIXED-1: the entry of the offline PC decides, and there is not
+        # one answer. Nothing is started.
+        _hold(
+            held, appid,
+            "one offline PC lists it as a new game, another as an update",
+        )
         return False
     if (
         not listing.is_update
