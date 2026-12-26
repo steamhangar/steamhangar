@@ -541,6 +541,12 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       details in the roadmap):
       - [ ] FINISH-INTERRUPTED-1 (finish a Steam download that a PC started
         and did not complete, at night or as automatic downloads are set)
+      - [ ] FINISH-SWITCH-API-1 one setting "Finish interrupted downloads",
+        on by default (api; operator 2026-12-27, FINISH-SWITCH-1 Weg B)
+      - [ ] FINISH-SWITCH-UI-1 its switch in the web and app settings
+      - [ ] FINISH-MIXED-1 Weg B: start rule follows the entry of the PC that
+        is offline (change to FINISH-API-1d)
+      - [ ] ADR-0032 gets the amended exception text before the merge
     - versions after `v0.1.0` (order decided 2026-12-27, ADR-0029
       amendment; package lists in `docs/planning/`): v0.2.0 rename and
       launcher-neutral identity, v0.3.0 privacy, v0.4.0 devices, v0.5.0

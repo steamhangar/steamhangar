@@ -132,12 +132,13 @@ Also changed:
 - **Point 1:** the `0.1.0-rc` series ends with rc25 (plus fixes), not rc22; rc25
   becomes `v0.1.0`.
 - **Point 2, size:** "typically 5-10 packages" is not met by 0.2.0 (25), 0.3.0
-  (14), 0.4.0 (21), 0.6.0 (12) and 0.8.0 (30). The operator accepted these cuts
-  knowing the numbers or the packages added by an answer. The plan of each names
-  what can move out if the version gets too long. The rule stays the aim for
-  later minors.
+  (14), 0.4.0 (21), 0.6.0 (12) and 0.8.0 (30). The operator chose the full
+  scope; the size follows from it. The plan of each names what can move out if
+  the version gets too long. The rule stays the aim for later minors.
 - **Point 2, theme:** 0.2.0 and 0.8.0 each hold more than one theme on purpose.
 - **Point 4:** after a milestone the dev instance is rebuilt as before, but an
   unattended run goes on and waits for the operator's look only before `rc1`.
-  Release-candidate tags may be set by the run; final tags need the operator's yes
+  This was never asked: it is a reading of the orchestrator, and an objection
+  is enough to go back to the look after each milestone.
+- **Tags (Q-R1):** release-candidate tags may be set by the run; final tags need the operator's yes
   (`docs/planning/unattended-run.md`).

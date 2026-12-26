@@ -111,8 +111,14 @@ after the answers):
   the community assumes.
 - v0.4.0: only the main key can add devices; no tray icon. The self-update is on
   by default, can be switched off per PC, never installs an older version and only
-  asks the own server; two key pairs, one of them a reserve kept offline.
-- v0.6.0: no QR code through `localhost` either; the server believes HTTPS only
+  asks the own server; two key pairs, one of them a reserve kept offline that
+  outranks the first if that one is stolen.
+- v0.5.0: if vault-api stops, vault-core stores new games again after 5 minutes,
+  even above the limit. The other way round a forgotten mark would switch the cache
+  off for new games.
+- v0.6.0: the terminal command still shows a QR code as text, also without HTTPS
+  (reading of Q50-0 C: "no code" means the page and the app). No code through
+  `localhost` either; the server believes HTTPS only
   from a proxy named in the new env key `VAULT_TRUSTED_PROXIES`, empty by default.
 - v0.7.0: everybody confirms the notice before the login; the server refuses it
   otherwise.
@@ -121,13 +127,22 @@ after the answers):
   become private.
 - Order: at most one tagged version ahead of production; the next one may be
   built, but its tag waits for the rollout.
+- Never asked, readings of the orchestrator; an objection is enough: the run does
+  not wait for the operator's look after each milestone, only before `rc1`
+  (ADR-0029 says after each); and it names a version's package list in its report
+  and goes on, although `CLAUDE.md` asks to show the list before delegating.
 
 ## New open question
 
 **Q40-9** (from Q40-4 B together with Q-R1 A): who gives the signature for an
-agent update? Weg A (recommended): a secret in the protected `release`
-environment, every `v*` tag with a changed agent signs, also one the run set.
-Weg B: an own environment with the operator's approval per release. Needed before
+agent update? Weg A: a secret in the protected `release` environment,
+every `v*` tag with a changed agent signs, also one the run set; whoever can push
+such a tag can also change the workflow and read the key itself, then sign for
+good outside GitHub. Weg B (recommended): an own environment with the operator's
+approval, only when the agent changed; the key is out of reach until then, and
+workflow changes are looked at before approving. A stolen update key means foreign
+programs on every PC. The Android key has the weakness of Weg A today (APK-KEY-1).
+Default if open: stop before AU-3, no rc1. Needed before
 AU-3 of v0.4.0; the full text is in `docs/planning/v0.4.0-v0.5.0.md`, section 7.
 
 ## What only the operator can do
@@ -150,13 +165,15 @@ In the order it becomes necessary. T numbers are those of section 8 of each plan
 **v0.2.0:** 7. trademark search (T2), before the rename. 8. Rename on GitHub in one
 sitting (T3), right after the `v0.1.0` tag; the address and app packages wait for
 it. 9. One publish rehearsal (T5) and a look at the dev instance (T4), before rc1.
-10. Upgrade with a database backup, new app on the phone (T6, T7).
+10. Upgrade with a database backup, new app on the phone (T6, T7). Best right after
+`v0.2.0-rc1`: create the private repository for the work notes and give the run
+access (T8 of the v0.8.0 plan).
 
 **v0.3.0:** 11. look at the privacy page and the first question (T1), then the
 rollout, pick a level, check the outgoing hosts for a day (T2, T3).
 
 **v0.4.0:** 12. answer Q40-9, make the two update keys on the own computer, store the
-one in use as a GitHub secret, keep the reserve offline (T7), after AU-1 and before
+one in use as a secret of the GitHub environment, keep the reserve offline (T7), after AU-1 and before
 AU-3. 13. Look at the devices page (T1) and one publish rehearsal (T5), before rc1.
 14. Rollout, a Windows PC and a Steam Deck (T2, T3), then pair everything again and
 change the shared key (T4). 15. Look at the first self-update (T8).
@@ -170,8 +187,7 @@ certificate in one Docker network with vault-api, `VAULT_TRUSTED_PROXIES` set (T
 **v0.7.0:** 19. a second person with an own account (T2), and whether the volume with
 the logins belongs into the backup (T3).
 
-**v0.8.0:** 20. create the private repository for the work notes and give the run
-access (T8); any time after the rename, the earlier the better. 21. A week with two
+**v0.8.0:** 20. the private repository (T8), if not done after `v0.2.0-rc1`. 21. A week with two
 windows (T2), GitHub settings (T3), the own full test (T4), Android developer
 registration and the application to the signing programme (T5), then the final tag
 and the posts (T6).

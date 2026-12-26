@@ -483,15 +483,17 @@ once decided (the decision then lives in the item it belongs to).
 - **Q40-9, signature of agent updates** (new 2026-12-27; blocks AU-3 and
   `v0.4.0-rc1`, nothing before): the agent updates itself (Q40-4 B) and the
   run sets rc tags itself (Q-R1 A), so who may cause a signature?
-  - Weg A (recommended): the private key is a secret in the protected
+  - Weg A: the private key is a secret in the protected
     `release` environment on GitHub, as the Android key is today. Every `v*`
     tag that builds a new agent signs it, also an rc tag the run set. No work
-    per release. Whoever can push a `v*` tag, the run included, can get a
-    program signed; it reaches the PCs only after the operator updated the
-    server.
-  - Weg B: an own GitHub environment with the operator's approval. A release
-    with a changed agent waits for that click; the run cannot get anything
-    signed alone, but such a tag stays unfinished until then.
+    per release. Whoever can push a `v*` tag, the run included, can also change
+    the workflow in the tagged commit, read the key itself and sign outside
+    GitHub for good. That nobody does so is a rule, not a barrier.
+  - Weg B (recommended): an own GitHub environment with the operator's
+    approval. The key is out of reach until then, also for a changed workflow;
+    look at workflow changes before approving. The click is needed only when
+    the agent changed; such a tag stays unfinished until then. Reason for the
+    recommendation: a stolen update key means foreign programs on every PC.
   Default if open: stop before AU-3, build the rest, no rc1. Design:
   `docs/planning/v0.4.0-v0.5.0.md`, 3.8.
 - **D17 cache path** (after 1.0.0): Weg A extend vault-core, Weg B a lancache
@@ -2578,6 +2580,14 @@ and upgrade tests, 1.0.0.
 **VER-LIST-1 done 2026-12-27:** ADR-0029 amended (version list, size), version
 blocks here and in the plan re-cut, plan files renamed after their versions
 (`docs/planning/README.md`). The PLAN names above keep the old numbers.
+Finding of the review of PLAN-ANSWERS-1 (2026-12-27):
+- **APK-KEY-1 (security, today):** the Android signing key is a secret of the
+  GitHub environment `release`, which admits `v*` tags. Whoever can push such a
+  tag, an unattended run included, can change the workflow in the tagged commit,
+  read the key and sign app updates outside GitHub for good. Whether the
+  environment already asks for an approval was not checked (operator setting).
+  Remedy: the operator as required approver, as in Q40-9 Weg B; then every tag
+  with a changed app waits for a click. Decide it together with Q40-9.
 Findings of PLAN-050:
 - **STEAM-SSA-1 (decided 2026-12-27, Q50-4 Weg A: two sentences, ANN-1 and
   ANN-6 in v0.8.0):** the Steam Subscriber Agreement (section 4)
@@ -2660,21 +2670,27 @@ FINISH-MIXED-1 **Weg B**. The items below are the questions as asked:
   finish it too (recommended), Weg B leave it (needs M2 and M3).
 - **FINISH-SWITCH-1**: Weg A coupled to the cache-miss trigger, no new
   setting (recommended), Weg B an own switch.
-- **FINISH-MIXED-1** (open decision, 2026-12-26): PCs report the same game
+- **FINISH-MIXED-1** (**decided 2026-12-27: Weg B**): PCs report the same game
   differently, one as new, one as an update. Weg A (recommended): update
   rules as soon as one PC lists it as an unfinished update, so it starts only
   when cached.
   Weg B: rules of the offline PC's own entry, so a full download is possible.
-  Until decided the row waits and nothing is loaded (`_may_start`). Only
+  The code still lets the row wait (`_may_start`); the rule change is in the
+  package list. How offline PCs that disagree among themselves count is noted
+  as unconfirmed in ADR-0032. Only
   unfinished entries are compared (online PCs too, and the old id of a
   renamed PC for up to 7 days); a complete installation elsewhere does not
   count.
 Packages: FINISH-API-1b (schema v35, retry of failed miss-triggered
 prefills), then -1c (schema v36, agent field), then -1d (start rules);
-FINISH-AGENT-1 in parallel; FINISH-VERIFY-1 last.
+FINISH-AGENT-1 in parallel. Added 2026-12-27: FINISH-SWITCH-API-1 (one setting,
+api), then FINISH-SWITCH-UI-1 (its switch in web and app), and the rule change of
+FINISH-MIXED-1 Weg B in the start rules of -1d. FINISH-VERIFY-1 last.
 Status 2026-12-26: -1b, -1c, -1d and the agent package are built and reviewed
 (PASS) and merged on the branch `wp/rc25-wave1` only. Still open before
-`main`: the exception text, the measurement (M1, M5), FINISH-VERIFY-1.
+`main`: the exception text (accepted 2026-12-27, ADR-0032 gets the amended
+wording first), the packages added 2026-12-27, the measurement (M1, M5),
+FINISH-VERIFY-1.
 - **FINISH-MEASURE-1 (operator, needs a Windows PC)**: what Steam writes
   while a download runs; M1 and M5 gate -1c, -1d and the agent package.
 Follow-ups, not in rc25: **FINISH-ORIGIN-1** (show why a job started; web and
