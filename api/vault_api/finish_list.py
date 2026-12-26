@@ -564,12 +564,15 @@ def _cache_readable(cache_root: str) -> bool:
 
 
 def _is_cached(conn: sqlite3.Connection, cache_root: str, appid: int) -> bool | None:
-    """Does the app hold cache content? ``None``: the cache cannot be read.
-    A walk over the whole cache, unless it is unreadable."""
+    """Does the app hold cache content? ``None``: the cache is empty, which is
+    what an unmounted volume looks like, or cannot be read. A walk over the
+    whole cache, unless it is unreadable."""
     if not _cache_readable(cache_root):
         return None
     depot_bytes = sizes.scan_depot_dir_bytes(cache_root)
-    if depot_bytes and appid in deletion.appids_with_cache_content(conn, depot_bytes):
+    if not depot_bytes:
+        return None
+    if appid in deletion.appids_with_cache_content(conn, depot_bytes):
         return True
     # Still there after the walk? Else the volume went away during it.
     return False if _cache_readable(cache_root) else None
@@ -645,11 +648,11 @@ def _may_start(
         _hold(held, appid, reason)
         return False
 
-    # Last, because it walks the disk. A walk ends in a start or a closed row,
-    # so it does not repeat every minute.
+    # Last, because it walks the disk. The walk of a filled cache ends in a
+    # start or a closed row, so it does not repeat every minute.
     cached = _is_cached(conn, settings.cache_root, appid) if listing.is_update else True
     if cached is None:
-        _hold(held, appid, "the cache directory cannot be read")
+        _hold(held, appid, "the cache directory is empty or cannot be read")
         return False
     held.pop(appid, None)
     if not cached:

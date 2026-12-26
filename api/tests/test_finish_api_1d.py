@@ -198,7 +198,7 @@ def test_an_update_of_a_cached_game_ignores_the_window(settings, conn) -> None:
 def test_an_update_of_a_game_that_is_not_cached_is_closed(
     settings, conn, monkeypatch, caplog, mapped
 ) -> None:
-    (Path(settings.cache_root) / "depot").mkdir(parents=True, exist_ok=True)
+    cache(conn, settings, APP2)  # another game is cached
     if mapped:
         cache(conn, settings, APP, on_disk=False)
     walks: list[str] = []
@@ -243,7 +243,7 @@ def test_an_unreadable_cache_keeps_the_update_waiting(
     with caplog.at_level(logging.INFO, logger="vault_api.finish_list"):
         for minute in range(3):
             assert tick(conn, settings, OFF + minute * MIN, held).started is None
-    assert caplog.text.count("the cache directory cannot be read") == 1
+    assert caplog.text.count("the cache directory is empty or cannot be read") == 1
     assert (row(conn)["state"], row(conn)["attempts"]) == ("open", 0)  # type: ignore[index]
 
     # The volume is back.
@@ -256,6 +256,28 @@ def test_an_unreadable_cache_keeps_the_update_waiting(
     assert tick(conn, settings, OFF + 5 * MIN, held).started == APP
 
 
+@pytest.mark.parametrize("empty_depots", [False, True])
+@pytest.mark.parametrize("cached", [APP, APP2])
+def test_an_empty_cache_keeps_the_update_waiting(
+    settings, conn, caplog, empty_depots, cached
+) -> None:
+    """An unmounted volume looks like that. Judged once anything is cached."""
+    depot = Path(settings.cache_root) / "depot"
+    (depot / str(APP + 1) / "chunk" if empty_depots else depot).mkdir(parents=True)
+    report(conn, T0, {APP: UPDATE})
+    held: dict[int, str] = {}
+    with caplog.at_level(logging.INFO, logger="vault_api.finish_list"):
+        for minute in range(3):
+            assert tick(conn, settings, OFF + minute * MIN, held).started is None
+    assert caplog.text.count("the cache directory is empty or cannot be read") == 1
+    assert (row(conn)["state"], row(conn)["attempts"]) == ("open", 0)  # type: ignore[index]
+
+    cache(conn, settings, cached)
+    started = tick(conn, settings, OFF + 5 * MIN, held).started
+    assert started == (APP if cached == APP else None)
+    assert row(conn)["state"] == ("open" if cached == APP else "not_cached")  # type: ignore[index]
+
+
 def test_a_volume_that_goes_away_during_the_walk_closes_nothing(
     settings, conn, monkeypatch
 ) -> None:
@@ -264,7 +286,7 @@ def test_a_volume_that_goes_away_during_the_walk_closes_nothing(
 
     def vanishing(_root):
         depot.rename(depot.with_name("away"))
-        return {}
+        return {APP2 + 1: 100}  # what the walk still saw
 
     monkeypatch.setattr(sizes, "scan_depot_dir_bytes", vanishing)
     report(conn, T0, {APP: UPDATE})
