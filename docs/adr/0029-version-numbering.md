@@ -1,6 +1,6 @@
 # ADR-0029: Version numbering and release candidates
 
-Status: Accepted
+Status: Accepted, amended 2026-12-27 (version list and size, see the end)
 
 Date: 2026-10-18
 
@@ -105,3 +105,39 @@ install, Steam accounts and schedules in place.
   user's yes and are recorded there.
 - Status reports name the minor and, during an rc, state that only
   fixes landed.
+
+## Amendment 2026-12-27: version list and size (VER-LIST-1)
+
+Decided by the operator in the question session (Q40-1, Q50-1, Q60-5 and
+Q20-5; `docs/handover/qa-session-2026-12-26.md`). The text above stays as it
+was decided on 2026-10-18; where it differs, this amendment holds.
+
+The section "Versions after 0.1.0" is replaced by this order. Themes that were
+two in one minor are now two minors:
+
+- 0.2.0 rename to GameHangar and launcher-neutral identity (LAUNCHER-PREP-1 in
+  full: API, schema, web and app)
+- 0.3.0 privacy mode, with the store night fill in its highest level
+- 0.4.0 devices: own keys, pairing, installer, signed self-update of the agent
+- 0.5.0 storage: size limit, cleanup suggestions, device history
+- 0.6.0 Steam login by QR code
+- 0.7.0 several Steam accounts
+- 0.8.0 schedules, failure test, then the public announcement (before: 0.6.0)
+- 0.9.0 written contract and upgrade tests, only fixes besides
+- 1.0.0 after 0.9.0 ran in production for four weeks, by the criteria of point 6
+- other launchers and integrations (before: 0.7.0 and later) come after 1.0.0
+
+Also changed:
+
+- **Point 1:** the `0.1.0-rc` series ends with rc25 (plus fixes), not rc22; rc25
+  becomes `v0.1.0`.
+- **Point 2, size:** "typically 5-10 packages" is not met by 0.2.0 (25), 0.3.0
+  (14), 0.4.0 (21), 0.6.0 (12) and 0.8.0 (30). The operator accepted these cuts
+  knowing the numbers or the packages added by an answer. The plan of each names
+  what can move out if the version gets too long. The rule stays the aim for
+  later minors.
+- **Point 2, theme:** 0.2.0 and 0.8.0 each hold more than one theme on purpose.
+- **Point 4:** after a milestone the dev instance is rebuilt as before, but an
+  unattended run goes on and waits for the operator's look only before `rc1`.
+  Release-candidate tags may be set by the run; final tags need the operator's yes
+  (`docs/planning/unattended-run.md`).
