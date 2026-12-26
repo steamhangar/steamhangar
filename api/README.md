@@ -3526,7 +3526,8 @@ another one of the list is queued, running or paused for client priority.
   minutes, counted from vault-api's own start if that is later.
 - An **update** (bit 4 set) starts at once, but only if the game holds cache
   content. Otherwise the row is closed as `not_cached` and nothing is loaded.
-  While the cache directory cannot be read, the row waits instead.
+  While the cache directory is empty or cannot be read (an unmounted volume
+  looks like that), the row waits instead.
 - A **new game** (bit 4 clear) is loaded in full. It waits for the schedule
   window; without a window it starts at any time of day.
 - At most **3 games** (updates included) are started in 24 hours, and each game
