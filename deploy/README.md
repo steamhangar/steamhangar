@@ -1477,7 +1477,7 @@ a blank line used to select a behaviour; write `off` for it now:
 
 | Before rc18 | rc18 and later | Meaning |
 |-------------|----------------|---------|
-| `VAULT_SCHEDULE_WINDOW=` | `VAULT_SCHEDULE_WINDOW=off` | no download window: no automatic downloads, the rate cap applies around the clock |
+| `VAULT_SCHEDULE_WINDOW=` | `VAULT_SCHEDULE_WINDOW=off` | no download window: no scheduled sweep, the rate cap applies around the clock. Downloads after a cache miss and finishing interrupted downloads still run |
 | `VAULT_UPSTREAM_EDGE=` | `VAULT_UPSTREAM_EDGE=off` | legacy per-name pool (the ADR-0021 rollback switch) |
 | `VAULT_UPSTREAM_RATE=` | `VAULT_UPSTREAM_RATE=off`, or delete the line | no cap (`off` pins it; a missing line lets Settings set a cap) |
 | `VAULT_UPSTREAM_POOL_HOSTS=` | `VAULT_UPSTREAM_POOL_HOSTS=off`, or delete the line | no pool hosts |

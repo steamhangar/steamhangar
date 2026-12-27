@@ -539,8 +539,10 @@ services:
       # unset = not set = the window stored in Settings, else 03:00-07:00.
       # The disabled scheduler is spelled `VAULT_SCHEDULE_WINDOW=off`; a
       # blank line no longer disables it (rc18 release note). This is the
-      # ONE download window: inside it automatic downloads at full speed,
-      # outside it no automatic downloads and vault-core's rate cap applies.
+      # ONE download window: inside it the sweep downloads at full speed,
+      # outside it there is no scheduled sweep and vault-core's rate cap
+      # applies. Downloads after a cache miss and finishing interrupted
+      # downloads still run.
       VAULT_SCHEDULE_WINDOW: ${VAULT_SCHEDULE_WINDOW-}
       # Manifest-based GC (WP 3.8b/3.12, api/README.md "The recently-stored
       # grace window" / "Auto-GC"). Defaults match vault-api's own built-in
