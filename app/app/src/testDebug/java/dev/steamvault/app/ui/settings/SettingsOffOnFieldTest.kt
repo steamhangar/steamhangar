@@ -1,0 +1,150 @@
+package dev.steamvault.app.ui.settings
+
+import android.app.Application
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import dev.steamvault.app.demo.DemoAboutRepository
+import dev.steamvault.app.demo.DemoScheduleRepository
+import dev.steamvault.app.demo.DemoState
+import dev.steamvault.app.demo.DemoSteamRelayRepository
+import dev.steamvault.app.net.model.SettingInfoOut
+import dev.steamvault.app.net.model.SettingsOut
+import dev.steamvault.app.repo.SettingsRepository
+import dev.steamvault.app.storage.InMemoryCredentialStore
+import dev.steamvault.app.ui.settings.logic.buildSettingsPatchDraft
+import dev.steamvault.app.ui.theme.SteamVaultTheme
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TestRule
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * WP FINISH-SWITCH-UI-1: the Off/On rows of the Download window panel.
+ * Semantics only, no screenshot and no golden. Set-up as in
+ * [SettingsExpertSwitchTest].
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class SettingsOffOnFieldTest {
+
+    @get:Rule(order = 0)
+    val hostActivity: TestRule = RegisterExpertSwitchHostActivityRule()
+
+    @get:Rule(order = 1)
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun `finish interrupted downloads is the second Off On row and sends the string false`() {
+        val controller = render(listOf(offOn(AUTO), offOn(FINISH)))
+        composeRule.onAllNodesWithText(FINISH_LABEL).assertCountEquals(1)
+        composeRule.onAllNodesWithText("Off").assertCountEquals(2)
+        choice("On", 1).assertIsSelected()
+        choice("Off", 1).assertIsNotSelected()
+
+        choice("Off", 1).performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        choice("Off", 1).assertIsSelected()
+        choice("On", 0).assertIsSelected()
+        assertEquals(mapOf<String, JsonElement?>(FINISH to JsonPrimitive("false")), patchOf(controller))
+    }
+
+    @Test
+    fun `reset shows the fallback and clears the stored value`() {
+        val stored = offOn(FINISH).copy(effective = JsonPrimitive(false), source = "db")
+        val controller = render(listOf(stored))
+        choice("Off", 0).assertIsSelected()
+
+        composeRule.runOnIdle { controller.resetDraft(FINISH) }
+        composeRule.waitForIdle()
+
+        choice("On", 0).assertIsSelected()
+        assertEquals(mapOf<String, JsonElement?>(FINISH to null), patchOf(controller))
+    }
+
+    @Test
+    fun `an older server without the key shows no row and no error`() {
+        val controller = render(listOf(offOn(AUTO)))
+        composeRule.onAllNodesWithText(FINISH_LABEL).assertCountEquals(0)
+        composeRule.onAllNodesWithText("Off").assertCountEquals(1)
+        assertNull(controller.loadError)
+    }
+
+    @Test
+    fun `read-only settings disable both choices`() {
+        render(listOf(offOn(FINISH)), readonly = true)
+        choice("Off", 0).assertIsNotEnabled()
+        choice("On", 0).assertIsNotEnabled()
+    }
+
+    private fun choice(label: String, row: Int): SemanticsNodeInteraction = composeRule.onAllNodesWithText(label)[row]
+
+    private fun patchOf(controller: SettingsController): Map<String, JsonElement?> =
+        buildSettingsPatchDraft(checkNotNull(controller.settingsResponse).settings, controller.drafts)
+
+    /** An editable default-on entry as `GET /v1/settings` sends it (a JSON boolean). */
+    private fun offOn(key: String) = SettingInfoOut(
+        key = key,
+        effective = JsonPrimitive(true),
+        source = "default",
+        fallback = JsonPrimitive(true),
+        applies = "next_sweep",
+        target = "api",
+    )
+
+    private fun render(settings: List<SettingInfoOut>, readonly: Boolean = false): SettingsController {
+        val demo = DemoState.fresh()
+        val controller = SettingsController(
+            OffOnFixedSettings(SettingsOut(readonly = readonly, settings = settings)),
+            DemoScheduleRepository(demo),
+            InMemoryCredentialStore(),
+            ExpertSwitchNoIdentity(),
+            ExpertSwitchStrings(),
+            DemoSteamRelayRepository(demo),
+            DemoAboutRepository(demo),
+        ).also { it.selectSection("window") }
+        composeRule.setContent {
+            SteamVaultTheme {
+                SettingsScreen(
+                    controller = controller,
+                    onSignInSteamClick = {},
+                    onReconnectClick = {},
+                    onDisconnected = {},
+                    onRequestNotificationPermission = {},
+                    demoMode = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000) { controller.settingsResponse != null && !controller.loading }
+        composeRule.waitForIdle()
+        assertEquals("precondition: the Download window panel is shown", "window", controller.section)
+        return controller
+    }
+
+    private companion object {
+        const val AUTO = "auto_complete_cached"
+        const val FINISH = "finish_interrupted_downloads"
+        const val FINISH_LABEL = "Finish interrupted downloads"
+    }
+}
+
+/** A settings answer that never changes. */
+private class OffOnFixedSettings(private val answer: SettingsOut) : SettingsRepository {
+    override suspend fun get(): SettingsOut = answer
+    override suspend fun patch(updates: Map<String, JsonElement?>): SettingsOut = answer
+}

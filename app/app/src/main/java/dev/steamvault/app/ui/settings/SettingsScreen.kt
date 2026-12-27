@@ -462,6 +462,15 @@ private fun SettingsForm(controller: SettingsController, sectionId: String) {
                         onSelect = { v -> controller.setDraft("sweep_include_cached", SettingDraft.Text(v)) },
                         onReset = { controller.resetDraft("sweep_include_cached") },
                     )
+                } else if (SettingsLayout.isOffOn(entry.key)) {
+                    val key = entry.key
+                    OffOnSettingField(
+                        entry = entry,
+                        draft = controller.drafts[key],
+                        readonly = response.readonly,
+                        onSelect = { v -> controller.setDraft(key, SettingDraft.Text(v)) },
+                        onReset = { controller.resetDraft(key) },
+                    )
                 } else if (entry.key == "webhook_events") {
                     WebhookEventsField(entry, controller.drafts["webhook_events"], response.readonly) { v ->
                         controller.setDraft("webhook_events", SettingDraft.EventsList(v))
@@ -826,6 +835,48 @@ private fun SweepIncludeCachedField(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (!readonly && canResetSetting(entry)) {
+            TextButton(onClick = onReset) { Text(stringResource(R.string.settings_reset)) }
+        }
+    }
+}
+
+/**
+ * An Off/On setting of the layout ([SettingsLayout.isOffOn], WP
+ * FINISH-SWITCH-UI-1): the segmented buttons of [SweepIncludeCachedField],
+ * with label and choices from [SettingsLayout.fieldMeta] and the explanation
+ * behind the row's (i). Sends the strings "true"/"false". After Reset it
+ * shows the value the setting falls back to, like [SettingTextField].
+ */
+@Composable
+private fun OffOnSettingField(
+    entry: SettingInfoOut,
+    draft: SettingDraft?,
+    readonly: Boolean,
+    onSelect: (String) -> Unit,
+    onReset: () -> Unit,
+) {
+    val meta = SettingsLayout.fieldMeta(entry.key)
+    val options = meta.options.orEmpty()
+    val current = when (draft) {
+        is SettingDraft.Text -> draft.value
+        is SettingDraft.Reset -> effectiveAsFieldText(entry.copy(effective = entry.fallback))
+        else -> effectiveAsFieldText(entry)
+    }
+    Column {
+        Text(meta.label)
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            options.forEachIndexed { index, (value, label) ->
+                SegmentedButton(
+                    colors = vaultSegmentedButtonColors(),
+                    selected = value == current,
+                    onClick = { onSelect(value) },
+                    enabled = !readonly,
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                ) { Text(label) }
+            }
+        }
+        Text(captionFor(entry), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (!readonly && canResetSetting(entry)) {
             TextButton(onClick = onReset) { Text(stringResource(R.string.settings_reset)) }
         }

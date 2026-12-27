@@ -257,7 +257,7 @@ private class ExpertSwitchRowsSettings(private val base: SettingsRepository) : S
     override suspend fun patch(updates: Map<String, JsonElement?>): SettingsOut = mark(base.patch(updates))
 }
 
-private class ExpertSwitchNoIdentity : SteamIdentityRepository {
+internal class ExpertSwitchNoIdentity : SteamIdentityRepository {
     override fun state(): SteamIdentityState = SteamIdentityState(null, null)
     override fun buildLoginUrl(vaultBaseUrl: String): String? = null
     override suspend fun completeLogin(rawCallbackUrl: String): SteamLoginResult = SteamLoginResult.Success("76561198042117903")
@@ -266,7 +266,7 @@ private class ExpertSwitchNoIdentity : SteamIdentityRepository {
     override fun signOut() {}
 }
 
-private class ExpertSwitchStrings : SettingsStrings {
+internal class ExpertSwitchStrings : SettingsStrings {
     override fun loadFailedFallback(cause: Throwable) = "load failed"
     override fun savedToast() = "saved"
     override fun saveFailedFallback() = "save failed"
@@ -279,7 +279,7 @@ private class ExpertSwitchStrings : SettingsStrings {
 /** Same reason as `GameCardInstalledSemanticsTest`'s rule: register the bare
  * host activity with Robolectric for the test only (order 0). Own name: a
  * private top-level class still takes a JVM class name in this package. */
-private class RegisterExpertSwitchHostActivityRule : TestRule {
+internal class RegisterExpertSwitchHostActivityRule : TestRule {
     override fun apply(base: Statement, description: Description): Statement = object : Statement() {
         override fun evaluate() {
             val app = RuntimeEnvironment.getApplication()

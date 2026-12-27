@@ -92,6 +92,7 @@ object SettingsLayout {
         "vault_name" to "vault",
         "schedule_window" to "window",
         "auto_complete_cached" to "window",
+        "finish_interrupted_downloads" to "window",
         "auto_gc" to "disk",
         "event_log_rotate_bytes" to "disk",
         "webhook_url" to "notify",
@@ -131,6 +132,7 @@ object SettingsLayout {
         "schedule_client_stale_days" to FieldMeta("Client staleness (days)", "Installed-games reports older than this are ignored by the sweep."),
         "sweep_include_cached" to FieldMeta("Include cached games in the sweep", "When on, the sweep also refreshes every game that already has content on disk, not only games a PC agent reports as installed.", listOf("false" to "Off", "true" to "On")),
         "auto_complete_cached" to FieldMeta("Complete cached games automatically", "Inside the download window, fetch the missing chunks of cached games the disk check found incomplete. Off: use Verify or Verify all.", listOf("false" to "Off", "true" to "On")),
+        "finish_interrupted_downloads" to FieldMeta("Finish interrupted downloads", "Finishes a Steam download that a PC left unfinished when it was switched off, and retries failed automatic prefills. The retries also need the cache-miss trigger.", listOf("false" to "Off", "true" to "On")),
         "auto_gc" to FieldMeta("Auto-GC after a prefill", "Garbage collection after each prefill. Dry run only reports what it would delete; Execute deletes chunks no game references any more, once the GC grace period has passed.", listOf("off" to "Off", "dry-run" to "Dry run", "execute" to "Execute")),
         "gc_grace_days" to FieldMeta("GC grace period (days)", "Unreferenced chunks stay protected this many days before GC may delete them."),
         "manifest_keep" to FieldMeta("Manifests kept per depot", "Archived manifests kept per depot."),
@@ -170,6 +172,9 @@ object SettingsLayout {
 
 
     fun fieldMeta(key: String): FieldMeta = FIELDS[key] ?: FieldMeta(key, "")
+
+    /** Whether [key] is a plain Off/On choice (web `kind: "segs"` with false/true). */
+    fun isOffOn(key: String): Boolean = FIELDS[key]?.options?.map { it.first } == listOf("false", "true")
 
     fun riskText(key: String): String = RISK[key] ?: RISK_FALLBACK
 
