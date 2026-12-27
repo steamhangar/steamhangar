@@ -757,8 +757,9 @@ docker compose stop vault-api vault-runner &&
   { echo "STOPPED: there is no usable backup" >&2; false; }
 ```
 
-It must end with `data/vault.db`. If it ends with `STOPPED`, delete the backup
-file if there is one; the message above that line names the cause. With no such
+It must end with `data/vault.db`. If it ends with `STOPPED`, delete the file
+this run wrote, if there is one (check its date and time), and keep older
+backups; the message above that line names the cause. With no such
 message, a container still uses the database:
 `docker ps --filter volume=steamhangar_vault-db` shows which one. Stop it and
 try again. **The file contains your Steam login:** keep it private.
