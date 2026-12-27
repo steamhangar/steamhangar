@@ -728,12 +728,93 @@ see ["Using a dedicated cache mount"](#using-a-dedicated-cache-mount) above):
 | `vault-settings` (D16c) | `/var/lib/vault-settings` in vault-api (rw, the only writer), `/etc/vault-settings` in vault-core (read-only, `nocopy`) | `core-settings.env`, the Settings values vault-core applies (core/README.md "Settings from vault-api") | **No** — vault-api rewrites it from `vault-db` at every start |
 | `vault-steamprefill-home` | `/opt/steamprefill/home` in **both** vault-api and vault-runner (WP S-2 — see `deploy/compose.yaml`'s comment on this mount for why vault-api still needs it even though SteamPrefill itself now runs in vault-runner: manifest ingestion stays vault-api-side and reads the `.cache/SteamPrefill/v1` files vault-runner writes under this same shared directory) | `HOME` for the container user — SteamPrefill's manifest/depot cache | **No** — regenerable, and it grows |
 
+### Back up
+
+Back up the two small volumes, always before an upgrade. Run the commands in
+`deploy/`. vault-api and vault-runner are stopped first, so that nothing
+writes to the database while it is copied.
+
+The volume names start with the compose project name, `steamhangar` by
+default. Look up yours with `docker volume ls --filter name=vault-db`; if it is
+not `steamhangar_vault-db`, change both names in every command below and under
+"Restore". This matters: `docker run -v` creates a volume it does not find, and
+you would back up an empty one. The `docker volume inspect` line stops the
+command instead. If you start the stack with `-p <name>`, add the same
+`-p <name>` to every `docker compose` command here.
+
+<!-- verify-stack.sh step 6m runs this block as it stands: backup -->
 ```bash
-# back up the two small ones
-docker run --rm -v steamhangar_vault-db:/data:ro \
-                -v steamhangar_vault-steamprefill:/cfg:ro \
-                -v "$PWD:/backup" alpine:3.23.5 \
-                tar czf /backup/steamhangar-state-$(date +%F).tar.gz /data /cfg
+file=steamhangar-state-$(date +%F-%H%M).tar.gz
+docker compose stop vault-api vault-runner &&
+  docker volume inspect steamhangar_vault-db steamhangar_vault-steamprefill > /dev/null &&
+  in_use=$(docker ps -q --filter volume=steamhangar_vault-db) &&
+  test -z "$in_use" &&
+  (umask 077
+   docker run --rm -v steamhangar_vault-db:/data:ro \
+                   -v steamhangar_vault-steamprefill:/cfg:ro \
+                   alpine:3.23.5 tar czf - /data /cfg > "$file") &&
+  gzip -t "$file" && tar tzf "$file" data/vault.db ||
+  { echo "STOPPED: there is no usable backup" >&2; false; }
+```
+
+It must end with `data/vault.db`. If it ends with `STOPPED`, delete the backup
+file if there is one; the message above that line names the cause. With no such
+message, a container still uses the database:
+`docker ps --filter volume=steamhangar_vault-db` shows which one. Stop it and
+try again. **The file contains your Steam login:** keep it private.
+
+Then go on with the upgrade, or start the two services again:
+
+```bash
+docker compose start vault-api vault-runner
+```
+
+### Restore, or go back to an older version
+
+An older vault-api refuses a database that a newer one has upgraded, so going
+back means restoring the backup from before the upgrade. Everything the server
+recorded after that backup is lost; the cache itself stays. Only the database
+is restored, the Steam login stays as it is now.
+
+Put the backup file in `deploy/`, set its name in the first line, and run:
+
+<!-- verify-stack.sh step 6m runs this block as it stands: restore -->
+```bash
+file=steamhangar-state-2026-01-31-1200.tar.gz
+docker compose stop vault-api vault-runner &&
+  docker volume inspect steamhangar_vault-db > /dev/null &&
+  in_use=$(docker ps -q --filter volume=steamhangar_vault-db) &&
+  test -z "$in_use" &&
+  docker run --rm -v steamhangar_vault-db:/data -v "$PWD:/backup:ro" \
+    alpine:3.23.5 sh -ec '
+      trap "rm -rf /data/.restore" EXIT
+      gzip -t "/backup/$1"
+      rm -rf /data/.restore
+      mkdir /data/.restore
+      tar xzf "/backup/$1" -C /data/.restore data
+      test -s /data/.restore/data/vault.db
+      chown 101:101 /data /data/.restore/data/vault.db*
+      rm -f /data/vault.db /data/vault.db-wal /data/vault.db-shm
+      mv /data/.restore/data/vault.db* /data/
+      echo "database restored"
+    ' sh "$file" ||
+  { echo "STOPPED: the database was not restored" >&2; false; }
+```
+
+It must end with `database restored`. If it ends with `STOPPED`, do not start an
+older version yet; find the cause as described under "Back up". The old database is only removed once the
+backup is unpacked and holds a `vault.db`; with a missing or damaged file the
+command stops before that and nothing changes. (`101:101` is the user the two
+containers run as.)
+
+If you deleted games from the cache after the backup, delete them once more
+before you prefill them again.
+
+To go back to an older version, set it in `deploy/.env` now, for example
+`VAULT_IMAGE_TAG=0.1.0-rc24.1`. Then start:
+
+```bash
+docker compose up -d
 ```
 
 ### Why SteamPrefill gets a HOME volume
@@ -1409,7 +1490,7 @@ a blank line used to select a behaviour; write `off` for it now:
 
 | Before rc18 | rc18 and later | Meaning |
 |-------------|----------------|---------|
-| `VAULT_SCHEDULE_WINDOW=` | `VAULT_SCHEDULE_WINDOW=off` | no download window: no automatic downloads, the rate cap applies around the clock |
+| `VAULT_SCHEDULE_WINDOW=` | `VAULT_SCHEDULE_WINDOW=off` | no download window: no scheduled sweep, the rate cap applies around the clock. Downloads after a cache miss and finishing interrupted downloads still run |
 | `VAULT_UPSTREAM_EDGE=` | `VAULT_UPSTREAM_EDGE=off` | legacy per-name pool (the ADR-0021 rollback switch) |
 | `VAULT_UPSTREAM_RATE=` | `VAULT_UPSTREAM_RATE=off`, or delete the line | no cap (`off` pins it; a missing line lets Settings set a cap) |
 | `VAULT_UPSTREAM_POOL_HOSTS=` | `VAULT_UPSTREAM_POOL_HOSTS=off`, or delete the line | no pool hosts |
@@ -1479,7 +1560,9 @@ to `schema_version` N and you then start an *older* image that only knows
 N-1, vault-api raises `RuntimeError` and refuses to start rather than operate
 on a schema it does not understand. That is intentional (silent data damage is
 worse than a failed start), but it means: **back up the `vault-db` volume
-before an upgrade** if you might want to roll back.
+before an upgrade** if you might want to roll back. The tested commands for both
+directions are under [Back up](#back-up) and
+[Restore](#restore-or-go-back-to-an-older-version).
 
 **Do not scale vault-api.** Exactly one process may own the database: it runs a
 single job worker and, at startup, fails any job still marked `running` as a

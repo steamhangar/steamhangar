@@ -172,10 +172,9 @@ export const FIELD_META = Object.freeze({
     label: "Download window",
     placeholder: "03:00-07:00, or off to disable",
     help:
-      "One window for automatic downloads and bandwidth. Inside it, automatic downloads run at full speed. " +
-      "Outside it, no automatic downloads start and the upstream (WAN) rate cap applies. Overnight windows are allowed " +
-      "(22:00-06:00). off (or an empty field) turns the scheduler off; the upstream rate cap then applies around the clock. " +
-      "Times are in the server's time zone. Reset goes back to the default window.",
+      "Inside this window (server time, may run overnight) the scheduled sweep downloads at full speed; " +
+      "outside it, or with off (an empty field means off too), there is no sweep and the upstream (WAN) rate cap applies. " +
+      "Downloads after a cache miss and finishing interrupted downloads can still start.",
   },
   schedule_interval_minutes: {
     label: "Sweep interval (minutes)",
