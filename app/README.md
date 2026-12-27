@@ -3769,10 +3769,11 @@ Unconfirmed by sight, all real for this WP specifically:
   background chip of its own, unlike the capsule pill) — a bright cover
   could wash out the `onSurfaceVariant`/`error` text color choice.
 - TalkBack behavior on the `sweep_include_cached` `SingleChoiceSegmentedButtonRow`
-  — it currently carries no explicit `Modifier.semantics { }` group
-  wiring (no `role="group"`/`aria-labelledby` equivalent the way the web
-  port's `<div role="group" aria-labelledby=...>` does), so TalkBack's
-  actual announcement for this control is unverified.
+  — since FINISH-SWITCH-UI-1 each segment of this row and of the other
+  Off/On rows carries the setting's name in its `contentDescription`
+  ("Include cached games in the sweep, Off"; pinned in
+  `SettingsOffOnFieldTest`). The announcement on a real device is still
+  unverified.
 - Whether the detail sheet's job-control/delete/GC action row still lands
   above the fold once the new installed-state lines push it down on a
   typical phone screen height.

@@ -1465,10 +1465,13 @@ is done, tick it HERE, not in the archive.
     the serving URL/port); pin a fixed URL in the case. Android
     Downloads note does not read `auto_complete_cached` yet (says
     "complete automatically" when off).
-    Also Android: the setting renders as a free-text field, not an
-    Off/On toggle (`SettingsScreen.kt:316-341` special-cases only
-    auto_gc, sweep_include_cached, webhook_events); Android demo
-    (`DemoState.kt` ~920, `scheduleOut()`) lacks `auto_complete_cached`.
+    Also Android: ~~the setting renders as a free-text field, not an
+    Off/On toggle~~ (fixed in FINISH-SWITCH-UI-1); the Android demo
+    (`DemoState.kt` `SETTINGS_SPECS`, `scheduleOut()`) lacks
+    `auto_complete_cached`, and `SETTINGS_SPECS` also lacks
+    `finish_interrupted_downloads`.
+  - [ ] nit (FINISH-SWITCH-UI-1 review): `log_level` is a text field in
+    the app, segments on the web.
   - [ ] nit (MOBILE-1b review): real "Download app" button state is in
     no golden (pairing cases render the demo note); no real-device
     check of safe-area insets yet.
