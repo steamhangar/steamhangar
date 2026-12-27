@@ -3545,11 +3545,26 @@ another one of the list is queued, running or paused for client priority.
   closed as `not_cached` opens again when the offline PC has the game as new.
 
 Waiting uses no attempt. The log says once per game what it waits for,
-except for the PC to go offline and for the window. A failed job is retried after 15 minutes, 1, 4 and 12
-hours under the same rules, at most five attempts; after giving up there is one
-more try each time the PC was used again and went offline. A game whose prefill
-was cancelled by hand, or that was deleted from the cache, is not started again
-while a PC keeps listing it. A renamed PC's old name counts as offline until it
+except for the PC to go offline and for the window. A failed job is retried after
+15 minutes, 1, 4 and 12 hours, at most five attempts. These are the earliest
+times: a retry follows the same rules, so it also waits for the PC to be
+offline, for the space and, for a new game, for the window, and the five
+attempts can spread over several nights. After giving up there is one more try
+each time the PC was used again and went offline.
+
+**Stopping one game.** Cancel its prefill, or delete the game from the cache. It
+is then not started again while a PC keeps listing it. That also holds when no
+PC has listed the game yet, if one does within 30 minutes after the cancel or
+the deletion (WP FINISH-EARLY-CANCEL-1; a PC reports every 10 minutes by
+default, with an interval above 30 minutes this may be missed). After that, or
+once no PC lists the game any more, a new listing counts as a new download. A
+new cache miss triggers a prefill as before. Between two attempts there is no
+job to cancel: start a prefill of the game by hand and cancel it, or delete the
+game from the cache. The other side of this rule: a download started anew on a
+PC within those 30 minutes is not finished either, for as long as a PC lists it,
+unless a cache miss triggers a prefill. A cancel is lost if its job is deleted
+from the history before the PC's first report, or if vault-api restarts while
+the job is being cancelled (it then counts as a failed attempt). A renamed PC's old name counts as offline until it
 is deleted (`DELETE /v1/clients/{client_id}`) or stale.
 
 **Switch (WP FINISH-SWITCH-API-1).** Settings key `finish_interrupted_downloads`, env
@@ -3571,7 +3586,8 @@ the miss trigger as well.
   game deleted from the cache is still taken off the list. Switched on again,
   they continue where they were: the outcome of the newest job is read first,
   and a retry that became due in the meantime starts. Prefills triggered while
-  it was off are not watched, unless the game already had an open row.
+  it was off are not watched, unless the game already had an open row. A cancel
+  made while it was off counts only if it is at most 30 minutes old by then.
 - With only the miss trigger off, an open retry waits until it is on again. If a
   PC lists that game as unfinished, it may start under the rules above. An
   update of an uncached game does not end such a retry here; the cache is then
@@ -4892,7 +4908,8 @@ and uses up one of them); then vault-api gives up and logs one warning. A later 
   running or paused for client priority. A job paused by hand does not block
   the retries of other games.
 - A manual Retry or a sweep job for the same game is taken over and counts.
-  `done` and `not_owned` end the row; so does a cancel.
+  `done` and `not_owned` end the row; so does a cancel. While a retry waits there
+  is no job to cancel: start a prefill by hand and cancel it.
 - A game deleted from the cache (`DELETE /v1/cache/{appid}`, also as a package
   of a grouped delete or when a depot could not be removed) is not loaded again
   by a retry. A new miss triggers as usual.
@@ -4904,8 +4921,10 @@ and uses up one of them); then vault-api gives up and logs one warning. A later 
   from the history before its outcome was read. That
   includes a job cancelled by hand and then deleted from the history within the
   same minute: it is retried.
-- Each retry is a normal prefill job, so client priority applies, and up to
-  five failed jobs (and `job.error` webhooks, if set) can appear for one game.
+- Each retry is a normal prefill job, so client priority applies. Up to five
+  failed jobs (and `job.error` webhooks, if set) can appear per cache miss or
+  unfinished download, plus one per later session of a PC that still lists the
+  game as unfinished.
 - On when both the miss trigger and `finish_interrupted_downloads` are on
   (WP FINISH-SWITCH-API-1, see "Unfinished downloads in agent reports"). Waiting
   retries are kept and continue when they are turned on again.

@@ -72,6 +72,12 @@ STATE_UNLISTED = "unlisted"
 #: How long a start for a PC is remembered (``first_started_at``).
 STARTED_WINDOW = timedelta(hours=24)
 
+#: FINISH-EARLY-CANCEL-1: a prefill cancelled by hand, or a game deleted from the
+#: cache, up to this long before a PC first lists the game still counts. A PC
+#: reports every 10 minutes by default, so this covers a missed report too, and it
+#: ends soon enough for a download started anew later the same day.
+CANCEL_HOLDS = timedelta(minutes=30)
+
 #: Games started for PCs within ``STARTED_WINDOW``, retries aside.
 MAX_STARTS = 3
 
@@ -198,21 +204,29 @@ def cancel_deleted(conn: sqlite3.Connection, appids: Collection[int]) -> list[in
     ``apps.status`` cannot replace this call: a partly failed deletion leaves
     'error', exactly like a failed prefill. A ``gave_up`` row is closed for
     good too, and so is a ``not_cached`` one, so the PC part's reopening rules
-    cannot bring the game back.
-    Returns the apps whose row was closed.
+    cannot bring the game back. Every other app gets a ``cancelled`` row as well,
+    kept for ``CANCEL_HOLDS`` (``_remove``), for a PC that has not reported the
+    game yet.
+    Returns the apps something was still waiting for.
     """
     if not appids:
         return []
     marks = ", ".join("?" for _ in appids)
     with jobs.immediate_transaction(conn):
         rows = conn.execute(
-            f"UPDATE finish_list SET state = ?, closed_at = ? "
-            f"WHERE appid IN ({marks}) AND state IN (?, ?, ?) RETURNING appid",
-            (
-                STATE_CANCELLED, jobs.utcnow_iso(), *appids,
-                STATE_OPEN, STATE_GAVE_UP, STATE_NOT_CACHED,
-            ),
+            f"SELECT appid FROM finish_list WHERE appid IN ({marks}) AND state IN (?, ?, ?)",
+            (*appids, STATE_OPEN, STATE_GAVE_UP, STATE_NOT_CACHED),
         ).fetchall()
+        now = jobs.utcnow_iso()
+        conn.executemany(
+            """
+            INSERT INTO finish_list (appid, source, state, added_at, closed_at, attempts)
+            VALUES (?, ?, ?, ?, ?, 0)
+            ON CONFLICT(appid) DO UPDATE SET
+                state = excluded.state, closed_at = excluded.closed_at
+            """,
+            [(appid, SOURCE_AGENT, STATE_CANCELLED, now, now) for appid in appids],
+        )
     cancelled = sorted(int(row["appid"]) for row in rows)
     if cancelled:
         logger.info(
@@ -280,16 +294,39 @@ def _combine(entries: list[_Entry]) -> _Listing:
     )
 
 
+def _just_now(moment: object, now: datetime) -> bool:
+    """Within ``CANCEL_HOLDS``? Either side of ``now``, which is the start of the
+    tick: a deletion during a long tick is newer."""
+    at = jobs.parse_utc_iso(str(moment)) if moment is not None else None
+    return at is not None and abs(now - at) < CANCEL_HOLDS
+
+
+def _just_cancelled(conn: sqlite3.Connection, appid: int, now: datetime) -> bool:
+    """Was the app's newest prefill cancelled by hand just now?"""
+    job = conn.execute(
+        "SELECT status, finished_at FROM jobs WHERE appid = ? AND type = ? "
+        "ORDER BY id DESC LIMIT 1",
+        (appid, jobs.JOB_TYPE_PREFILL),
+    ).fetchone()
+    return (
+        job is not None
+        and job["status"] == jobs.STATUS_CANCELLED
+        and _just_now(job["finished_at"], now)
+    )
+
+
 def _feed_clients(
     conn: sqlite3.Connection, listings: dict[int, _Listing], now: datetime
 ) -> None:
     """Open a row for every listed app that has none, and reopen a row that
     gave up once somebody uses the PC again, or that was closed as an update of
-    an uncached game once the offline PC has the game as new. Every other row
+    an uncached game once the offline PC has the game as new. A new row starts as
+    ``cancelled`` when the game's prefill was just cancelled. Every other row
     stays as it is; a ``miss`` row in particular keeps its source."""
     if not listings:
         return
     opened: list[int] = []
+    refused: list[int] = []
     reopened: list[int] = []
     with jobs.immediate_transaction(conn):
         rows = {
@@ -303,18 +340,26 @@ def _feed_clients(
                 # Listed (again): a new count. first_started_at is kept, so a
                 # listing that comes and goes cannot get around the daily cap
                 # (``_waits_for``).
+                cancelled = _just_cancelled(conn, appid, now)
                 conn.execute(
                     """
-                    INSERT INTO finish_list (appid, source, state, added_at, attempts)
-                    VALUES (?, ?, ?, ?, 0)
+                    INSERT INTO finish_list
+                        (appid, source, state, added_at, closed_at, attempts)
+                    VALUES (?, ?, ?, ?, ?, 0)
                     ON CONFLICT(appid) DO UPDATE SET
                         source = excluded.source, state = excluded.state,
                         added_at = excluded.added_at, attempts = excluded.attempts,
-                        job_id = NULL, next_try_at = NULL, closed_at = NULL
+                        job_id = NULL, next_try_at = NULL, closed_at = excluded.closed_at
                     """,
-                    (appid, SOURCE_AGENT, STATE_OPEN, jobs.to_utc_iso(now)),
+                    (
+                        appid,
+                        SOURCE_AGENT,
+                        STATE_CANCELLED if cancelled else STATE_OPEN,
+                        jobs.to_utc_iso(now),
+                        jobs.to_utc_iso(now) if cancelled else None,
+                    ),
                 )
-                opened.append(appid)
+                (refused if cancelled else opened).append(appid)
             elif (
                 row["state"] == STATE_GAVE_UP
                 and row["closed_at"] is not None
@@ -342,20 +387,28 @@ def _feed_clients(
             "finish-list: unfinished on a PC: new %s, open again %s.",
             agent_reports.sample_ids(opened), agent_reports.sample_ids(reopened),
         )
+    if refused:
+        logger.info(
+            "finish-list: unfinished on a PC, but not finished here: %s, the prefill "
+            "was cancelled shortly before.", agent_reports.sample_ids(refused),
+        )
 
 
 def _remove(conn: sqlite3.Connection, listed: Collection[int], now: datetime) -> None:
     """Drop the rows no PC lists any more, except open ``miss`` rows. A row
-    started for a PC in the last 24 hours stays as ``unlisted`` until then."""
+    started for a PC in the last 24 hours stays as ``unlisted`` until then, and
+    a ``cancelled`` one as it is for ``CANCEL_HOLDS``."""
     remembered = jobs.to_utc_iso(now - STARTED_WINDOW)
     with jobs.immediate_transaction(conn):
         for row in conn.execute(
-            "SELECT appid, source, state, first_started_at FROM finish_list"
+            "SELECT appid, source, state, closed_at, first_started_at FROM finish_list"
         ).fetchall():
             appid = int(row["appid"])
             if appid in listed or (
                 row["source"] == SOURCE_MISS and row["state"] == STATE_OPEN
             ):
+                continue
+            if row["state"] == STATE_CANCELLED and _just_now(row["closed_at"], now):
                 continue
             started = row["first_started_at"]
             if started is None or not remembered < str(started) <= jobs.to_utc_iso(now):

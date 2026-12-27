@@ -868,7 +868,9 @@ learns which games somebody has only started to install. The field appears in
 no API answer and holds no path, file name or Steam account. It is stored and
 deleted with the report; the bare app id is also in `finish_list` until no PC
 lists the game any more (up to 24 hours longer if it was started for a PC) and
-in the server log.
+in the server log. The app id of a game deleted from the cache, or of a
+cancelled automatic prefill, stays in `finish_list` for 30 minutes, also when no
+PC ever listed it.
 
 **The plain access logs carry the same addresses (WP D15a).** Every line of
 vault-core's human-readable `vault` access log (port 80, on stdout, i.e.
