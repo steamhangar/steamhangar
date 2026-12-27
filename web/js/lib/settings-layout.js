@@ -66,6 +66,7 @@ const NORMAL_PLACEMENT = Object.freeze({
   vault_name: "vault",
   schedule_window: "window",
   auto_complete_cached: "window",
+  finish_interrupted_downloads: "window",
   auto_gc: "disk",
   event_log_rotate_bytes: "disk",
   webhook_url: "notify",
@@ -201,6 +202,18 @@ export const FIELD_META = Object.freeze({
       ["true", "On"],
     ],
     help: "Inside the download window, fetch the missing chunks of cached games the disk check found incomplete. Off: use Verify or Verify all.",
+  },
+  // FINISH-SWITCH-UI-1: the Android app shows the same label and help text.
+  finish_interrupted_downloads: {
+    label: "Finish interrupted downloads",
+    kind: "segs",
+    options: [
+      ["false", "Off"],
+      ["true", "On"],
+    ],
+    help:
+      "Finishes a Steam download that a PC left unfinished when it was switched off, and retries failed automatic prefills. " +
+      "The retries also need the cache-miss trigger.",
   },
   auto_gc: {
     label: "Auto-GC after a prefill",
