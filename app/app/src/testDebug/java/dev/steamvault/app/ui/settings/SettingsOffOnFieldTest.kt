@@ -31,13 +31,22 @@ import org.junit.rules.TestRule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * WP FINISH-SWITCH-UI-1: the Off/On rows of the Download window panel.
  * Semantics only, no screenshot and no golden. Set-up as in
  * [SettingsExpertSwitchTest].
+ *
+ * NATIVE graphics, because of the tap: the first and last segment round only
+ * two corners, so Compose hit-tests their clip with `Path.op`. LEGACY
+ * graphics does not implement `Path.op` (the result is always empty), and a
+ * tap on such a segment never arrives. The window stays at Robolectric's
+ * short default (320x470dp), so the tap also covers a row that has to be
+ * scrolled into view.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = Application::class)
 class SettingsOffOnFieldTest {
 
@@ -58,9 +67,13 @@ class SettingsOffOnFieldTest {
         choice("Off", 1).performScrollTo().performClick()
         composeRule.waitForIdle()
 
+        assertEquals(
+            "the tap on Off reached the setting",
+            mapOf<String, JsonElement?>(FINISH to JsonPrimitive("false")),
+            patchOf(controller),
+        )
         choice("Off", 1).assertIsSelected()
         choice("On", 0).assertIsSelected()
-        assertEquals(mapOf<String, JsonElement?>(FINISH to JsonPrimitive("false")), patchOf(controller))
     }
 
     @Test
