@@ -1472,6 +1472,8 @@ is done, tick it HERE, not in the archive.
     `finish_interrupted_downloads`.
   - [ ] nit (FINISH-SWITCH-UI-1 review): `log_level` is a text field in
     the app, segments on the web.
+  - [ ] nit (FINISH-SWITCH-UI-1): the segments of the app's Auto-GC row
+    speak only "Off", "Dry run" and "Execute", not the setting's name.
   - [ ] nit (MOBILE-1b review): real "Download app" button state is in
     no golden (pairing cases render the demo note); no real-device
     check of safe-area insets yet.
