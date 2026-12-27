@@ -183,8 +183,10 @@ def test_a_later_miss_starts_the_count_over(settings, conn) -> None:
 def test_a_final_outcome_closes_and_removes_the_row(settings, conn, status, state) -> None:
     finish(conn, trigger(conn, settings), status)
     assert tick(conn, settings, T0) == finish_list.TickResult(closed=((APP, state),))
-    assert row(conn) is None
+    # A cancel is remembered for a while (FINISH-EARLY-CANCEL-1).
+    assert (row(conn) is not None) is (state == "cancelled")
     assert tick(conn, settings, T0 + timedelta(days=2)) == finish_list.TickResult()
+    assert row(conn) is None
     assert job_count(conn) == 1
 
 
@@ -424,7 +426,8 @@ def test_an_app_that_became_a_tool_app_is_closed_and_blocks_nothing(
     monkeypatch.setattr(tool_apps, "TOOL_APPS", {APP: tool_apps.TOOL_APPS[228980]})
     due = T0 + timedelta(hours=1)
     assert tick(conn, settings, due).started == APP2
-    tick(conn, settings, due + MIN)
+    assert row(conn, APP)["state"] == "cancelled"  # type: ignore[index]
+    tick(conn, settings, due + timedelta(hours=1))
     assert row(conn, APP) is None
     assert newest(conn, APP) == 1
 
@@ -633,7 +636,8 @@ def test_given_up_is_closed_for_good_and_other_rows_stay(settings, conn) -> None
     assert finish_list.cancel_deleted(conn, [1, 2, 3]) == [1, 2]
     assert finish_list.cancel_deleted(conn, []) == []
     states = dict(conn.execute("SELECT appid, state FROM finish_list").fetchall())
-    assert states == {1: "cancelled", 2: "cancelled", 3: "done", 4: "open"}
+    # A finished one is marked too, for a PC that lists the game only later.
+    assert states == {1: "cancelled", 2: "cancelled", 3: "cancelled", 4: "open"}
 
 
 @pytest.mark.parametrize("broken", [False, True])
