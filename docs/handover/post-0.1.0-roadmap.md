@@ -2694,12 +2694,13 @@ FINISH-AGENT-1 in parallel. Added 2026-12-27: FINISH-SWITCH-API-1 (one setting,
 api), then FINISH-SWITCH-UI-1 (its switch in web and app), and the rule change of
 FINISH-MIXED-1 Weg B in the start rules of -1d. FINISH-VERIFY-1 last.
 Status 2026-12-26: -1b, -1c, -1d and the agent package are built and reviewed
-(PASS) and merged on the branch `wp/rc25-wave1` only. Still open before
-`main`: the exception text (accepted 2026-12-27, ADR-0032 gets the amended
-wording first), the packages added 2026-12-27, the measurement (M1, M5),
-FINISH-VERIFY-1.
-- **FINISH-MEASURE-1 (operator, needs a Windows PC)**: what Steam writes
-  while a download runs; M1 and M5 gate -1c, -1d and the agent package.
+(PASS). Status 2026-12-27: exception text, the packages added that day and the
+measurement (M1, M5) are done, so rc25 may go to `main`. Open: FINISH-VERIFY-1
+after the rollout.
+- **FINISH-MEASURE-1 (done 2026-12-27)**: M1 and M5 passed, results in
+  ADR-0032. M2, M3, M4 and M6 were not measured.
+- **FINISH-FIXTURE-1 (test, S, nit):** add the measured 1042 (bit 16 set, nested
+  `BytesToDownload` after a Steam exit) as an agent fixture and an api rule case.
 Follow-ups, not in rc25: **FINISH-ORIGIN-1** (show why a job started; web and
 app, own exception), **FINISH-GAP-1** (a download started less than about 10
 minutes before the shutdown is not reported).

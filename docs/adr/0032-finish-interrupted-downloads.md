@@ -1,7 +1,7 @@
 # ADR-0032: Finish Steam downloads a PC started and did not complete
 
-Status: Accepted 2026-12-27 with the exception as amended below; the PC part is
-released only after the measurement (M1, M5)
+Status: Accepted 2026-12-27 with the exception as amended below; the PC part was
+releasable only after the measurement (M1, M5), which passed on 2026-12-27
 
 Date: 2026-12-25
 
@@ -128,7 +128,8 @@ foreach ($lib in $libs) {
 }
 ```
 
-The command was written on Linux and has not been run on Windows.
+The command was run on a Windows PC on 2026-12-27 (as a function; for the
+update without the last three lines) and works.
 
 | Run it | Answers |
 |---|---|
@@ -143,6 +144,26 @@ M1 and M5 gate the merge of the PC part, not its coding. If a flag means
 something else than assumed, only one server-side function changes. If Steam
 does not write the file during a download at all (assumption 1), no server
 rule helps; the PC part would need another source on the PC and a new design.
+
+### Results (2026-12-27, one Windows PC, download limit on)
+
+| Run | StateFlags | BytesToDownload | Notes |
+|---|---|---|---|
+| M1, first reading | 1042 (1024 + 16 + 2) | 62773015344 | file written 50 s earlier; has a name |
+| M1, 11 minutes later, still running | 1042 | same | file not written again since the first reading |
+| Steam exited during that download | 1042 | same at the top level | file written on exit, now with BytesDownloaded 3613492192, UpdateResult 4 |
+| M5, update of an installed game | 1030 (1024 + 4 + 2) | 13767977488 | one reading, BytesDownloaded still 0; has a name |
+
+- **Go.** Assumption 1 holds: the state is on disk while the download runs.
+  Assumption 2 holds for a new game and for an update, assumption 5 for both.
+- Bit 16 (Locked) was set for the new game. The rule ignores it, so nothing
+  changes.
+- Exiting Steam keeps bit 1024 and does not set 512. On exit Steam also writes
+  nested `BytesToDownload` entries; the agent reads only the top-level one.
+- Progress is not written while the download runs, so BytesDownloaded in a
+  report can be 0 although much is loaded. This design does not use it.
+- Not measured: M2 (Windows shutdown), M3, M4, M6. Assumption 3 and the pause
+  bit stay assumptions. FINISH-VERIFY-1 covers the shutdown.
 
 ## What counts as "started and not finished"
 
@@ -634,7 +655,7 @@ Order: FINISH-MEASURE-1, FINISH-API-1b and FINISH-AGENT-1 in parallel, then 1c
 and 1d one after the other (same module), then FINISH-VERIFY-1. If 1c turns
 out larger than 2 hours, schema and field are split off first.
 
-**Gate:** 1c, 1d and FINISH-AGENT-1 may be coded before the measurement but are
+**Gate (passed 2026-12-27):** 1c, 1d and FINISH-AGENT-1 may be coded before the measurement but are
 merged only after M1 (go) and M5. If M1 says no-go, v36 and the field are
 dropped and rc25 ships 1b, which is useful alone and needs no new agent.
 

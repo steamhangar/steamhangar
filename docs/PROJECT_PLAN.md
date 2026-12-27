@@ -549,7 +549,8 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       - [x] ADR-0032 gets the amended exception text before the merge
       - [x] FINISH-EARLY-CANCEL-1, BACKUP-RESTORE-1 (documented restore, run
         by `verify full`), release notes
-      - [ ] FINISH-MEASURE-1 (operator; M1 and M5), then merge to `main`
+      - [x] FINISH-MEASURE-1 (operator; M1 and M5 passed 2026-12-27), then
+        merge to `main`
       - [ ] FINISH-MIXED-2 (open decision, does not block)
       - [ ] tag v0.1.0-rc25, then FINISH-VERIFY-1 on a real PC
     - versions after `v0.1.0` (order decided 2026-12-27, ADR-0029
