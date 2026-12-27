@@ -2605,29 +2605,41 @@ say '"Restore, or go back to an older version") and run as they stand. Changed'
 say "are only the volume prefix (steamhangar_ -> ${PROJECT}_), the compose flags"
 say 'of this run and the name of the backup file.'
 
+# SHA-256 of each README block, unmodified. The substitutions below only keep
+# THIS text away from a real `steamhangar` project on the same host, so a
+# changed block must not run. Before you store a new value, read the block and
+# check that every docker command in it still ends up on $PROJECT.
+BR_SHA_BACKUP=3d349800062677fde643848da0cb6cd853bbfe61e8974eb5921d9afd705fb0ee
+BR_SHA_RESTORE=a7d24e56868d52bcfd25abe4bcd51fcec50fcc7735503dd7172d49cb7f7bc6cd
+
 # br_block <name> <volume prefix> [backup file]: write the README block marked
-# <name> to $work/br/<name>.sh. Returns 1 (and writes nothing runnable) when the
-# block is missing or still names a volume of a real `steamhangar` project.
+# <name> to $work/br/<name>.sh. Reports a failed check, returns 1 and leaves
+# nothing runnable when the block is not the pinned one.
 br_block() {
+    rm -f "$work/br/$1.sh"
+    case "$1" in
+        backup) br_want=$BR_SHA_BACKUP ;;
+        *) br_want=$BR_SHA_RESTORE ;;
+    esac
     awk -v marker="<!-- verify-stack.sh step 6m runs this block as it stands: $1 -->" '
         $0 == marker { found = 1; next }
         found && $0 == "```bash" { inside = 1; next }
         inside && $0 == "```" { exit }
-        inside { print }' "$repo_root/deploy/README.md" \
-        | sed -e "s|steamhangar_|$2_|g" \
-              -e "s|docker compose |docker compose --env-file '$env_file' -f '$compose_file' -p '$PROJECT' |" \
-              ${3:+-e "s|^file=.*|file=$3|"} > "$work/br/$1.tmp"
-    if [ ! -s "$work/br/$1.tmp" ] || grep -q 'steamhangar_' "$work/br/$1.tmp" \
-        || ! grep -q "$2_vault-db:/data" "$work/br/$1.tmp"; then
-        rm -f "$work/br/$1.tmp" "$work/br/$1.sh"
+        inside { print }' "$repo_root/deploy/README.md" > "$work/br/$1.raw"
+    br_got=$(sha256sum < "$work/br/$1.raw" | cut -d' ' -f1)
+    if [ "$br_got" != "$br_want" ]; then
+        bad "the $1 block in deploy/README.md is not the pinned one (sha256 $br_got): not run. Look at the block before you change the value in verify-stack.sh"
         return 1
     fi
-    mv "$work/br/$1.tmp" "$work/br/$1.sh"
+    sed -e "s|steamhangar_|$2_|g" \
+        -e "s|docker compose |docker compose --env-file '$env_file' -f '$compose_file' -p '$PROJECT' |" \
+        ${3:+-e "s|^file=.*|file=$3|"} "$work/br/$1.raw" > "$work/br/$1.sh"
 }
 # br_run <name>: run that block in $work/br (the README's deploy/), print its
 # output, set $br_out and $br_rc.
 br_run() {
-    br_out=$(cd "$work/br" && sh "./$1.sh" 2>&1; echo "exit=$?")
+    br_out=$(unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES
+        cd "$work/br" && sh "./$1.sh" 2>&1; echo "exit=$?")
     printf '%s\n' "$br_out" | sed 's/^/    /'
     br_rc=${br_out##*exit=}
 }
@@ -2645,6 +2657,11 @@ br_mapping() { curl -s --max-time 10 -H "X-Api-Key: $TEST_API_KEY" "$API_URL/v1/
 
 mkdir "$work/br"
 assert_contains "$(br_put 99994297 4297)" '"depotid":99994297' "a mapping is stored before the backup"
+if [ -n "$(docker ps -q --filter "volume=${PROJECT}_vault-db")" ]; then
+    ok "docker ps --filter volume= finds the running containers (the README's check that nothing uses the database)"
+else
+    bad "docker ps --filter volume= does not find the running containers"
+fi
 
 say ''
 say '--- a wrong project name: refused, and no empty volume is created ---'
@@ -2658,8 +2675,6 @@ if br_block backup "$PROJECT-absent"; then
         ok "no volume $PROJECT-absent_vault-db was created"
     fi
     rm -f "$work/br/"*.tar.gz
-else
-    bad "deploy/README.md has no usable backup block"
 fi
 
 say ''
@@ -2671,8 +2686,6 @@ if br_block backup "$PROJECT"; then
     assert_contains "$br_out" "data/vault.db" "the documented check lists data/vault.db"
     br_file=$(cd "$work/br" && ls steamhangar-state-*.tar.gz 2>/dev/null | head -1)
     assert_eq "600" "$(stat -c '%a' "$work/br/$br_file" 2>/dev/null)" "the backup file is readable by its owner only (it holds the Steam login)"
-else
-    bad "deploy/README.md has no usable backup block"
 fi
 run "docker compose --env-file '$env_file' -f '$compose_file' -p '$PROJECT' start vault-api vault-runner"
 d16c_wait_healthy vault-api 120
@@ -2701,8 +2714,6 @@ if [ -n "$br_file" ]; then
             if [ "$br_rc" != 0 ]; then ok "restore from $br_bad fails (exit $br_rc)"; else bad "restore from $br_bad reported success"; fi
             assert_not_contains "$br_out" "database restored" "...and does not claim success"
             assert_eq "$br_before" "$(br_db_state)" "...and changed nothing on the volume"
-        else
-            bad "deploy/README.md has no usable restore block"
         fi
     done
 
@@ -2717,8 +2728,6 @@ if [ -n "$br_file" ]; then
         assert_contains "$br_after" "/data 101:101" "/data belongs to uid 101"
         assert_contains "$br_after" "/data/vault.db 101:101" "the restored vault.db belongs to uid 101"
         assert_not_contains "$br_after" ".restore" "no temporary directory is left on the volume"
-    else
-        bad "deploy/README.md has no usable restore block"
     fi
 fi
 compose_up_or_die "$env_file" up -d

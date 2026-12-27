@@ -739,23 +739,29 @@ default. Look up yours with `docker volume ls --filter name=vault-db`; if it is
 not `steamhangar_vault-db`, change both names in every command below and under
 "Restore". This matters: `docker run -v` creates a volume it does not find, and
 you would back up an empty one. The `docker volume inspect` line stops the
-command instead.
+command instead. If you start the stack with `-p <name>`, add the same
+`-p <name>` to every `docker compose` command here.
 
 <!-- verify-stack.sh step 6m runs this block as it stands: backup -->
 ```bash
 file=steamhangar-state-$(date +%F-%H%M).tar.gz
-docker compose stop vault-api vault-runner
-docker volume inspect steamhangar_vault-db steamhangar_vault-steamprefill > /dev/null &&
+docker compose stop vault-api vault-runner &&
+  docker volume inspect steamhangar_vault-db steamhangar_vault-steamprefill > /dev/null &&
+  in_use=$(docker ps -q --filter volume=steamhangar_vault-db) &&
+  test -z "$in_use" &&
   (umask 077
    docker run --rm -v steamhangar_vault-db:/data:ro \
                    -v steamhangar_vault-steamprefill:/cfg:ro \
-                   alpine:3.23.5 tar czf - /data /cfg > "$file")
-gzip -t "$file" && tar tzf "$file" data/vault.db
+                   alpine:3.23.5 tar czf - /data /cfg > "$file") &&
+  gzip -t "$file" && tar tzf "$file" data/vault.db ||
+  { echo "STOPPED: there is no usable backup" >&2; false; }
 ```
 
-The last line checks the file. It must print `data/vault.db` and no error;
-otherwise there is no usable backup. **The file contains your Steam login:**
-keep it private.
+It must end with `data/vault.db`. If it ends with `STOPPED`, delete the backup
+file if there is one; the message above that line names the cause. With no such
+message, a container still uses the database:
+`docker ps --filter volume=steamhangar_vault-db` shows which one. Stop it and
+try again. **The file contains your Steam login:** keep it private.
 
 Then go on with the upgrade, or start the two services again:
 
@@ -775,27 +781,34 @@ Put the backup file in `deploy/`, set its name in the first line, and run:
 <!-- verify-stack.sh step 6m runs this block as it stands: restore -->
 ```bash
 file=steamhangar-state-2026-01-31-1200.tar.gz
-docker compose stop vault-api vault-runner
-docker volume inspect steamhangar_vault-db > /dev/null &&
+docker compose stop vault-api vault-runner &&
+  docker volume inspect steamhangar_vault-db > /dev/null &&
+  in_use=$(docker ps -q --filter volume=steamhangar_vault-db) &&
+  test -z "$in_use" &&
   docker run --rm -v steamhangar_vault-db:/data -v "$PWD:/backup:ro" \
     alpine:3.23.5 sh -ec '
       trap "rm -rf /data/.restore" EXIT
       gzip -t "/backup/$1"
       rm -rf /data/.restore
       mkdir /data/.restore
-      tar xzf "/backup/$1" -C /data/.restore
+      tar xzf "/backup/$1" -C /data/.restore data
       test -s /data/.restore/data/vault.db
       chown 101:101 /data /data/.restore/data/vault.db*
       rm -f /data/vault.db /data/vault.db-wal /data/vault.db-shm
       mv /data/.restore/data/vault.db* /data/
       echo "database restored"
-    ' sh "$file"
+    ' sh "$file" ||
+  { echo "STOPPED: the database was not restored" >&2; false; }
 ```
 
-It must end with `database restored`. The old database is only removed once the
+It must end with `database restored`. If it ends with `STOPPED`, do not start an
+older version yet; find the cause as described under "Back up". The old database is only removed once the
 backup is unpacked and holds a `vault.db`; with a missing or damaged file the
 command stops before that and nothing changes. (`101:101` is the user the two
 containers run as.)
+
+If you deleted games from the cache after the backup, delete them once more
+before you prefill them again.
 
 To go back to an older version, set it in `deploy/.env` now, for example
 `VAULT_IMAGE_TAG=0.1.0-rc24.1`. Then start:
