@@ -241,8 +241,10 @@ DEFAULT_SCHEDULE_INTERVAL_MINUTES = 180
 #: "scheduler off" here; compose now forwards ``${VAULT_SCHEDULE_WINDOW-}``,
 #: so blank or unset means "not set" and resolves to this window, and the
 #: scheduler-off state is spelled ``off``. It is the ONE download window:
-#: inside it automatic downloads at full speed, outside it no automatic
-#: downloads and vault-core's rate cap applies (``core_settings``).
+#: inside it the scheduled sweep downloads at full speed, outside it there is
+#: no sweep and vault-core's rate cap applies (``core_settings``). Downloads
+#: after a cache miss and finishing interrupted downloads (``finish_list``) can
+#: still start outside it.
 DEFAULT_SCHEDULE_WINDOW = "03:00-07:00"
 
 #: A client whose most recent agent report is older than this is left OUT of

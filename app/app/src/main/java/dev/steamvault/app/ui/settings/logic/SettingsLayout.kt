@@ -127,7 +127,7 @@ object SettingsLayout {
     // Generated from web/js/lib/settings-layout.js FIELD_META / RISK_TEXT.
     private val FIELDS: Map<String, FieldMeta> = mapOf(
         "vault_name" to FieldMeta("Vault name", "Shown in the side rail and sent as vault_name with every webhook."),
-        "schedule_window" to FieldMeta("Download window", "Inside this window (server time, may run overnight) the scheduled sweep downloads at full speed; outside it, or with off, there is no sweep and the upstream (WAN) rate cap applies. Downloads after a cache miss and finishing interrupted downloads can still start."),
+        "schedule_window" to FieldMeta("Download window", "Inside this window (server time, may run overnight) the scheduled sweep downloads at full speed; outside it, or with off (an empty field means off too), there is no sweep and the upstream (WAN) rate cap applies. Downloads after a cache miss and finishing interrupted downloads can still start."),
         "schedule_interval_minutes" to FieldMeta("Sweep interval (minutes)", "Minutes between two scheduled sweeps inside the download window."),
         "schedule_client_stale_days" to FieldMeta("Client staleness (days)", "Installed-games reports older than this are ignored by the sweep."),
         "sweep_include_cached" to FieldMeta("Include cached games in the sweep", "When on, the sweep also refreshes every game that already has content on disk, not only games a PC agent reports as installed.", listOf("false" to "Off", "true" to "On")),
