@@ -1187,6 +1187,9 @@ export const CONFIG_DEFAULT_SWEEP_INCLUDE_CACHED = true;
 // WP AUTO-VERIFY-1: config.py's DEFAULT_AUTO_COMPLETE_CACHED, same drift
 // guard (web/tests/demo-data-config-defaults.test.js).
 export const CONFIG_DEFAULT_AUTO_COMPLETE_CACHED = true;
+// FINISH-SWITCH-UI-1: config.py's DEFAULT_FINISH_INTERRUPTED_DOWNLOADS, same
+// drift guard (web/tests/finish-switch.test.js).
+export const CONFIG_DEFAULT_FINISH_INTERRUPTED_DOWNLOADS = true;
 
 const MAX_INTERVAL_MINUTES = 527040;
 const MAX_DAYS = 3650;
@@ -1271,6 +1274,11 @@ const DEMO_SETTING_SPECS = [
   {
     key: "auto_complete_cached", env_var: "VAULT_AUTO_COMPLETE_CACHED", applies: "next_sweep",
     default: CONFIG_DEFAULT_AUTO_COMPLETE_CACHED, grammar: "true/false (also yes/no, on/off, 1/0)",
+    parse: (key, raw) => demoBool(key, raw),
+  },
+  {
+    key: "finish_interrupted_downloads", env_var: "VAULT_FINISH_INTERRUPTED_DOWNLOADS", applies: "next_sweep",
+    default: CONFIG_DEFAULT_FINISH_INTERRUPTED_DOWNLOADS, grammar: "true/false (also yes/no, on/off, 1/0)",
     parse: (key, raw) => demoBool(key, raw),
   },
   {

@@ -325,6 +325,8 @@
     <string name="settings_risky_cancelled">Not saved: the risky change was not confirmed.</string>
 
     <string name="settings_reset">Reset</string>
+    <!-- TalkBack text of one Off/On segment: the setting's name, then the choice. -->
+    <string name="settings_choice_spoken">%1$s, %2$s</string>
     <string name="settings_save_changes">Save changes</string>
     <string name="settings_discard_changes">Discard changes</string>
     <!-- WP WEB-FIX-8: the save bar's status line (web settings.js UNSAVED_TEXT). -->

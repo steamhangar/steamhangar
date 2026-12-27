@@ -237,3 +237,11 @@ at the end, under a dated heading, one entry each with the WP that proved it.
   layout at the offered width. To test for a cut, compare line edges, the
   last line's bottom and the last drawn character with the node size
   (`assertNotCut` in `TwinDetailLayoutTest`, ANDROID-TWIN-DETAIL-1a).
+
+## 2026-12-27 — rc25
+
+- **Robolectric tests that tap a `SegmentedButton`, or anything clipped to a
+  shape with unequal corners, need `@GraphicsMode(GraphicsMode.Mode.NATIVE)`.**
+  Compose hit-tests such a clip with `Path.op`, which is a stub in the default
+  LEGACY mode: the tap is lost without an error, and the node looks fine
+  (FINISH-SWITCH-UI-1).

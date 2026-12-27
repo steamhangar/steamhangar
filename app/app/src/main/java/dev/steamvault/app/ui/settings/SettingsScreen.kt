@@ -462,6 +462,15 @@ private fun SettingsForm(controller: SettingsController, sectionId: String) {
                         onSelect = { v -> controller.setDraft("sweep_include_cached", SettingDraft.Text(v)) },
                         onReset = { controller.resetDraft("sweep_include_cached") },
                     )
+                } else if (SettingsLayout.isOffOn(entry.key)) {
+                    val key = entry.key
+                    OffOnSettingField(
+                        entry = entry,
+                        draft = controller.drafts[key],
+                        readonly = response.readonly,
+                        onSelect = { v -> controller.setDraft(key, SettingDraft.Text(v)) },
+                        onReset = { controller.resetDraft(key) },
+                    )
                 } else if (entry.key == "webhook_events") {
                     WebhookEventsField(entry, controller.drafts["webhook_events"], response.readonly) { v ->
                         controller.setDraft("webhook_events", SettingDraft.EventsList(v))
@@ -806,12 +815,15 @@ private fun SweepIncludeCachedField(
         "false" to stringResource(R.string.settings_sweep_include_cached_off),
         "true" to stringResource(R.string.settings_sweep_include_cached_on),
     )
-    val current = (draft as? SettingDraft.Text)?.value ?: effectiveAsFieldText(entry)
+    val current = offOnValue(entry, draft)
+    val name = stringResource(R.string.settings_sweep_include_cached_label)
     Column {
-        Text(stringResource(R.string.settings_sweep_include_cached_label))
+        Text(name)
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             options.forEachIndexed { index, (value, label) ->
+                val spoken = stringResource(R.string.settings_choice_spoken, name, label)
                 SegmentedButton(
+                    modifier = Modifier.semantics { contentDescription = spoken },
                     colors = vaultSegmentedButtonColors(),
                     selected = value == current,
                     onClick = { onSelect(value) },
@@ -826,6 +838,53 @@ private fun SweepIncludeCachedField(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (!readonly && canResetSetting(entry)) {
+            TextButton(onClick = onReset) { Text(stringResource(R.string.settings_reset)) }
+        }
+    }
+}
+
+/** The value an Off/On row shows: the draft's, after Reset the one the setting falls back to. */
+private fun offOnValue(entry: SettingInfoOut, draft: SettingDraft?): String = when (draft) {
+    is SettingDraft.Text -> draft.value
+    is SettingDraft.Reset -> effectiveAsFieldText(entry.copy(effective = entry.fallback))
+    else -> effectiveAsFieldText(entry)
+}
+
+/**
+ * An Off/On setting of the layout ([SettingsLayout.isOffOn], WP
+ * FINISH-SWITCH-UI-1): the segmented buttons of [SweepIncludeCachedField],
+ * with label and choices from [SettingsLayout.fieldMeta] and the explanation
+ * behind the row's (i). Sends the strings "true"/"false". TalkBack reads
+ * each segment with the setting's name ("<name>, Off"), not the bare word.
+ */
+@Composable
+private fun OffOnSettingField(
+    entry: SettingInfoOut,
+    draft: SettingDraft?,
+    readonly: Boolean,
+    onSelect: (String) -> Unit,
+    onReset: () -> Unit,
+) {
+    val meta = SettingsLayout.fieldMeta(entry.key)
+    val options = meta.options.orEmpty()
+    val current = offOnValue(entry, draft)
+    Column {
+        Text(meta.label)
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            options.forEachIndexed { index, (value, label) ->
+                val spoken = stringResource(R.string.settings_choice_spoken, meta.label, label)
+                SegmentedButton(
+                    modifier = Modifier.semantics { contentDescription = spoken },
+                    colors = vaultSegmentedButtonColors(),
+                    selected = value == current,
+                    onClick = { onSelect(value) },
+                    enabled = !readonly,
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                ) { Text(label) }
+            }
+        }
+        Text(captionFor(entry), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (!readonly && canResetSetting(entry)) {
             TextButton(onClick = onReset) { Text(stringResource(R.string.settings_reset)) }
         }

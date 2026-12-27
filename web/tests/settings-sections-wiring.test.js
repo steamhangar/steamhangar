@@ -75,6 +75,7 @@ function rows(over = {}) {
     row("schedule_interval_minutes", 180, { applies: "next_sweep", expert: true }),
     row("schedule_client_stale_days", 7, { applies: "next_sweep", expert: true }),
     row("sweep_include_cached", true, { applies: "next_sweep", expert: true }),
+    row("finish_interrupted_downloads", true, { applies: "next_sweep" }),
     row("auto_gc", "execute"),
     row("gc_grace_days", 14, { applies: "next_job", expert: true }),
     row("bypass_window_days", 3),
@@ -381,6 +382,24 @@ test("a vault-core key this build cannot apply says so — not 'set via env'", a
   assert.equal(q(f, "setting-value").disabled, true);
   assert.match(q(f, "env-note").textContent, /^Applies to vault-core only via env in this build \(VAULT_UPSTREAM_MAX_CONNS\)\./);
   assert.doesNotMatch(q(f, "env-note").textContent, /^Set via env/);
+});
+
+test("Finish interrupted downloads: On by default, Off saves the string \"false\", an env pin locks it", async () => {
+  const key = "finish_interrupted_downloads";
+  let s = await mount();
+  const segs = (f) => f.querySelectorAll("button").filter((b) => b.getAttribute("aria-pressed") !== null);
+  assert.deepEqual(segs(field(s, key)).map((b) => [b.textContent, b.getAttribute("aria-pressed")]), [["Off", "false"], ["On", "true"]]);
+  click(segs(field(s, key))[0]);
+  click(q(s, "settings-save"));
+  await until(() => server.patches.length === 1, "saved");
+  assert.deepEqual(server.patches, [{ [key]: "false" }]);
+
+  server.over = { [key]: { source: "env", editable: false, reason: "env", effective: false, env_var: "VAULT_FINISH_INTERRUPTED_DOWNLOADS" } };
+  s = await mount();
+  const pinned = field(s, key);
+  assert.equal(segs(pinned).length, 0, "no switch on a pinned row");
+  assert.equal(q(pinned, "setting-value").disabled, true);
+  assert.equal(q(pinned, "env-note").textContent, "Set via env (VAULT_FINISH_INTERRUPTED_DOWNLOADS)");
 });
 
 test("explanations sit behind the (i) disclosure, collapsed by default", async () => {
