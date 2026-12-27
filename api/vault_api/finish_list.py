@@ -616,7 +616,8 @@ def _is_cached(conn: sqlite3.Connection, cache_root: str, appid: int) -> bool | 
     return False if _cache_readable(cache_root) else None
 
 
-#: Why an open ``miss`` row waits while the trigger is off.
+#: Why an open ``miss`` row waits while the trigger is off. Kept with the newest
+#: report it is based on: the disk is walked again once a listing PC reported.
 _HELD_NOT_CACHED = "its unfinished update is not in the cache"
 
 
@@ -675,8 +676,6 @@ def _may_start(
     ``is_miss``: an open ``miss`` row judged here because the trigger is off. It
     is never closed here, so that its retry goes on with the trigger."""
     if listing is None or not listing.any_offline:
-        if held.get(appid) == _HELD_NOT_CACHED:
-            del held[appid]  # look again once a PC has been used
         return False
     if listing.is_update is None:
         # FINISH-MIXED-1: the entry of the offline PC decides, and there is not
@@ -701,14 +700,17 @@ def _may_start(
     # Last, because it walks the disk. The walk of a filled cache ends in a
     # start, a closed row or, for a miss row, the note in ``held``, so it does
     # not repeat every minute.
-    if is_miss and listing.is_update and held.get(appid) == _HELD_NOT_CACHED:
+    note = f"{_HELD_NOT_CACHED} (last report {listing.newest_report})"
+    if is_miss and listing.is_update and held.get(appid) == note:
         return False
     cached = _is_cached(conn, settings.cache_root, appid) if listing.is_update else True
     if cached is None:
         _hold(held, appid, "the cache directory is empty or cannot be read")
         return False
     if not cached and is_miss:
-        _hold(held, appid, _HELD_NOT_CACHED)
+        if not held.get(appid, "").startswith(_HELD_NOT_CACHED):
+            _hold(held, appid, _HELD_NOT_CACHED)
+        held[appid] = note
         return False
     held.pop(appid, None)
     if not cached:

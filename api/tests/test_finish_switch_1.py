@@ -188,15 +188,52 @@ def test_an_uncached_update_does_not_end_an_open_retry(
         for minute in range(4):
             assert tick(conn, off, OFF + minute * MIN, held).started is None
     assert (row(conn)["state"], len(walks)) == ("open", 1)  # type: ignore[index]
+    # No walk per minute, but one after a report, without a second log line.
+    report(conn, OFF + 5 * MIN, {APP: UPDATE}, "pc-2")
+    with caplog.at_level(logging.INFO, logger="vault_api.finish_list"):
+        for minute in (5, 6, 7):
+            assert tick(conn, off, OFF + minute * MIN, held).started is None
+    assert len(walks) == 2
     assert caplog.text.count("waits:") == 1
     # The PC is used and goes off again: looked at once more.
     back = OFF + 10 * MIN
     report(conn, back, {APP: UPDATE})
     for later in (back, back + WINDOW + MIN, back + WINDOW + 2 * MIN):
         assert tick(conn, off, later, held).started is None
-    assert len(walks) == 2
+    assert len(walks) == 3
     # With the trigger on, the kept retry runs.
     assert tick(conn, settings, back + WINDOW + 3 * MIN, held).started == APP
+
+
+@pytest.mark.parametrize("meanwhile", ["another list job", "switched off", "second PC off"])
+def test_a_miss_row_is_looked_at_again_after_a_pc_session(settings, conn, meanwhile) -> None:
+    """The PC comes and goes while the row is not judged, or while another PC
+    that lists the game stays off: what got cached by then must be noticed."""
+    cache(conn, settings, 100)
+    fail_until_waiting(conn, settings)
+    off = replace(settings, miss_trigger_cooldown_minutes=0)
+    report(conn, T0, {APP: UPDATE})
+    if meanwhile == "second PC off":
+        report(conn, T0, {APP: UPDATE}, "pc-2")
+    held: dict[int, str] = {}
+    assert tick(conn, off, OFF, held).started is None
+
+    during = off
+    if meanwhile == "another list job":
+        trigger(conn, settings, OFF, APP2)
+    elif meanwhile == "switched off":
+        during = replace(off, finish_interrupted_downloads=False)
+    back = OFF + 10 * MIN
+    report(conn, back, {APP: UPDATE})
+    if meanwhile != "second PC off":
+        assert tick(conn, during, back, held).started is None
+    cache(conn, settings, APP)
+    gone = back + WINDOW + MIN
+    if meanwhile != "second PC off":
+        assert tick(conn, during, gone, held).started is None
+    if meanwhile == "another list job":
+        finish(conn, newest(conn, APP2), jobs.STATUS_DONE)
+    assert tick(conn, off, gone + MIN, held).started == APP
 
 
 def test_a_running_miss_job_still_blocks_the_pc_part_with_the_trigger_off(settings, conn) -> None:

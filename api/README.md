@@ -3574,7 +3574,8 @@ the miss trigger as well.
   it was off are not watched, unless the game already had an open row.
 - With only the miss trigger off, an open retry waits until it is on again. If a
   PC lists that game as unfinished, it may start under the rules above. An
-  update of an uncached game does not end such a retry here. Once the trigger is
+  update of an uncached game does not end such a retry here; the cache is then
+  scanned for it once, and again only after a PC that lists it reported. Once the trigger is
   on again, the retry rules after a miss apply to it, also for a new game that
   was started this way: day or night, without the limit of 3 games and without
   the space check.

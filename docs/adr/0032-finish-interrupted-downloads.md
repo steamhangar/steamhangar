@@ -447,7 +447,8 @@ neither a window nor an event log. Without an event log, however, client priorit
 - *Only the miss trigger off:* open `miss` rows are settled but not retried. If
   a PC lists the game, the row may start under the rules for source `agent`, so
   that it does not hide the game from the PC part. It is not closed as
-  `not_cached` there. It stays a `miss` row: with the trigger on again, a new
+  `not_cached` there; the cache is scanned for it once, and again only after a
+  PC that lists it reported. It stays a `miss` row: with the trigger on again, a new
   game started that way is retried under the rules for source `miss` (no
   window, cap or space check).
 
