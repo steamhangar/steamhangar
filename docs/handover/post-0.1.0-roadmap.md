@@ -2679,6 +2679,10 @@ FINISH-MIXED-1 **Weg B**. The items below are the questions as asked:
   Built on `wp/rc25-wave1`: the offline PC's entry decides, an online PC's does
   not count; the old id of a renamed PC counts as offline for up to 7 days. A
   complete installation elsewhere does not count.
+- **FINISH-EARLY-CANCEL-1** (built 2026-12-27, review PASS): a cancel or a
+  deletion also holds when the PC reports the game for the first time within
+  30 minutes after it. Known gap, older: a restart of vault-api while a job is
+  being cancelled turns the cancel into a failed attempt (`jobs.py` recovery).
 - **FINISH-MIXED-2** (open decision, 2026-12-27): several offline PCs disagree
   among themselves, one has the game as new, one as an update.
   Weg A (recommended): each offline PC's entry is judged on its own; one that

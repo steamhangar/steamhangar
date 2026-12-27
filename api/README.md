@@ -3560,7 +3560,11 @@ default, with an interval above 30 minutes this may be missed). After that, or
 once no PC lists the game any more, a new listing counts as a new download. A
 new cache miss triggers a prefill as before. Between two attempts there is no
 job to cancel: start a prefill of the game by hand and cancel it, or delete the
-game from the cache. A renamed PC's old name counts as offline until it
+game from the cache. The other side of this rule: a download started anew on a
+PC within those 30 minutes is not finished either, for as long as a PC lists it,
+unless a cache miss triggers a prefill. A cancel is lost if its job is deleted
+from the history before the PC's first report, or if vault-api restarts while
+the job is being cancelled (it then counts as a failed attempt). A renamed PC's old name counts as offline until it
 is deleted (`DELETE /v1/clients/{client_id}`) or stale.
 
 **Switch (WP FINISH-SWITCH-API-1).** Settings key `finish_interrupted_downloads`, env
@@ -3582,7 +3586,8 @@ the miss trigger as well.
   game deleted from the cache is still taken off the list. Switched on again,
   they continue where they were: the outcome of the newest job is read first,
   and a retry that became due in the meantime starts. Prefills triggered while
-  it was off are not watched, unless the game already had an open row.
+  it was off are not watched, unless the game already had an open row. A cancel
+  made while it was off counts only if it is at most 30 minutes old by then.
 - With only the miss trigger off, an open retry waits until it is on again. If a
   PC lists that game as unfinished, it may start under the rules above. An
   update of an uncached game does not end such a retry here; the cache is then
