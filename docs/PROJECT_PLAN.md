@@ -552,7 +552,9 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       - [x] FINISH-MEASURE-1 (operator; M1 and M5 passed 2026-12-27), then
         merge to `main`
       - [ ] FINISH-MIXED-2 (open decision, does not block)
-      - [ ] tag v0.1.0-rc25, then FINISH-VERIFY-1 on a real PC
+      - [x] merged to `main` 2026-12-27 with the component versions of rc25
+      - [ ] tag v0.1.0-rc25 once the rc24.1 rollout is confirmed (at most one
+        tagged version ahead of production), then FINISH-VERIFY-1 on a real PC
     - versions after `v0.1.0` (order decided 2026-12-27, ADR-0029
       amendment; package lists in `docs/planning/`): v0.2.0 rename and
       launcher-neutral identity, v0.3.0 privacy, v0.4.0 devices, v0.5.0
