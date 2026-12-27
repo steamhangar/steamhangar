@@ -2697,6 +2697,13 @@ FINISH-VERIFY-1.
 Follow-ups, not in rc25: **FINISH-ORIGIN-1** (show why a job started; web and
 app, own exception), **FINISH-GAP-1** (a download started less than about 10
 minutes before the shutdown is not reported).
+- **CI-ROBO-FETCH-1 (ci, S):** the app job downloads Robolectric's SDK 35 jar
+  from Maven Central in every run, because only the Gradle cache is kept. When
+  that download fails, every Robolectric test fails at once (52 or more, run
+  52029308610: "Failed to fetch maven artifact"). Cache the jar or retry the
+  download.
+- **WEB-NAV-ZOOM-1 (web, S):** at 320 px with doubled font size the labels of
+  the bottom navigation run together and "Settings" is cut off at the edge.
 - **AGENT-DUP-LIB-1 (agent, S, older bug):** an unfinished or empty-named
   manifest in the first Steam library hides a complete copy of the same game
   in a later one, so the game is missing from the installed list.
