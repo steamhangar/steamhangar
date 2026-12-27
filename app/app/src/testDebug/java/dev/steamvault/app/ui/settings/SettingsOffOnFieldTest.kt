@@ -2,13 +2,20 @@ package dev.steamvault.app.ui.settings
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import dev.steamvault.app.demo.DemoAboutRepository
@@ -34,7 +41,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * WP FINISH-SWITCH-UI-1: the Off/On rows of the Download window panel.
+ * WP FINISH-SWITCH-UI-1: the Off/On rows of the Download window panel, and
+ * the older `sweep_include_cached` row on the Expert panel.
  * Semantics only, no screenshot and no golden. Set-up as in
  * [SettingsExpertSwitchTest].
  *
@@ -77,16 +85,39 @@ class SettingsOffOnFieldTest {
     }
 
     @Test
-    fun `reset shows the fallback and clears the stored value`() {
-        val stored = offOn(FINISH).copy(effective = JsonPrimitive(false), source = "db")
-        val controller = render(listOf(stored))
+    fun `each segment is spoken with the name of its setting`() {
+        render(listOf(offOn(AUTO), offOn(FINISH)))
+        assertSpoken("Complete cached games automatically", row = 0)
+        assertSpoken(FINISH_LABEL, row = 1)
+    }
+
+    @Test
+    fun `each segment of the sweep row is spoken with the name of its setting`() {
+        render(listOf(offOn(SWEEP).copy(expert = true)), section = "expert")
+        assertSpoken("Include cached games in the sweep", row = 0)
+    }
+
+    @Test
+    fun `a tap on Reset shows the fallback and clears the stored value`() {
+        assertResetClears(render(listOf(stored(FINISH))), FINISH)
+    }
+
+    @Test
+    fun `a tap on Reset of the sweep row shows the fallback and clears the stored value`() {
+        assertResetClears(render(listOf(stored(SWEEP).copy(expert = true)), section = "expert"), SWEEP)
+    }
+
+    @Test
+    fun `Reset is offered for a stored value only`() {
+        render(listOf(offOn(AUTO), offOn(FINISH)))
+        composeRule.onAllNodesWithText("Reset").assertCountEquals(0)
+    }
+
+    @Test
+    fun `Reset is not offered while the settings are read-only`() {
+        render(listOf(stored(FINISH)), readonly = true)
         choice("Off", 0).assertIsSelected()
-
-        composeRule.runOnIdle { controller.resetDraft(FINISH) }
-        composeRule.waitForIdle()
-
-        choice("On", 0).assertIsSelected()
-        assertEquals(mapOf<String, JsonElement?>(FINISH to null), patchOf(controller))
+        composeRule.onAllNodesWithText("Reset").assertCountEquals(0)
     }
 
     @Test
@@ -106,6 +137,30 @@ class SettingsOffOnFieldTest {
 
     private fun choice(label: String, row: Int): SemanticsNodeInteraction = composeRule.onAllNodesWithText(label)[row]
 
+    /** Name and choice in the description, the visible word once, role and state kept. */
+    private fun assertSpoken(name: String, row: Int) {
+        for (label in listOf("Off", "On")) {
+            choice(label, row)
+                .assertContentDescriptionEquals("$name, $label")
+                .assertTextEquals(label)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+        }
+        choice("On", row).assertIsSelected()
+        choice("Off", row).assertIsNotSelected()
+    }
+
+    /** One stored-off row with the fallback on: a tap on its Reset button. */
+    private fun assertResetClears(controller: SettingsController, key: String) {
+        choice("Off", 0).assertIsSelected()
+
+        composeRule.onNodeWithText("Reset").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("the tap on Reset reached the setting", mapOf<String, JsonElement?>(key to null), patchOf(controller))
+        choice("On", 0).assertIsSelected()
+        choice("Off", 0).assertIsNotSelected()
+    }
+
     private fun patchOf(controller: SettingsController): Map<String, JsonElement?> =
         buildSettingsPatchDraft(checkNotNull(controller.settingsResponse).settings, controller.drafts)
 
@@ -119,7 +174,14 @@ class SettingsOffOnFieldTest {
         target = "api",
     )
 
-    private fun render(settings: List<SettingInfoOut>, readonly: Boolean = false): SettingsController {
+    /** Off by a value stored in Settings, on without it. */
+    private fun stored(key: String) = offOn(key).copy(effective = JsonPrimitive(false), source = "db")
+
+    private fun render(
+        settings: List<SettingInfoOut>,
+        readonly: Boolean = false,
+        section: String = "window",
+    ): SettingsController {
         val demo = DemoState.fresh()
         val controller = SettingsController(
             OffOnFixedSettings(SettingsOut(readonly = readonly, settings = settings)),
@@ -129,7 +191,10 @@ class SettingsOffOnFieldTest {
             ExpertSwitchStrings(),
             DemoSteamRelayRepository(demo),
             DemoAboutRepository(demo),
-        ).also { it.selectSection("window") }
+        ).also {
+            if (section == "expert") it.setExpert(true)
+            it.selectSection(section)
+        }
         composeRule.setContent {
             SteamVaultTheme {
                 SettingsScreen(
@@ -145,12 +210,13 @@ class SettingsOffOnFieldTest {
         composeRule.waitForIdle()
         composeRule.waitUntil(timeoutMillis = 5_000) { controller.settingsResponse != null && !controller.loading }
         composeRule.waitForIdle()
-        assertEquals("precondition: the Download window panel is shown", "window", controller.section)
+        assertEquals("precondition: the panel is shown", section, controller.section)
         return controller
     }
 
     private companion object {
         const val AUTO = "auto_complete_cached"
+        const val SWEEP = "sweep_include_cached"
         const val FINISH = "finish_interrupted_downloads"
         const val FINISH_LABEL = "Finish interrupted downloads"
     }
