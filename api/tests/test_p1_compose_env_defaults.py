@@ -109,7 +109,7 @@ EXPECTED_DEFAULTS_VAULT_API: dict[str, str] = {
     "VAULT_SWEEP_INCLUDE_CACHED": "",  # D16b: `${VAR-}`, default in config.py (D16B_DOCUMENTED_DEFAULTS)
     # WP AUTO-VERIFY-1: same shape and reason as VAULT_SWEEP_INCLUDE_CACHED.
     "VAULT_AUTO_COMPLETE_CACHED": "",  # D16b: `${VAR-}`, default in config.py (D16B_DOCUMENTED_DEFAULTS)
-    "VAULT_FINISH_INTERRUPTED_DOWNLOADS": "",  # WP FINISH-SWITCH-1, same shape
+    "VAULT_FINISH_INTERRUPTED_DOWNLOADS": "",  # WP FINISH-SWITCH-API-1, same shape
     "VAULT_EVENT_LOG_PATH": "",  # config.py: Settings.event_log_path dataclass default "", feature-off sentinel
     "VAULT_EVENT_SWEEP_INTERVAL_MINUTES": "",  # D16b: `${VAR-}`, default in config.py (D16B_DOCUMENTED_DEFAULTS)
     "VAULT_MISS_TRIGGER_COOLDOWN_MINUTES": "",  # D16b: `${VAR-}`, default in config.py (D16B_DOCUMENTED_DEFAULTS)
@@ -819,7 +819,7 @@ READONLY_REACHABLE_SETTINGS_VARS = (
     "VAULT_STEAM_LIBRARY_STEAMID",
     # WP AUTO-VERIFY-1.
     "VAULT_AUTO_COMPLETE_CACHED",
-    # WP FINISH-SWITCH-1.
+    # WP FINISH-SWITCH-API-1.
     "VAULT_FINISH_INTERRUPTED_DOWNLOADS",
 )
 

@@ -594,7 +594,7 @@ def test_no_editable_key_is_assigned_uncommented(which: str) -> None:
         f"{which}/.env.example assigns editable keys uncommented: {pinned}. "
         "Document them as `#KEY=<default>` instead (D16b, audit 3.7)."
     )
-    # WP FINISH-SWITCH-1 added VAULT_FINISH_INTERRUPTED_DOWNLOADS (30 -> 31).
+    # WP FINISH-SWITCH-API-1 added VAULT_FINISH_INTERRUPTED_DOWNLOADS (30 -> 31).
     assert len(editable) == 31
 
 

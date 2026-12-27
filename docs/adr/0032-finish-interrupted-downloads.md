@@ -162,14 +162,17 @@ An app counts when both hold:
 A reboot or a short sleep ends within the 25 minutes. While the PC is online
 it finishes its own download.
 
+Client priority, named below, needs the event log. Without one it is off, and a
+running prefill does not pause for a PC.
+
 | Case | Handling |
 |---|---|
 | Download still running | PC is online, nothing starts |
 | vault-api was down or restarted | No PC is judged offline before vault-api has been up for that PC's whole presence window |
-| Agent stopped, or the network between PC and server is down | Looks offline, so a prefill can start. While the PC loads through the cache, client priority pauses it |
+| Agent stopped, or the network between PC and server is down | Looks offline, so a prefill can start. While the PC loads through the cache, client priority pauses it, if there is an event log |
 | Sleep or hibernation | Same as a shutdown: offline after 25 minutes. On wake-up the task catches up its missed run and the PC is online again |
-| PC returns while the job runs | The job stays. Client priority pauses it while the PC loads and resumes it after the idle gap; what the PC loaded is then served from disk |
-| Two PCs list the same game | One row. One of them being offline is enough; client priority protects the other |
+| PC returns while the job runs | The job stays. With an event log, client priority pauses it while the PC loads and resumes it after the idle gap; what the PC loaded is then served from disk |
+| Two PCs list the same game | One row. One of them being offline is enough; client priority, if there is an event log, protects the other |
 | Old 30-minute tasks | They state no interval, so 30 minutes is assumed and the PC is offline after 65 minutes (api: `agent_reports.py:88`, `311-343`) |
 | PC silent for more than 7 days | Not counted (existing limit, api: `scheduler.py:370-444`) |
 | Drive or library not readable | The agent skips it with a warning (agent: `acf/discover.go:145-155`), so its games drop out of the report like uninstalled ones and come back as new entries. With no readable library no report is sent at all (`cmd/vault-agent/main.go:200-208`) |
@@ -183,7 +186,8 @@ it finishes its own download.
 
 - A renamed PC leaves its old id behind. The old id counts as offline until its
   last report is 7 days old or the client is deleted, so a game it listed can
-  be started although the PC is on. Client priority still protects the PC.
+  be started although the PC is on. With an event log,
+  client priority still protects the PC.
 - A freeze of the process in the middle of a tick looks like a long tick and is
   not noticed, so PCs can count as offline right after it.
 - A new game started less than one report interval (10 minutes) before the
@@ -284,16 +288,18 @@ and the `is_cached_and_current` check.
   (here by the age of its report alone, so that a restart of vault-api is not
   mistaken for a PC coming back): somebody uses the PC again and the game is
   still unfinished. It keeps 4
-  attempts, so each further PC session gives one more try, not five. `done`,
-  `cancelled`, `not_owned` and `not_cached` stay closed while the app is
-  listed.
+  attempts, so each further PC session gives one more try, not five. A
+  `not_cached` row goes back to `open`, with its attempts and times, when the
+  offline PC has the game as new and no offline PC has it as an update.
+  `done`, `cancelled` and `not_owned` stay closed while the app is listed, and
+  so does `not_cached` otherwise.
 
 **Deleted from the cache**
 
 A game deleted from the cache is not loaded again by a retry.
-`DELETE /v1/cache/{appid}` sets the `open` and `gave_up` rows of every app it
-deletes (packages included) to `cancelled`. It does so once, after its own
-checks (409, cache root) and committed before the first file is removed, so no
+`DELETE /v1/cache/{appid}` sets the `open`, `gave_up` and `not_cached` rows of
+every app it deletes (packages included) to `cancelled`. It does so once, after
+its own checks (409, cache root) and committed before the first file is removed, so no
 retry starts during a long deletion, and a partly failed one counts too. If
 this step fails, it is logged and the deletion goes on. `apps.status` is no
 substitute: a partly failed deletion leaves `error`, like a failed prefill.
@@ -342,8 +348,9 @@ error on one row is logged and never holds up the others.
 | Miss feed, new row or any existing one | `source` miss, `state` open, `added_at` now, `attempts` 1, `job_id` the new job; clears `next_try_at` and `closed_at`; keeps `first_started_at` |
 | Start, or adopting a job | `job_id`, `attempts` + 1; clears `next_try_at`. A first start for an `agent` row also sets `first_started_at` |
 | Failure, attempts 1 to 4 | `next_try_at` |
-| Close (any reason), also `gave_up` to `cancelled` by a deletion | `state`, `closed_at` |
+| Close (any reason), also `gave_up` and `not_cached` to `cancelled` by a deletion | `state`, `closed_at` |
 | Reopen after `gave_up` | `state` open, `source` agent, `attempts` 4; clears `job_id`, `next_try_at`, `closed_at`; keeps `first_started_at` |
+| Reopen after `not_cached` | `state` open; clears `closed_at`; keeps everything else |
 | No longer listed, `first_started_at` in the last 24 hours | `state` unlisted, `closed_at` |
 | Listed again after `unlisted` | like a new `agent` row (`attempts` 0, `added_at` now), but keeps `first_started_at` |
 
@@ -391,9 +398,11 @@ not touch that cooldown.
 and another as an update, the entry of the offline PC decides whether point 2
 or 3 applies, for retries too. An online PC's entry does not count for that.
 The old id of a renamed PC is an offline PC (up to 7 days). If several offline
-PCs disagree among themselves, the row waits (reading to be confirmed). A
-`miss` row for the same game is still retried. `not_cached` stays closed as
-below, also when a second PC that has the game as new goes offline later.
+PCs disagree among themselves, the row waits (open: FINISH-MIXED-2). A `miss`
+row for the same game is still retried. A row closed as `not_cached` for one PC
+opens again when only a PC that has the game as new is offline (see "Reopen"),
+so the order in which the PCs were used does not matter. The window, the cap,
+once in 24 hours and the space check apply to it as usual.
 
 A row held back by 4, 5, an empty or unreadable cache or disagreeing offline
 PCs waits without using up an attempt; one log line says
@@ -416,7 +425,7 @@ through `jobs.enqueue_prefill`, unchanged.
 
 | Rule | How |
 |---|---|
-| Client priority | Nothing to add: these are normal prefills, so the gate and the pause apply (api: `worker.py:243`, `client_priority.py`) |
+| Client priority | Needs an event log. Nothing to add: these are normal prefills, so the gate and the pause apply (api: `worker.py:243`, `client_priority.py`) |
 | Ownership | An app the prefill account does not own runs once, ends `not_owned` with the existing text, and is not tried again while listed |
 | Free space and volume | Points 4 and 5 above. The space is checked when the job is queued, not while it runs. CACHE-MAX-1 later adds its limit at the same place |
 | Window | Only unfinished new games wait for it. A job that started inside may run past its end, as in the sweep |
@@ -424,8 +433,8 @@ through `jobs.enqueue_prefill`, unchanged.
 | Queue | The per-app dedupe is unchanged |
 
 **The switch (FINISH-SWITCH-1, Weg B).** `finish_interrupted_downloads`,
-read once per tick. The scheduler thread always runs, so the PC part needs neither a window
-nor an event log. Without an event log, however, client priority is off
+read once per tick. The scheduler thread always runs, so the PC part needs
+neither a window nor an event log. Without an event log, however, client priority is off
 (existing behaviour), so a running prefill does not pause when the PC returns.
 
 - *Switched off:* nothing is noted, settled or started. Rows no PC lists any
@@ -437,7 +446,10 @@ nor an event log. Without an event log, however, client priority is off
   had an open row.
 - *Only the miss trigger off:* open `miss` rows are settled but not retried. If
   a PC lists the game, the row may start under the rules for source `agent`, so
-  that it does not hide the game from the PC part.
+  that it does not hide the game from the PC part. It is not closed as
+  `not_cached` there. It stays a `miss` row: with the trigger on again, a new
+  game started that way is retried under the rules for source `miss` (no
+  window, cap or space check).
 
 ### 5. Privacy
 
@@ -585,9 +597,20 @@ the accepted exception.
 | **FINISH-API-1b** (schema v35, list core, retry of failed updates) | `db.py`, `finish_list.py`, `event_sweep.py`, `scheduler.py` (call), `routers/cache.py` (call), api/README.md | - | v34 file upgraded and opened twice; failed miss job retried without a new miss, with the window closed and inside the cooldown; every settle row; exactly-once settling; retry times and the fifth failure; one at a time; manual pause does not block; manual Retry adopted; restart during a job in both runner modes; new miss on an open row; trigger guards unchanged; trigger off |
 | **FINISH-API-1c** (schema v36, field, PC feed) | `db.py`, `agent_reports.py`, `routers/agent.py`, `finish_list.py`, `scheduler.py` (snapshots, start time), api/README.md, threat model | 1b | v35 file upgraded; report with and without the field; each range edge, bool, string and float refused; `appids` diff unchanged; the flag rule as one constant function, one case per row of the table above; offline edge; **no PC offline right after a vault-api start**; two PCs; PC returns, uninstalls, is deleted; a row without a job adopts an active one; `miss` over `agent`, also on a closed row; reopen after `gave_up` once per PC session, not with one PC off and one on, not after `done` or `cancelled` |
 | **FINISH-API-1d** (PC start rules) | `finish_list.py`, api/README.md | 1c | window off, open, closed; update of a cached, an uncached and a mapped-only game; cap including unlisted rows, 24-hour edge; space, unknown size, unknown free space; waiting uses no attempt and logs once |
-| **FINISH-SWITCH-1** | api: `config.py`, `settings_store.py`, `finish_list.py`, `event_sweep.py`, api/README.md, env examples and compose passthrough; then the switch in web and app settings | 1d | default, env, stored value; each behaviour with the switch and the miss trigger on and off; off and on again |
+| **FINISH-SWITCH-API-1** | api: `config.py`, `settings_store.py`, `finish_list.py`, `event_sweep.py`, api/README.md, env examples and compose passthrough | 1d | default, env, stored value; each behaviour with the switch and the miss trigger on and off; off and on again |
+| **FINISH-SWITCH-UI-1** | the switch in the web and app settings | FINISH-SWITCH-API-1 | shown, saved, read-only when set by env |
 | **FINISH-AGENT-1** | agent: `acf/acf.go` (bit table), `acf/appmanifest.go`, `acf/discover.go`, `report/report.go`, `client/client.go`, `cmd/vault-agent/main.go`, fixtures, `agent/README.md` | - | flags 4, 6, 1026, 1030; no name; same app complete in another library; every limit; left out when empty; resend only for exactly this field and only once, not when another error is in the list |
-| **FINISH-VERIFY-1** | release notes (webhooks, limits) | all | on a real PC: start a new game, shut down, see the job after about 25 min; one with the window closed |
+| **FINISH-VERIFY-1** | release notes (see below) | all | on a real PC: start a new game, shut down, see the job after about 25 min; one with the window closed |
+
+Release notes, part of FINISH-VERIFY-1:
+
+- Up to five failed jobs and `job.error` webhooks per game; the limits (3 games
+  in 24 hours, 10 GiB).
+- Installs that had the miss trigger or the event log off now start downloads on
+  their own after the upgrade, as soon as a PC runs the new agent: it is on by
+  default, and without a window at any hour. Off with the setting "Finish
+  interrupted downloads" or `VAULT_FINISH_INTERRUPTED_DOWNLOADS=false`.
+- Without an event log a running prefill does not pause for the returning PC.
 
 Order: FINISH-MEASURE-1, FINISH-API-1b and FINISH-AGENT-1 in parallel, then 1c
 and 1d one after the other (same module), then FINISH-VERIFY-1. If 1c turns
@@ -649,8 +672,15 @@ line, needs its own exception), **FINISH-GAP-1** (the 10-minute gap).
      unfinished update, so it starts only when it is cached.
    - Weg B: the rules of the offline PC's own entry, so a full download is
      possible.
-   - **Decided 2026-12-27: Weg B.** Still open: offline PCs that disagree among
-     themselves. Until that is confirmed, the row waits.
+   - **Decided 2026-12-27: Weg B.**
+
+Open since 2026-12-27: **FINISH-MIXED-2, several offline PCs disagree among
+themselves.**
+
+- Weg A (recommended): each offline PC's entry is judged on its own; one that
+  may start is enough.
+- Weg B: the PC that reported last decides.
+- Until decided, the row waits.
 
 [lutris]: https://github.com/lutris/lutris/blob/master/docs/steam.rst
 [gs-types]: https://docs.rs/crate/game-scanner/1.0.4/source/src/steam/types.rs

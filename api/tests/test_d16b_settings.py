@@ -283,7 +283,7 @@ def test_expert_flags_follow_the_d16a_sign_off() -> None:
         "event_log_rotate_bytes",
         # WP AUTO-VERIFY-1 (operator decision 2026-10-18): next to the window.
         "auto_complete_cached",
-        # WP FINISH-SWITCH-1 (operator decision 2026-12-27).
+        # WP FINISH-SWITCH-API-1 (operator decision 2026-12-27).
         "finish_interrupted_downloads",
     }
 
@@ -449,7 +449,7 @@ def test_get_rows_carry_the_expert_fields(core_client: TestClient) -> None:
     assert threads["effective"] == 8
     keys = [row["key"] for row in body["settings"] if not row["env_only"]]
     assert keys == list(settings_store.OVERRIDABLE_SPECS)
-    assert len(keys) == 31  # WP FINISH-SWITCH-1: +finish_interrupted_downloads
+    assert len(keys) == 31  # WP FINISH-SWITCH-API-1: +finish_interrupted_downloads
 
 
 # -- G10 ----------------------------------------------------------------------

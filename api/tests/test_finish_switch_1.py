@@ -6,6 +6,7 @@ trigger as well; finishing what an offline PC left does not.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import replace
 
 import pytest
@@ -27,7 +28,7 @@ from tests.test_finish_api_1b import (  # noqa: F401 - settings and conn are fix
     settings,
     trigger,
 )
-from tests.test_finish_api_1c import NEW_GAME, UPDATE
+from tests.test_finish_api_1c import NEW_GAME, UPDATE, WINDOW
 from tests.test_finish_api_1d import (  # noqa: F401 - disk is a fixture
     DAY,
     OFF,
@@ -36,7 +37,7 @@ from tests.test_finish_api_1d import (  # noqa: F401 - disk is a fixture
     report,
     tick,
 )
-from vault_api import config, finish_list, jobs, settings_store
+from vault_api import config, finish_list, jobs, settings_store, sizes
 from vault_api.config import Settings
 from vault_api.main import create_app
 from vault_api.schedule_window import parse_window
@@ -169,6 +170,35 @@ def test_an_open_retry_does_not_hide_the_game_from_the_pc_part(
     assert found["first_started_at"] == jobs.to_utc_iso(OFF)  # type: ignore[index]
 
 
+@TRIGGER_OFF
+def test_an_uncached_update_does_not_end_an_open_retry(
+    settings, conn, monkeypatch, caplog, trigger_off
+) -> None:
+    cache(conn, settings, APP2)
+    fail_until_waiting(conn, settings)
+    off = replace(settings, **trigger_off)
+    walks: list[str] = []
+    real = sizes.scan_depot_dir_bytes
+    monkeypatch.setattr(
+        sizes, "scan_depot_dir_bytes", lambda root: walks.append(root) or real(root)
+    )
+    report(conn, T0, {APP: UPDATE})
+    held: dict[int, str] = {}
+    with caplog.at_level(logging.INFO, logger="vault_api.finish_list"):
+        for minute in range(4):
+            assert tick(conn, off, OFF + minute * MIN, held).started is None
+    assert (row(conn)["state"], len(walks)) == ("open", 1)  # type: ignore[index]
+    assert caplog.text.count("waits:") == 1
+    # The PC is used and goes off again: looked at once more.
+    back = OFF + 10 * MIN
+    report(conn, back, {APP: UPDATE})
+    for later in (back, back + WINDOW + MIN, back + WINDOW + 2 * MIN):
+        assert tick(conn, off, later, held).started is None
+    assert len(walks) == 2
+    # With the trigger on, the kept retry runs.
+    assert tick(conn, settings, back + WINDOW + 3 * MIN, held).started == APP
+
+
 def test_a_running_miss_job_still_blocks_the_pc_part_with_the_trigger_off(settings, conn) -> None:
     trigger(conn, settings, T0, APP2)
     report(conn, T0, {APP: NEW_GAME})
@@ -213,8 +243,12 @@ def test_off_and_on_continues_both_kinds_of_rows(settings, conn) -> None:
 )
 def test_what_a_job_did_while_off_counts_when_on_again(settings, conn, status, state) -> None:
     fail_until_waiting(conn, settings)
+    off = replace(settings, finish_interrupted_downloads=False)
     jobs.enqueue_prefill(conn, APP)
+    assert tick(conn, off, T0 + MIN) == finish_list.TickResult()
     finish(conn, newest(conn), status)
+    assert tick(conn, off, T0 + 2 * MIN) == finish_list.TickResult()
+    assert row(conn)["state"] == "open"  # type: ignore[index]
     result = tick(conn, settings, T0 + DAY)
     assert (result.closed, result.started) == (((APP, state),), None)
 

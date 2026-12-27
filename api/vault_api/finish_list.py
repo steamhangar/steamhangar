@@ -197,7 +197,8 @@ def cancel_deleted(conn: sqlite3.Connection, appids: Collection[int]) -> list[in
     Called by ``DELETE /v1/cache/{appid}`` before the first file is removed.
     ``apps.status`` cannot replace this call: a partly failed deletion leaves
     'error', exactly like a failed prefill. A ``gave_up`` row is closed for
-    good too, so the PC part's reopening rule cannot bring the game back.
+    good too, and so is a ``not_cached`` one, so the PC part's reopening rules
+    cannot bring the game back.
     Returns the apps whose row was closed.
     """
     if not appids:
@@ -206,8 +207,11 @@ def cancel_deleted(conn: sqlite3.Connection, appids: Collection[int]) -> list[in
     with jobs.immediate_transaction(conn):
         rows = conn.execute(
             f"UPDATE finish_list SET state = ?, closed_at = ? "
-            f"WHERE appid IN ({marks}) AND state IN (?, ?) RETURNING appid",
-            (STATE_CANCELLED, jobs.utcnow_iso(), *appids, STATE_OPEN, STATE_GAVE_UP),
+            f"WHERE appid IN ({marks}) AND state IN (?, ?, ?) RETURNING appid",
+            (
+                STATE_CANCELLED, jobs.utcnow_iso(), *appids,
+                STATE_OPEN, STATE_GAVE_UP, STATE_NOT_CACHED,
+            ),
         ).fetchall()
     cancelled = sorted(int(row["appid"]) for row in rows)
     if cancelled:
@@ -280,8 +284,9 @@ def _feed_clients(
     conn: sqlite3.Connection, listings: dict[int, _Listing], now: datetime
 ) -> None:
     """Open a row for every listed app that has none, and reopen a row that
-    gave up once somebody uses the PC again. Every other row stays as it is;
-    a ``miss`` row in particular keeps its source."""
+    gave up once somebody uses the PC again, or that was closed as an update of
+    an uncached game once the offline PC has the game as new. Every other row
+    stays as it is; a ``miss`` row in particular keeps its source."""
     if not listings:
         return
     opened: list[int] = []
@@ -321,6 +326,15 @@ def _feed_clients(
                     "UPDATE finish_list SET state = ?, source = ?, attempts = ?, "
                     "job_id = NULL, next_try_at = NULL, closed_at = NULL WHERE appid = ?",
                     (STATE_OPEN, SOURCE_AGENT, MAX_ATTEMPTS - 1, appid),
+                )
+                reopened.append(appid)
+            elif row["state"] == STATE_NOT_CACHED and listing.is_update is False:
+                # Only an update is ever closed like that, so it cannot repeat
+                # while the PCs stay as they are. Attempts and times are kept:
+                # still at most MAX_ATTEMPTS jobs per listing.
+                conn.execute(
+                    "UPDATE finish_list SET state = ?, closed_at = NULL WHERE appid = ?",
+                    (STATE_OPEN, appid),
                 )
                 reopened.append(appid)
     if opened or reopened:
@@ -393,7 +407,8 @@ def tick(
     age limit), ``None`` when they could not be read: the PCs' rows then stay
     as they are. ``started_at`` is the start of vault-api. ``held`` is the
     caller's memory of which app waits for what, passed to every tick so that
-    waiting is logged once; it decides nothing.
+    waiting is logged once. It decides nothing but how often the disk is walked
+    for a ``miss`` row (``_HELD_NOT_CACHED``).
     """
     held = {} if held is None else held
     enabled = settings.finish_interrupted_downloads  # FINISH-SWITCH-1
@@ -601,6 +616,10 @@ def _is_cached(conn: sqlite3.Connection, cache_root: str, appid: int) -> bool | 
     return False if _cache_readable(cache_root) else None
 
 
+#: Why an open ``miss`` row waits while the trigger is off.
+_HELD_NOT_CACHED = "its unfinished update is not in the cache"
+
+
 def _hold(held: dict[int, str], appid: int, reason: str) -> None:
     """Log once that a row starts to wait, and for what."""
     if held.get(appid) != reason:
@@ -650,9 +669,14 @@ def _may_start(
     first_started_at: str | None,
     first_start: bool,
     held: dict[int, str],
+    is_miss: bool,
 ) -> bool:
-    """The start rules for a PC's row (ADR-0032, "Start"), retries included."""
+    """The start rules for a PC's row (ADR-0032, "Start"), retries included.
+    ``is_miss``: an open ``miss`` row judged here because the trigger is off. It
+    is never closed here, so that its retry goes on with the trigger."""
     if listing is None or not listing.any_offline:
+        if held.get(appid) == _HELD_NOT_CACHED:
+            del held[appid]  # look again once a PC has been used
         return False
     if listing.is_update is None:
         # FINISH-MIXED-1: the entry of the offline PC decides, and there is not
@@ -675,10 +699,16 @@ def _may_start(
         return False
 
     # Last, because it walks the disk. The walk of a filled cache ends in a
-    # start or a closed row, so it does not repeat every minute.
+    # start, a closed row or, for a miss row, the note in ``held``, so it does
+    # not repeat every minute.
+    if is_miss and listing.is_update and held.get(appid) == _HELD_NOT_CACHED:
+        return False
     cached = _is_cached(conn, settings.cache_root, appid) if listing.is_update else True
     if cached is None:
         _hold(held, appid, "the cache directory is empty or cannot be read")
+        return False
+    if not cached and is_miss:
+        _hold(held, appid, _HELD_NOT_CACHED)
         return False
     held.pop(appid, None)
     if not cached:
@@ -704,7 +734,9 @@ def _start_one(
     Miss-triggered retries first, then the PCs' updates, then their new games,
     each oldest first. A row that cannot be queued is skipped, so it never
     blocks the next one. With the miss trigger off there are no miss retries;
-    an open ``miss`` row is then judged like a PC's row.
+    an open ``miss`` row is then judged like a PC's row. It stays a ``miss``
+    row: once the trigger is on again, a new game started that way is retried
+    under the miss rules (no window, cap or space check).
     """
     retry_misses = settings.miss_trigger_enabled
     # A row with a job and no next_try_at is not settled yet: never due.
@@ -740,7 +772,7 @@ def _start_one(
                 continue
             if for_pc and not _may_start(
                 conn, settings, now, appid, listings.get(appid),
-                first_started_at, first_start, held,
+                first_started_at, first_start, held, row["source"] == SOURCE_MISS,
             ):
                 continue
             job, created = jobs.enqueue_prefill(conn, appid)

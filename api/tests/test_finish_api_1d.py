@@ -167,6 +167,112 @@ def test_the_size_of_a_patch_is_not_the_size_of_a_new_game(settings, conn, caplo
     assert "download size or free space unknown" in caplog.text
 
 
+def test_an_offline_update_ignores_the_size_of_a_new_game(settings, conn, disk) -> None:
+    cache(conn, settings, APP)
+    disk["free"] = 11 * GIB
+    report(conn, T0, {APP: UPDATE}, "off", size=1000)
+    report(conn, OFF, {APP: NEW_GAME}, "on", size=SIZE)
+    assert tick(conn, settings, OFF).started == APP
+
+
+@pytest.mark.parametrize(("free", "starts"), [(SIZE + 10 * GIB, True), (SIZE, False)])
+def test_an_online_pcs_new_game_size_covers_a_missing_one(
+    settings, conn, disk, free, starts
+) -> None:
+    disk["free"] = free
+    report(conn, T0, {APP: NEW_GAME}, "off", size=None)
+    report(conn, OFF, {APP: NEW_GAME}, "on", size=SIZE)
+    assert tick(conn, settings, OFF).started == (APP if starts else None)
+
+
+@pytest.mark.parametrize("update_first", [True, False])
+def test_the_order_in_which_the_pcs_go_offline_does_not_matter(
+    settings, conn, update_first
+) -> None:
+    """Uncached game: the PC with the update alone starts nothing, the PC with
+    the new game alone starts it, whichever was off first."""
+    cache(conn, settings, APP2)
+    report(conn, T0, {APP: UPDATE if update_first else NEW_GAME}, "first")
+    report(conn, OFF, {APP: NEW_GAME if update_first else UPDATE}, "second")
+    assert tick(conn, settings, OFF).started == (None if update_first else APP)
+    assert row(conn)["state"] == ("not_cached" if update_first else "open")  # type: ignore[index]
+    if update_first:
+        # The first PC is used again, then only the second one is off.
+        now = OFF + WINDOW + SECOND
+        report(conn, now, {APP: UPDATE}, "first")
+        assert tick(conn, settings, now).started == APP
+    found = row(conn)
+    assert (found["state"], found["attempts"], job_count(conn)) == ("open", 1, 1)  # type: ignore[index]
+
+
+def test_a_reopened_row_keeps_to_every_limit(settings, conn, disk, caplog) -> None:
+    cache(conn, settings, APP2)
+    report(conn, T0, {APP: UPDATE}, "pc-1")
+    report(conn, OFF, {APP: NEW_GAME}, "pc-2")
+    tick(conn, settings, OFF)
+    assert row(conn)["state"] == "not_cached"  # type: ignore[index]
+    # Both off: they disagree, the row stays closed.
+    now = OFF + WINDOW + SECOND
+    assert tick(conn, settings, now).started is None
+    assert row(conn)["state"] == "not_cached"  # type: ignore[index]
+
+    report(conn, now, {APP: UPDATE}, "pc-1")
+    held: dict[int, str] = {}
+    closed = replace(settings, schedule_window=parse_window("03:00-04:00"))
+    disk["free"] = 0
+    with caplog.at_level(logging.INFO, logger="vault_api.finish_list"):
+        for minute in range(3):
+            assert tick(conn, closed, now + minute * MIN, held).started is None
+            assert tick(conn, settings, now + minute * MIN, held).started is None
+    assert caplog.text.count("open again") == 1
+    assert caplog.text.count("less than 10 GiB would stay free") == 1
+    assert (row(conn)["state"], row(conn)["attempts"]) == ("open", 0)  # type: ignore[index]
+    disk["free"] = 1000 * GIB
+    recent = jobs.to_utc_iso(now - MIN)
+    for appid in (1, 2, 3):
+        conn.execute(
+            "INSERT INTO finish_list (appid, source, state, added_at, first_started_at) "
+            "VALUES (?, 'agent', 'unlisted', 'x', ?)", (appid, recent),
+        )
+    conn.commit()
+    assert tick(conn, settings, now + 3 * MIN, held).started is None
+    conn.execute("DELETE FROM finish_list WHERE appid = 3")
+    set_row(conn, added_at=jobs.to_utc_iso(now), first_started_at=recent)
+    assert tick(conn, settings, now + 4 * MIN, held).started is None  # once a day
+    set_row(conn, first_started_at=None)
+    assert tick(conn, settings, now + 5 * MIN, held).started == APP
+
+
+def test_alternating_pcs_do_not_get_more_than_five_attempts(settings, conn) -> None:
+    cache(conn, settings, APP2)
+    now = T0
+    for _session in range(12):
+        # Off with the update, then off with the new game.
+        report(conn, now, {APP: UPDATE}, "pc-1")
+        report(conn, now + WINDOW, {APP: NEW_GAME}, "pc-2")
+        if tick(conn, settings, now + WINDOW + SECOND).started is not None:
+            finish(conn, newest(conn))
+        now += 13 * 60 * MIN
+        report(conn, now, {APP: UPDATE}, "pc-1")
+        if tick(conn, settings, now).started is not None:
+            finish(conn, newest(conn))
+            tick(conn, settings, now)
+        now += MIN
+    assert job_count(conn) == 5
+
+
+def test_a_deleted_game_is_not_reopened_from_not_cached(settings, conn) -> None:
+    cache(conn, settings, APP2)
+    report(conn, T0, {APP: UPDATE}, "pc-1")
+    tick(conn, settings, OFF)
+    assert finish_list.cancel_deleted(conn, [APP]) == [APP]
+    now = OFF + WINDOW + SECOND
+    report(conn, OFF, {APP: NEW_GAME}, "pc-2")
+    report(conn, now, {APP: UPDATE}, "pc-1")
+    assert tick(conn, settings, now).started is None
+    assert row(conn)["state"] == "cancelled"  # type: ignore[index]
+
+
 def test_a_retry_follows_the_offline_pc_and_waits_while_offline_pcs_disagree(
     settings, conn, caplog
 ) -> None:

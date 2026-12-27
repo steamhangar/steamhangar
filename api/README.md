@@ -235,7 +235,7 @@ Copy `.env.example` to `.env` and adjust:
 | `VAULT_EVENT_SWEEP_INTERVAL_MINUTES` | no  | `5`          | Minutes between sweeps of that log; **must be > 0**. Deliberately independent of `VAULT_SCHEDULE_WINDOW` |
 | `VAULT_MISS_TRIGGER_COOLDOWN_MINUTES` | no | `60`         | Per-app cooldown for miss-triggered prefill; **`0` turns the trigger OFF** (statistics keep running); **must be >= 0** |
 | `VAULT_MISS_TRIGGER_MAX_PER_SWEEP` | no    | `5`          | Hard cap on miss-triggered enqueues per sweep (storm backstop); **must be > 0** |
-| `VAULT_FINISH_INTERRUPTED_DOWNLOADS` | no | `true`      | Retry failed miss-triggered prefills (also needs the miss trigger) and finish what an offline PC left unfinished (does not). See "Unfinished downloads in agent reports" (WP FINISH-SWITCH-1) |
+| `VAULT_FINISH_INTERRUPTED_DOWNLOADS` | no | `true`      | Retry failed miss-triggered prefills (also needs the miss trigger) and finish what an offline PC left unfinished (does not). See "Unfinished downloads in agent reports" (WP FINISH-SWITCH-API-1) |
 | `VAULT_BYPASS_WINDOW_DAYS`      | no       | `3`          | Cache-log silence beyond this many days makes a still-reporting client `bypass_suspected`; **must be > 0** |
 | `VAULT_CLIENT_STATS_KEEP`       | no       | `48`         | Per-sweep statistics rows kept per client address; **must be > 0** |
 | `VAULT_EVENT_LOG_MAX_BYTES`     | no       | `67108864`   | Truncate the event log at/above this size once fully swept; `0` = never truncate; **must be >= 0** |
@@ -3541,7 +3541,8 @@ another one of the list is queued, running or paused for client priority.
   another's missing one.
 - If PCs disagree about new game or update, the entry of the **offline** PC
   decides; an online PC's entry does not count. If offline PCs disagree among
-  themselves, the row waits. A miss-triggered row is still retried.
+  themselves, the row waits. A miss-triggered row is still retried. A row
+  closed as `not_cached` opens again when the offline PC has the game as new.
 
 Waiting uses no attempt. The log says once per game what it waits for,
 except for the PC to go offline and for the window. A failed job is retried after 15 minutes, 1, 4 and 12
@@ -3551,7 +3552,7 @@ was cancelled by hand, or that was deleted from the cache, is not started again
 while a PC keeps listing it. A renamed PC's old name counts as offline until it
 is deleted (`DELETE /v1/clients/{client_id}`) or stale.
 
-**Switch (WP FINISH-SWITCH-1).** Settings key `finish_interrupted_downloads`, env
+**Switch (WP FINISH-SWITCH-API-1).** Settings key `finish_interrupted_downloads`, env
 `VAULT_FINISH_INTERRUPTED_DOWNLOADS` (env wins and shows read-only), default on.
 It covers this part and the retries of miss-triggered prefills; the retries need
 the miss trigger as well.
@@ -3572,7 +3573,11 @@ the miss trigger as well.
   and a retry that became due in the meantime starts. Prefills triggered while
   it was off are not watched, unless the game already had an open row.
 - With only the miss trigger off, an open retry waits until it is on again. If a
-  PC lists that game as unfinished, it may start under the rules above.
+  PC lists that game as unfinished, it may start under the rules above. An
+  update of an uncached game does not end such a retry here. Once the trigger is
+  on again, the retry rules after a miss apply to it, also for a new game that
+  was started this way: day or night, without the limit of 3 games and without
+  the space check.
 
 ### Deleting a client (`DELETE /v1/clients/{client_id}`, WP AG-1)
 
@@ -4901,7 +4906,7 @@ and uses up one of them); then vault-api gives up and logs one warning. A later 
 - Each retry is a normal prefill job, so client priority applies, and up to
   five failed jobs (and `job.error` webhooks, if set) can appear for one game.
 - On when both the miss trigger and `finish_interrupted_downloads` are on
-  (WP FINISH-SWITCH-1, see "Unfinished downloads in agent reports"). Waiting
+  (WP FINISH-SWITCH-API-1, see "Unfinished downloads in agent reports"). Waiting
   retries are kept and continue when they are turned on again.
 
 ### Bypass detection — fail toward NOT accusing
@@ -8320,7 +8325,7 @@ the fallback above.
 | `auto_gc` | `VAULT_AUTO_GC` | `immediately` | `worker.py`'s `_maybe_queue_auto_gc` resolves `effective_settings` using the connection the just-finished job is already on, so the very next completed prefill sees a changed value |
 | `sweep_include_cached` | `VAULT_SWEEP_INCLUDE_CACHED` | `next_sweep` | Same tick-loop resolution as the other `schedule_*` keys — see "Sweep target set — installed PLUS cached" above (WP 4d) |
 | `auto_complete_cached` | `VAULT_AUTO_COMPLETE_CACHED` | `next_sweep` | WP AUTO-VERIFY-1. "Complete cached games automatically", default `true`. Same tick-loop resolution; gates the sweep's completion step only (see "Verify and complete" above). Same bool grammar and string-only PATCH rule as `sweep_include_cached` |
-| `finish_interrupted_downloads` | `VAULT_FINISH_INTERRUPTED_DOWNLOADS` | `next_sweep` | WP FINISH-SWITCH-1. "Finish interrupted downloads", default `true`. Resolved per scheduler tick, so it applies within a minute. Same bool grammar and string-only PATCH rule as `sweep_include_cached` |
+| `finish_interrupted_downloads` | `VAULT_FINISH_INTERRUPTED_DOWNLOADS` | `next_sweep` | WP FINISH-SWITCH-API-1. "Finish interrupted downloads", default `true`. Resolved per scheduler tick, so it applies within a minute. Same bool grammar and string-only PATCH rule as `sweep_include_cached` |
 | `webhook_url` | `VAULT_WEBHOOK_URL` | `restart-required` | See "The honest gap" below |
 | `webhook_events` | `VAULT_WEBHOOK_EVENTS` | `restart-required` | Same as `webhook_url` |
 | `steam_library_steamid` | `VAULT_STEAM_LIBRARY_STEAMID` | `immediately` | WP API-FEAT-1 (ADR-0016 freeze exception). Nothing in vault-api caches it: the web library (WP WEB-FEAT-1) and, later, the app read it per request from `GET /v1/settings`, so every device shows the same account. Returned as a JSON **string** (17 digits exceed JavaScript's safe-integer range); `PATCH` accepts it only as a JSON string too: a JSON number gets `422`, since a JavaScript sender may already have rounded it and the API cannot tell. Same grammar as the env var (`steam_relay.valid_steamid64`). Not secret, not redacted |

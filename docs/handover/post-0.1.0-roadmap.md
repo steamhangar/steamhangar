@@ -2676,12 +2676,14 @@ FINISH-MIXED-1 **Weg B**. The items below are the questions as asked:
   rules as soon as one PC lists it as an unfinished update, so it starts only
   when cached.
   Weg B: rules of the offline PC's own entry, so a full download is possible.
-  The code still lets the row wait (`_may_start`); the rule change is in the
-  package list. How offline PCs that disagree among themselves count is noted
-  as unconfirmed in ADR-0032. Only
-  unfinished entries are compared (online PCs too, and the old id of a
-  renamed PC for up to 7 days); a complete installation elsewhere does not
-  count.
+  Built on `wp/rc25-wave1`: the offline PC's entry decides, an online PC's does
+  not count; the old id of a renamed PC counts as offline for up to 7 days. A
+  complete installation elsewhere does not count.
+- **FINISH-MIXED-2** (open decision, 2026-12-27): several offline PCs disagree
+  among themselves, one has the game as new, one as an update.
+  Weg A (recommended): each offline PC's entry is judged on its own; one that
+  may start is enough. Weg B: the PC that reported last decides. Until decided
+  the row waits, nothing is loaded.
 Packages: FINISH-API-1b (schema v35, retry of failed miss-triggered
 prefills), then -1c (schema v36, agent field), then -1d (start rules);
 FINISH-AGENT-1 in parallel. Added 2026-12-27: FINISH-SWITCH-API-1 (one setting,

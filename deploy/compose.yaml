@@ -578,7 +578,7 @@ services:
       # true in config.py). Forwarded for the same VAULT_SETTINGS_READONLY
       # reason as the key above; `${VAR-}` leaves it to Settings.
       VAULT_AUTO_COMPLETE_CACHED: ${VAULT_AUTO_COMPLETE_CACHED-}
-      # WP FINISH-SWITCH-1: "Finish interrupted downloads" (default true in
+      # WP FINISH-SWITCH-API-1: "Finish interrupted downloads" (default true in
       # config.py). Same shape and reason as the key above.
       VAULT_FINISH_INTERRUPTED_DOWNLOADS: ${VAULT_FINISH_INTERRUPTED_DOWNLOADS-}
       # How many archived manifest .bin files prune_archive keeps PER DEPOT
