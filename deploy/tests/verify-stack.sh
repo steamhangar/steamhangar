@@ -2598,6 +2598,138 @@ done
 assert_eq "healthy" "$proxy_h4" "vault-proxy is healthy again after being restarted"
 
 fi
+if vs_step 6m; then
+step "6m. Backup and restore exactly as deploy/README.md documents them (WP BACKUP-RESTORE-1)"
+say 'The two command blocks are read out of deploy/README.md ("Back up" and'
+say '"Restore, or go back to an older version") and run as they stand. Changed'
+say "are only the volume prefix (steamhangar_ -> ${PROJECT}_), the compose flags"
+say 'of this run and the name of the backup file.'
+
+# br_block <name> <volume prefix> [backup file]: write the README block marked
+# <name> to $work/br/<name>.sh. Returns 1 (and writes nothing runnable) when the
+# block is missing or still names a volume of a real `steamhangar` project.
+br_block() {
+    awk -v marker="<!-- verify-stack.sh step 6m runs this block as it stands: $1 -->" '
+        $0 == marker { found = 1; next }
+        found && $0 == "```bash" { inside = 1; next }
+        inside && $0 == "```" { exit }
+        inside { print }' "$repo_root/deploy/README.md" \
+        | sed -e "s|steamhangar_|$2_|g" \
+              -e "s|docker compose |docker compose --env-file '$env_file' -f '$compose_file' -p '$PROJECT' |" \
+              ${3:+-e "s|^file=.*|file=$3|"} > "$work/br/$1.tmp"
+    if [ ! -s "$work/br/$1.tmp" ] || grep -q 'steamhangar_' "$work/br/$1.tmp" \
+        || ! grep -q "$2_vault-db:/data" "$work/br/$1.tmp"; then
+        rm -f "$work/br/$1.tmp" "$work/br/$1.sh"
+        return 1
+    fi
+    mv "$work/br/$1.tmp" "$work/br/$1.sh"
+}
+# br_run <name>: run that block in $work/br (the README's deploy/), print its
+# output, set $br_out and $br_rc.
+br_run() {
+    br_out=$(cd "$work/br" && sh "./$1.sh" 2>&1; echo "exit=$?")
+    printf '%s\n' "$br_out" | sed 's/^/    /'
+    br_rc=${br_out##*exit=}
+}
+# br_db_state: names, owners and checksums of the database files on the volume.
+br_db_state() {
+    docker run --rm --user 0:0 --entrypoint sh -v "${PROJECT}_vault-db:/data:ro" \
+        "ghcr.io/steamhangar/vault-api:$TAG" -c 'ls -A /data; stat -c "%n %u:%g" /data /data/vault.db*; sha256sum /data/vault.db*' 2>&1
+}
+br_put() {
+    curl -s --max-time 10 -X PUT "$API_URL/v1/mapping/$1" \
+        -H "X-Api-Key: $TEST_API_KEY" -H 'Content-Type: application/json' \
+        -d "{\"appid\": $2, \"app_name\": \"BACKUP-RESTORE-1 check\"}"
+}
+br_mapping() { curl -s --max-time 10 -H "X-Api-Key: $TEST_API_KEY" "$API_URL/v1/mapping"; }
+
+mkdir "$work/br"
+assert_contains "$(br_put 99994297 4297)" '"depotid":99994297' "a mapping is stored before the backup"
+
+say ''
+say '--- a wrong project name: refused, and no empty volume is created ---'
+if br_block backup "$PROJECT-absent"; then
+    br_run backup
+    if [ "$br_rc" != 0 ]; then ok "the backup of volumes that do not exist fails (exit $br_rc)"; else bad "the backup of volumes that do not exist reported success"; fi
+    if docker volume inspect "$PROJECT-absent_vault-db" >/dev/null 2>&1; then
+        bad "docker created the empty volume $PROJECT-absent_vault-db"
+        docker volume rm -f "$PROJECT-absent_vault-db" "$PROJECT-absent_vault-steamprefill" >/dev/null 2>&1
+    else
+        ok "no volume $PROJECT-absent_vault-db was created"
+    fi
+    rm -f "$work/br/"*.tar.gz
+else
+    bad "deploy/README.md has no usable backup block"
+fi
+
+say ''
+say '--- the documented backup ---'
+br_file=""
+if br_block backup "$PROJECT"; then
+    br_run backup
+    assert_eq "0" "$br_rc" "the documented backup commands succeed"
+    assert_contains "$br_out" "data/vault.db" "the documented check lists data/vault.db"
+    br_file=$(cd "$work/br" && ls steamhangar-state-*.tar.gz 2>/dev/null | head -1)
+    assert_eq "600" "$(stat -c '%a' "$work/br/$br_file" 2>/dev/null)" "the backup file is readable by its owner only (it holds the Steam login)"
+else
+    bad "deploy/README.md has no usable backup block"
+fi
+run "docker compose --env-file '$env_file' -f '$compose_file' -p '$PROJECT' start vault-api vault-runner"
+d16c_wait_healthy vault-api 120
+assert_eq "healthy" "$d16c_h" "vault-api is healthy again after the backup"
+
+say ''
+say '--- something changes after the backup ---'
+assert_contains "$(br_put 99994298 4298)" '"depotid":99994298' "a second mapping is stored after the backup"
+br_map=$(br_mapping)
+assert_contains "$br_map" '"depotid":99994298' "...and vault-api lists it"
+
+if [ -n "$br_file" ]; then
+    say ''
+    say '--- unusable backup files: refused, and the database stays as it is ---'
+    dc stop vault-api vault-runner >/dev/null 2>&1
+    br_before=$(br_db_state)
+    printf '%s\n' "$br_before" | sed 's/^/    /'
+    assert_contains "$br_before" "/data/vault.db 101:101" "the database is there before the restore attempts (precondition)"
+    br_size=$(wc -c < "$work/br/$br_file")
+    head -c $((br_size / 2)) "$work/br/$br_file" > "$work/br/bad-truncated.tar.gz"
+    mkdir -p "$work/br/empty/data" "$work/br/empty/cfg"
+    tar czf "$work/br/bad-no-database.tar.gz" -C "$work/br/empty" data cfg
+    for br_bad in bad-truncated.tar.gz bad-no-database.tar.gz bad-missing.tar.gz; do
+        if br_block restore "$PROJECT" "$br_bad"; then
+            br_run restore
+            if [ "$br_rc" != 0 ]; then ok "restore from $br_bad fails (exit $br_rc)"; else bad "restore from $br_bad reported success"; fi
+            assert_not_contains "$br_out" "database restored" "...and does not claim success"
+            assert_eq "$br_before" "$(br_db_state)" "...and changed nothing on the volume"
+        else
+            bad "deploy/README.md has no usable restore block"
+        fi
+    done
+
+    say ''
+    say '--- the documented restore ---'
+    if br_block restore "$PROJECT" "$br_file"; then
+        br_run restore
+        assert_eq "0" "$br_rc" "the documented restore commands succeed"
+        assert_contains "$br_out" "database restored" "...and say so"
+        br_after=$(br_db_state)
+        printf '%s\n' "$br_after" | sed 's/^/    /'
+        assert_contains "$br_after" "/data 101:101" "/data belongs to uid 101"
+        assert_contains "$br_after" "/data/vault.db 101:101" "the restored vault.db belongs to uid 101"
+        assert_not_contains "$br_after" ".restore" "no temporary directory is left on the volume"
+    else
+        bad "deploy/README.md has no usable restore block"
+    fi
+fi
+compose_up_or_die "$env_file" up -d
+d16c_wait_healthy vault-api 120
+assert_eq "healthy" "$d16c_h" "vault-api is healthy on the restored database"
+br_map=$(br_mapping)
+assert_contains "$br_map" '"depotid":99994297' "the mapping from before the backup is back"
+assert_not_contains "$br_map" '"depotid":99994298' "the mapping stored after the backup is gone"
+assert_contains "$(br_put 99994299 4299)" '"depotid":99994299' "vault-api can write to the restored database"
+
+fi
 vs_end
 fi
 if vs_section 7; then
