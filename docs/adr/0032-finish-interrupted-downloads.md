@@ -314,6 +314,18 @@ further use of that PC. Only these open it again:
 
 A prefill started by hand runs as usual, without a row.
 
+**Cancelled or deleted before the first report (FINISH-EARLY-CANCEL-1)**
+
+A PC lists a game up to one report interval after its download began. A cancel or
+deletion in that time holds as well, for 30 minutes: an app first listed (or
+listed again) while its newest prefill job was cancelled within the last 30
+minutes gets a row that is `cancelled` at once, and a deletion leaves a
+`cancelled` row for every deleted app, which stays for 30 minutes even if no PC
+lists it. Once listed, such a row is like any other `cancelled` one. 30 minutes
+cover the default interval of 10 minutes and a missed report, and are short
+enough for a download started anew later. A PC with a longer interval can still
+list the game too late.
+
 **Settle**
 
 An open row without a `job_id` adopts the app's active prefill job (for
@@ -352,6 +364,8 @@ error on one row is logged and never holds up the others.
 | Reopen after `gave_up` | `state` open, `source` agent, `attempts` 4; clears `job_id`, `next_try_at`, `closed_at`; keeps `first_started_at` |
 | Reopen after `not_cached` | `state` open; clears `closed_at`; keeps everything else |
 | No longer listed, `first_started_at` in the last 24 hours | `state` unlisted, `closed_at` |
+| Listed the first time or again, newest prefill cancelled in the last 30 minutes | like a new `agent` row, but `state` cancelled, `closed_at` now |
+| Deletion, app without a waiting row | `state` cancelled, `closed_at` now |
 | Listed again after `unlisted` | like a new `agent` row (`attempts` 0, `added_at` now), but keeps `first_started_at` |
 
 A row without a job is `done` at once when the cache was confirmed current
@@ -406,8 +420,9 @@ once in 24 hours and the space check apply to it as usual.
 
 A row held back by 4, 5, an empty or unreadable cache or disagreeing offline
 PCs waits without using up an attempt; one log line says
-so when it starts to wait. Updates go first, then the oldest row. The job goes
-through `jobs.enqueue_prefill`, unchanged.
+so when it starts to wait. Miss retries go first, then updates, then new games,
+each oldest first; with the miss trigger off, a `miss` row is ordered like a
+PC's row. The job goes through `jobs.enqueue_prefill`, unchanged.
 
 **Remove**
 
@@ -415,6 +430,8 @@ through `jobs.enqueue_prefill`, unchanged.
   more (finished, uninstalled, cancelled in Steam, client deleted).
 - A `miss` row stays while it is `open`, listed or not. Once closed, it goes
   when no counted PC lists the app.
+- A `cancelled` row stays for 30 minutes, listed or not (see "Cancelled or
+  deleted before the first report").
 - Closed rows stay while listed, so a PC that is off for days does not start
   the same game again every minute.
 - A row with `first_started_at` in the last 24 hours is kept as `unlisted`
