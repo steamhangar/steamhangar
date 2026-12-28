@@ -209,6 +209,14 @@ against.
    hosts-file mode instead (Windows and Linux/SteamOS both work — this mode
    is not Windows-only) — see [`agent/README.md`](agent/README.md).
 
+**Modes 1 and 2 also need port 443.** Set `VAULT_TLS_BIND` in `deploy/.env`
+to the address the DNS rewrite answers (in mode 2, the same as `CACHE_IP`),
+then run `docker compose up -d` again. Without it, HTTPS connections to the
+Steam CDN names fail, because vault-core's port 443 is not reachable from the
+LAN by default. See
+[Port 443](deploy/README.md#port-443-the-https-passthrough), also if another
+service already uses port 443 on this host.
+
 ### One-time SteamPrefill login
 
 SteamPrefill needs a real Steam session, created once, interactively, by you
@@ -456,10 +464,10 @@ costs ([ADR-0004](docs/adr/0004-steam-credentials-never-touch-steamvault.md)).
 **v0.1.0 is the first stable release.** Container images, the signed Android
 app and the vault-agent files are published with every
 [release](https://github.com/steamhangar/steamhangar/releases); v0.1.x gets
-bug fixes only. The code is covered by automated tests and the release runs
-on the maintainer's home server, which is one setup, not many: what has not
-been tested is listed under [Roadmap](#roadmap) below and in the
-[release notes](docs/release-notes/v0.1.0.md#known-limitations).
+bug fixes only. The code is covered by automated tests and its release
+candidates run on the maintainer's home server, which is one setup, not
+many: what has not been tested is listed under [Roadmap](#roadmap) below and
+in the [release notes](docs/release-notes/v0.1.0.md#known-limitations).
 [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) §7, §11 and §12 hold the
 detailed checklists.
 

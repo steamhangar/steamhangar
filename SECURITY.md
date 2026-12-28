@@ -5,7 +5,7 @@
 | Version | Fixes |
 |---|---|
 | The latest release (not a release candidate) | security fixes |
-| v0.1.x | bug fixes only, no new features |
+| The latest v0.1.x release | bug fixes only, no new features |
 | Older tags, including every `v0.1.0-rc*` | none; please update |
 
 A security fix ships as a new release, not as a patch for older tags: this is
