@@ -914,6 +914,13 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       without errors). Open: three days without a new fault, counted from the
       rc25 rollout on 2026-12-28 evening, so until 2026-12-31 evening; the agent
       install as a normal Windows user.
+      - [ ] DELETE-DIALOG-1 (web, found 2026-12-28 in the DELETE-BG-1a review;
+        in every release since rc16, rc25 included): when the user closes the
+        Library delete dialog of game A while its plan still loads and opens
+        the one of game B, A's late answer fills B's dialog; confirming then
+        deletes B from the cache. Fix goes out as `v0.1.0-rc25.1` before the
+        final; open decision FINAL-CLOCK-1 in the roadmap. The app is not
+        affected (shown and deleted game change together there)
       - [ ] FINAL-DOCS-1 (docs only): README status and roadmap, SECURITY.md
         and the release notes say what is true for the final release
     - **v0.1.x:** bug fixes only. The public announcement (WP 5.6,
