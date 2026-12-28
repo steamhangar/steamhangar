@@ -38,7 +38,7 @@ COMPOSE_PATH = Path(__file__).resolve().parents[2] / "deploy" / "compose.yaml"
 _ITEM_RE = re.compile(r"^      -[ \t]*(?P<item>\S+)[ \t]*$")
 _VAR_RE = re.compile(r"\$\{(?P<name>[A-Za-z_][A-Za-z0-9_]*)(?:(?P<op>:-|:\+)(?P<arg>[^${}]*))?\}")
 
-BIND_PATH = "/srv/steamhangar-cache"
+BIND_PATH = "/srv/gamehangar-cache"
 MODES = {
     "unset": {},
     "blank": {"VAULT_CACHE_PATH": ""},

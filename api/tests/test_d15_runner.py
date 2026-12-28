@@ -568,7 +568,7 @@ class FakeNet:
         return self.answers.get(key)
 
 
-HEARTBEAT_OK = (200, {"x-lancache-processed-by": "steamhangar"})
+HEARTBEAT_OK = (200, {"x-lancache-processed-by": "gamehangar"})
 MARK_OK = (204, {"x-steamhangar-runner-mark": "logged"})
 
 
@@ -728,7 +728,7 @@ class _CoreLike(http.server.BaseHTTPRequestHandler):
         type(self).seen.append(self.path)
         if self.path == "/lancache-heartbeat":
             self.send_response(200)
-            self.send_header("X-LanCache-Processed-By", "steamhangar")
+            self.send_header("X-LanCache-Processed-By", "gamehangar")
         elif self.path.startswith(runner_identity.MARK_PATH_PREFIX):
             self.send_response(204)
             self.send_header("X-SteamHangar-Runner-Mark", "logged")

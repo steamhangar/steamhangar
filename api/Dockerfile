@@ -1,4 +1,4 @@
-# SteamHangar vault-api -- FastAPI + SQLite brain, and the SteamPrefill host
+# GameHangar vault-api -- FastAPI + SQLite brain, and the SteamPrefill host
 # (Phase 1, WP 1.9).
 #
 # Build from the REPO ROOT, not api/ (packaging work package,
@@ -9,7 +9,7 @@
 # `dockerfile: api/Dockerfile` accordingly; every COPY source path below is
 # repo-root-relative as a result. vault-core and vault-dns are UNCHANGED --
 # they keep their own directories as build context.
-#     docker build -t steamhangar/vault-api:<version> -f api/Dockerfile .
+#     docker build -t gamehangar/vault-api:<version> -f api/Dockerfile .
 # (<version> is a free-text tag for your own build. The version the running
 # server reports comes from the VAULT_VERSION/VAULT_COMMIT build args, see
 # "Build identity" at the end of this file, WP VER-1.)
@@ -117,7 +117,7 @@ FROM python:3.13.14-slim-trixie@sha256:bf503bb2243c5aad0aa951544dd60d165f9926464
 
 # org.opencontainers.image.version/.revision are set from the build args at
 # the end of this file ("Build identity", WP VER-1), not here.
-LABEL org.opencontainers.image.title="SteamHangar vault-api" \
+LABEL org.opencontainers.image.title="GameHangar vault-api" \
       org.opencontainers.image.description="FastAPI + SQLite control plane: prefill orchestration, per-game size and deletion" \
       org.opencontainers.image.source="https://github.com/steamhangar/steamhangar" \
       org.opencontainers.image.licenses="Apache-2.0"

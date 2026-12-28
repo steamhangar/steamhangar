@@ -122,7 +122,7 @@ def http_get(
     conn = http.client.HTTPConnection(ip, port, timeout=timeout)
     try:
         conn.request(
-            "GET", path, headers={"Host": CANDIDATE_HOSTS[0], "User-Agent": "steamhangar-runner"}
+            "GET", path, headers={"Host": CANDIDATE_HOSTS[0], "User-Agent": "gamehangar-runner"}
         )
         response = conn.getresponse()
         response.read(4096)

@@ -138,7 +138,7 @@ def test_target_is_fixed_whatever_the_query_says() -> None:
     # from the request, even when the query tries to name another target.
     for query in (
         "openid.mode=id_res&url=https://attacker.example/",
-        "openid.mode=id_res&next=steamhangar://pair?key=x",
+        "openid.mode=id_res&next=gamehangar://pair?key=x",
         "openid.mode=id_res/../../evil",
         "openid.mode=id_res&@attacker.example",
     ):

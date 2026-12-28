@@ -122,8 +122,8 @@ INJECTION = "boom\n::error file=evil.kt,line=1::pwned\r::set-output name=x::y %0
 
 @pytest.fixture()
 def ws(tmp_path: Path) -> Path:
-    w = tmp_path / "work" / "steamhangar"
-    src = w / "app/app/src/test/java/com/steamhangar/app"
+    w = tmp_path / "work" / "gamehangar"
+    src = w / "app/app/src/test/java/com/gamehangar/app"
     src.mkdir(parents=True)
     (src / "ParserTest.kt").write_text("// fixture\n", encoding="utf-8")
     (w / "app/app/src/main/res/values").mkdir(parents=True)
@@ -131,7 +131,7 @@ def ws(tmp_path: Path) -> Path:
 
 
 def _gradle_log(ws: Path) -> str:
-    main = ws / "app/app/src/main/java/com/steamhangar/app/Main.kt"
+    main = ws / "app/app/src/main/java/com/gamehangar/app/Main.kt"
     return textwrap.dedent(f"""\
         > Task :app:compileDebugKotlin FAILED
         e: file://{main}:12:5 Unresolved reference 'foo'.
@@ -160,17 +160,17 @@ def _junit_xml(message: str, *, line: int = 27) -> str:
                  .replace("\n", "&#10;").replace("\r", "&#13;"))
     return textwrap.dedent(f"""\
         <?xml version="1.0" encoding="UTF-8"?>
-        <testsuite name="com.steamhangar.app.ParserTest" tests="3" failures="2" errors="0">
-          <testcase name="parsesEmpty" classname="com.steamhangar.app.ParserTest" time="0.01"/>
-          <testcase name="rejectsGarbage" classname="com.steamhangar.app.ParserTest" time="0.02">
+        <testsuite name="com.gamehangar.app.ParserTest" tests="3" failures="2" errors="0">
+          <testcase name="parsesEmpty" classname="com.gamehangar.app.ParserTest" time="0.01"/>
+          <testcase name="rejectsGarbage" classname="com.gamehangar.app.ParserTest" time="0.02">
             <failure message="{attr(message)}" type="java.lang.AssertionError">java.lang.AssertionError: x
         \tat org.junit.Assert.fail(Assert.java:89)
-        \tat com.steamhangar.app.ParserTest.rejectsGarbage(ParserTest.kt:{line})
+        \tat com.gamehangar.app.ParserTest.rejectsGarbage(ParserTest.kt:{line})
         </failure>
           </testcase>
-          <testcase name="noMessage" classname="com.steamhangar.app.ParserTest" time="0.02">
+          <testcase name="noMessage" classname="com.gamehangar.app.ParserTest" time="0.02">
             <failure type="java.lang.IllegalStateException">java.lang.IllegalStateException: first line
-        \tat com.steamhangar.app.ParserTest.noMessage(ParserTest.kt:50)
+        \tat com.gamehangar.app.ParserTest.noMessage(ParserTest.kt:50)
         </failure>
           </testcase>
         </testsuite>
@@ -182,7 +182,7 @@ def _write_junit(ws: Path, message: str) -> Path:
     for variant in ("testDebugUnitTest", "testReleaseUnitTest"):
         d = results / variant
         d.mkdir(parents=True)
-        (d / "TEST-com.steamhangar.app.ParserTest.xml").write_text(
+        (d / "TEST-com.gamehangar.app.ParserTest.xml").write_text(
             _junit_xml(message), encoding="utf-8")
     return results
 
@@ -259,7 +259,7 @@ def test_kotlin_errors_become_file_line_annotations(ws: Path, tmp_path: Path) ->
     cmds = parse_commands(p.stdout)
     assert len(cmds) == 4, p.stdout
     assert all(c["cmd"] == "error" for c in cmds)
-    rel = "app/app/src/main/java/com/steamhangar/app/Main.kt"
+    rel = "app/app/src/main/java/com/gamehangar/app/Main.kt"
     first, outside, injected, old = cmds
     assert first["props"]["file"] == rel
     assert first["props"]["line"] == "12" and first["props"]["col"] == "5"
@@ -301,7 +301,7 @@ def test_junit_failures_annotated_once_with_source_location(ws: Path, tmp_path: 
     assert len(p.stdout.splitlines()) == 2
     by_title = {c["props"]["title"]: c for c in cmds}
     inj = by_title["Unit test failed: ParserTest > rejectsGarbage"]
-    assert inj["props"]["file"] == "app/app/src/test/java/com/steamhangar/app/ParserTest.kt"
+    assert inj["props"]["file"] == "app/app/src/test/java/com/gamehangar/app/ParserTest.kt"
     assert inj["props"]["line"] == "27"
     assert inj["message"] == (f"ParserTest > rejectsGarbage: {INJECTION} "
                               "[testDebugUnitTest, testReleaseUnitTest]")
@@ -543,19 +543,19 @@ def test_backtick_test_method_frame_gets_a_source_location(ws: Path) -> None:
     body = (
         "java.lang.AssertionError: expected:<1> but was:<2>\n"
         "\tat org.junit.Assert.fail(Assert.java:89)\n"
-        "\tat com.steamhangar.app.ParserTest.MUTATION PIN -- rejects garbage, quietly(ParserTest.kt:41)\n"
+        "\tat com.gamehangar.app.ParserTest.MUTATION PIN -- rejects garbage, quietly(ParserTest.kt:41)\n"
     )
-    rel, ln = aa._junit_location("com.steamhangar.app.ParserTest", body, ws,
+    rel, ln = aa._junit_location("com.gamehangar.app.ParserTest", body, ws,
                                  [ws / "app/app/src/test/java"])
-    assert rel == "app/app/src/test/java/com/steamhangar/app/ParserTest.kt"
+    assert rel == "app/app/src/test/java/com/gamehangar/app/ParserTest.kt"
     assert ln == 41
     # A plain method name still resolves to the class, not to a longer prefix.
-    plain = "\tat com.steamhangar.app.ParserTest.rejectsGarbage(ParserTest.kt:7)\n"
-    assert aa._junit_location("com.steamhangar.app.ParserTest", plain, ws,
+    plain = "\tat com.gamehangar.app.ParserTest.rejectsGarbage(ParserTest.kt:7)\n"
+    assert aa._junit_location("com.gamehangar.app.ParserTest", plain, ws,
                               [ws / "app/app/src/test/java"]) == (rel, 7)
 
 
 def test_frame_path_os_error_is_skipped_not_fatal(ws: Path) -> None:
-    body = f"\tat com.steamhangar.app.ParserTest.x({'a' * 300}.kt:3)\n"
-    assert aa._junit_location("com.steamhangar.app.ParserTest", body, ws,
+    body = f"\tat com.gamehangar.app.ParserTest.x({'a' * 300}.kt:3)\n"
+    assert aa._junit_location("com.gamehangar.app.ParserTest", body, ws,
                               [ws / "app/app/src/test/java"]) == (None, None)
