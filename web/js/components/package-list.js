@@ -27,7 +27,7 @@ import {
 } from "../lib/game-status.js";
 import { formatBytesGB } from "../lib/format.js";
 import { CONTENT_PACKAGE_NAME } from "../lib/app-names.js";
-import { DELETING_WORD } from "../lib/cache-delete.js";
+import { deletingWord } from "../lib/cache-delete.js";
 import { shortPackageName } from "../lib/content-groups.js";
 
 export const PACKAGES_HEADING = "Content packages";
@@ -160,8 +160,8 @@ function buildPackageRow(pkg, parentName, ctx) {
   const state = document.createElement("span");
   // WP DELETE-BG-1a: a member of a running grouped delete.
   const deleting = pkg.deleting === true;
-  state.className = "pkgstate tx-" + (deleting ? "verify" : kind);
-  state.textContent = deleting ? DELETING_WORD : statusWordFor(kind, STATUS_LABEL);
+  state.className = "pkgstate tx-" + (deleting ? (pkg.deleteQueued === true ? "paused" : "verify") : kind);
+  state.textContent = deleting ? deletingWord(pkg) : statusWordFor(kind, STATUS_LABEL);
   row.appendChild(state);
 
   if (offersPackageRetry(pkg, live, ctx.trackedJobFor(pkg.appid))) {

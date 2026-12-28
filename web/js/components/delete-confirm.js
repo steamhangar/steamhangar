@@ -123,13 +123,16 @@ export function createDeleteConfirm({ onConfirm, onClose }) {
   const titleEl = el("h3", "", "Delete from cache?");
   const textEl = el("p");
   const noteEl = el("div");
+  const hintEl = el("p", "cfhint");
+  hintEl.dataset.role = "delete-hint";
+  hintEl.hidden = true;
   const row = el("div", "row");
   const keepBtn = el("button", "btn ghost sm", "Keep");
   keepBtn.type = "button";
   const deleteBtn = el("button", "btn danger sm", "Delete");
   deleteBtn.type = "button";
   row.append(keepBtn, deleteBtn);
-  dialogEl.append(titleEl, textEl, noteEl, row);
+  dialogEl.append(titleEl, textEl, noteEl, hintEl, row);
   backdrop.appendChild(dialogEl);
   document.body.appendChild(backdrop);
 
@@ -144,8 +147,11 @@ export function createDeleteConfirm({ onConfirm, onClose }) {
    * Show the dialog in its "calculating" state. Calling it while already
    * open only resets the content: focus and the modal stack are left alone.
    * @param {string} [title]
+   * @param {string} [hint] a line above the buttons, shown from the start
    */
-  function open(title) {
+  function open(title, hint = "") {
+    hintEl.textContent = hint;
+    hintEl.hidden = !hint;
     titleEl.textContent = title || "Delete from cache?";
     textEl.textContent = CALCULATING_TEXT;
     noteEl.replaceChildren();

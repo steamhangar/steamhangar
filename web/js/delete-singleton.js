@@ -17,3 +17,18 @@ export const cacheDeletes = createCacheDeletes({
     return store.refreshed("games", opts);
   },
 });
+
+/** The browser's "Leave page?" question. */
+function warnBeforeLeaving(event) {
+  event.preventDefault();
+}
+
+// Leaving the page drops the deletes not sent yet, so ask, but only while
+// there are any: the one already sent is finished by the server.
+let warning = false;
+cacheDeletes.subscribe("unsent", (count) => {
+  if (count > 0 === warning) return;
+  warning = count > 0;
+  if (warning) window.addEventListener("beforeunload", warnBeforeLeaving);
+  else window.removeEventListener("beforeunload", warnBeforeLeaving);
+});

@@ -62,6 +62,14 @@ export function unionInstalledOn(members) {
   return [...byClient.values()];
 }
 
+/** WP DELETE-BG-1a: the card's own mark, queued only while every marked
+ * member still waits. */
+function deletingMark(members) {
+  const marked = members.filter((m) => m.deleting === true);
+  if (!marked.length) return {};
+  return { deleting: true, ...(marked.every((m) => m.deleteQueued === true) ? { deleteQueued: true } : {}) };
+}
+
 /**
  * Group a flat games list.
  * @param {object[]} games the merged library rows (vault rows plus owned-only rows)
@@ -106,7 +114,7 @@ export function groupGames(games) {
         : g.update_available,
       installed_on: unionInstalledOn(members),
       // WP DELETE-BG-1a: a delete of any member blocks the whole card.
-      ...(members.some((m) => m.deleting === true) ? { deleting: true } : {}),
+      ...deletingMark(members),
     });
   }
   return { rows, parentOf };

@@ -223,7 +223,7 @@ import {
 } from "../lib/content-groups.js";
 import { isPlanBlocked, planMemberIds } from "../lib/group-delete.js";
 import { cacheDeletes } from "../delete-singleton.js";
-import { deletingText, markDeleting } from "../lib/cache-delete.js";
+import { deletingText, markDeleting, KEEP_OPEN_TEXT } from "../lib/cache-delete.js";
 import { buildGroupDeletePlan, groupDeleteIntro } from "../components/group-delete-plan.js";
 import { buildIntroNodes, buildPlanNodes, createDeleteConfirm } from "../components/delete-confirm.js";
 
@@ -253,6 +253,7 @@ const LAYOUT_LABEL = { grid2: "Comfortable", grid3: "Compact", list: "List" };
 // it is focused mid-action — the one string a screen-reader user hears
 // during the exact window the honesty mandate is about — so "Checking…"
 // alone (missing the "& update" half) is not good enough here either.
+const CHECK_UPDATE_DELETING_TITLE = "Possible again when the running deletes are done.";
 const CHECK_UPDATE_LABEL = "Check & update all cached games";
 const CHECK_UPDATE_BUSY_LABEL = "Checking & updating…";
 // The paused-dedupe outcome is the one result that needs the user to go DO
@@ -398,7 +399,7 @@ function remerge() {
   // WP LIB-SORT: last played (relay_expose_last_played gate) for the sort.
   state.rawGames = withOwnedLastPlayed(state.rawGames, mergedOwnedGames);
   // WP DELETE-BG-1a: last, so every row built from here on carries it.
-  state.rawGames = markDeleting(state.rawGames, cacheDeletes.isDeleting);
+  state.rawGames = markDeleting(state.rawGames, cacheDeletes);
   // WP TOOL-APPS-2c: group content packages under their parent game.
   const grouped = groupGames(state.rawGames);
   state.games = grouped.rows;
@@ -571,13 +572,22 @@ async function onAction(appid, actionType) {
 // busy state, call the guarded action, paint the result.
 // ---------------------------------------------------------------------
 
+/** WP DELETE-BG-1a: also off while a delete runs or waits, the sweep would
+ * queue a download of a game that is about to go. */
+function gateCheckUpdateButton(btn, busy) {
+  const deleting = cacheDeletes.hasActive();
+  btn.disabled = busy || deleting;
+  btn.title = deleting ? CHECK_UPDATE_DELETING_TITLE : "";
+}
+
 function paintCheckUpdateButton(busy) {
   if (!mounted()) return;
-  els.checkUpdateBtn.disabled = busy;
+  gateCheckUpdateButton(els.checkUpdateBtn, busy);
   els.checkUpdateBtn.textContent = busy ? CHECK_UPDATE_BUSY_LABEL : CHECK_UPDATE_LABEL;
 }
 
 async function onCheckAndUpdate() {
+  if (cacheDeletes.hasActive()) return;
   // Belt: the real button is already `disabled` the instant this handler
   // starts (see the click listener in buildSection()), so a second click
   // cannot even reach here while one is in flight. Suspenders: the guard
@@ -1207,7 +1217,10 @@ async function openDeleteConfirm(ids) {
   const groupIds = ids.filter((id) => isGroup(state.games.find((g) => g.appid === id)));
   // Focus, modal stack and the inert background live in the shared
   // component (components/delete-confirm.js).
-  deleteConfirm.open(ids.length > 1 ? `Delete ${ids.length} games from cache?` : "Delete from cache?");
+  deleteConfirm.open(
+    ids.length > 1 ? `Delete ${ids.length} games from cache?` : "Delete from cache?",
+    ids.length > 1 ? KEEP_OPEN_TEXT : "",
+  );
 
   if (groupIds.length) {
     await openMixedDeleteConfirm(ids, groupIds, gamesByAppid, myGen);
@@ -1219,6 +1232,7 @@ async function openDeleteConfirm(ids) {
       Promise.all(ids.map((id) => api.game(id))),
       api.mapping(),
     ]);
+    if (myGen !== deletePlanGeneration) return;
     const activeJobAppids = new Set(
       state.jobs.filter((j) => ACTIVE_JOB_STATUSES.has(j.status)).map((j) => j.appid),
     );
@@ -1226,6 +1240,7 @@ async function openDeleteConfirm(ids) {
     renderDeletePlan(plan, ids, gamesByAppid);
     deleteConfirm.setConfirmEnabled(true);
   } catch (err) {
+    if (myGen !== deletePlanGeneration) return;
     deleteConfirm.showError(errorText(err));
   }
 }
@@ -1318,14 +1333,15 @@ function confirmDelete() {
   exitSelect();
   // The button that opened the dialog went away with the bulk bar.
   if (mounted()) els.selectBtn.focus();
-  showToast(deletingText(items));
   cacheDeletes.start(items);
+  showToast(deletingText(items, cacheDeletes.isQueued(items[0].appid)));
 }
 
 /** WP DELETE-BG-1a: a delete started or ended somewhere. Only the cards
  * concerned are rebuilt; every other one, and its animation, stays. */
 cacheDeletes.subscribe("change", ({ appids }) => {
   remerge();
+  paintCheckUpdateButton(checkAndUpdateAction.isInFlight());
   if (!mounted()) return;
   const keys = currentCardKeys();
   for (const appid of new Set(appids.map((id) => state.parentOf.get(id) ?? id))) {
@@ -1365,7 +1381,7 @@ function buildSection() {
     settingsBtn: ownedSettingsBtn,
     reloadBtn: ownedReloadBtn,
   });
-  t.checkAndUpdateBtn.disabled = startsBusy;
+  gateCheckUpdateButton(t.checkAndUpdateBtn, startsBusy);
   // Until GET /v1/updates/status answers, the primary half shows as a
   // loading, aria-disabled button (paintUpdateCheck), never caret-only.
   t.checkUpdatesBtn.setAttribute("aria-disabled", "true");

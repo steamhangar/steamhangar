@@ -36,6 +36,9 @@ test("metaFor: every real event type has literal icon/tx/word metadata", () => {
   assert.deepEqual(metaFor("delete_finished"), { icon: "cached", tx: "tx-cached", word: "Deleted" });
   assert.deepEqual(metaFor("delete_partial"), { icon: "warn", tx: "tx-warn", word: "Partly deleted" });
   assert.deepEqual(metaFor("delete_failed"), { icon: "warn", tx: "tx-warn", word: "Delete failed" });
+  assert.deepEqual(metaFor("delete_no_answer"), { icon: "warn", tx: "tx-warn", word: "No answer" });
+  assert.deepEqual(metaFor("delete_kept"), { icon: "notinuse", tx: "tx-none", word: "Files kept" });
+  assert.deepEqual(metaFor("delete_bulk_kept"), { icon: "notinuse", tx: "tx-none", word: "Files kept" });
   assert.deepEqual(metaFor("delete_bulk_finished"), { icon: "cached", tx: "tx-cached", word: "Deleted" });
   assert.deepEqual(metaFor("delete_bulk_problems"), { icon: "warn", tx: "tx-warn", word: "Delete failed" });
 });
@@ -48,7 +51,8 @@ test("NOTIFICATION_META covers exactly the taxonomy notifications.js emits, plus
   assert.deepEqual(
     Object.keys(NOTIFICATION_META).sort(),
     ["bypass_resolved", "bypass_suspected", "job_failed", "job_finished", "update_ready", "update_check_due",
-     "delete_finished", "delete_partial", "delete_failed", "delete_bulk_finished", "delete_bulk_problems"].sort(),
+     "delete_finished", "delete_partial", "delete_failed", "delete_no_answer", "delete_kept",
+     "delete_bulk_kept", "delete_bulk_finished", "delete_bulk_problems"].sort(),
   );
 });
 
@@ -284,10 +288,10 @@ test("WP PILL-TONE-1 (UPDATE-WORD-1): the update entry's text says 'available', 
 });
 
 test("navigationTargetFor: a delete of one game leads to that game, a folded entry to the Library (WP DELETE-BG-1a)", () => {
-  for (const type of ["delete_finished", "delete_partial", "delete_failed"]) {
+  for (const type of ["delete_finished", "delete_partial", "delete_failed", "delete_no_answer", "delete_kept"]) {
     assert.deepEqual(navigationTargetFor({ type, appid: 10, name: "A" }), { kind: "detail", appid: 10, name: "A" });
   }
-  for (const type of ["delete_bulk_finished", "delete_bulk_problems"]) {
+  for (const type of ["delete_bulk_finished", "delete_bulk_kept", "delete_bulk_problems"]) {
     assert.deepEqual(navigationTargetFor({ type }), { kind: "library" });
   }
 });

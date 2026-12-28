@@ -150,8 +150,11 @@ function titleFor(entry) {
     case "delete_finished":
     case "delete_partial":
     case "delete_failed":
+    case "delete_no_answer":
+    case "delete_kept":
       return entry.name || gameNameFor(entry.appid);
     case "delete_bulk_finished":
+    case "delete_bulk_kept":
     case "delete_bulk_problems":
       return entry.title;
     default:
@@ -176,7 +179,10 @@ function textFor(entry) {
     case "delete_finished":
     case "delete_partial":
     case "delete_failed":
+    case "delete_no_answer":
+    case "delete_kept":
     case "delete_bulk_finished":
+    case "delete_bulk_kept":
     case "delete_bulk_problems":
       return entry.text;
     default:

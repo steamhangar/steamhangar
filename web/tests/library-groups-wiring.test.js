@@ -359,3 +359,39 @@ test("mixed bulk delete: the plain games get a heading naming them; the selectio
   await until(() => !cacheDeletes.isDeleting(10) && !cacheDeletes.isDeleting(20), "both done");
   assert.deepEqual(server.deletes, ["10", "?with_packages=true&members=20%2C21%2C22"]);
 });
+
+test("a late plan of a plain game does not reach the dialog of a group (WP DELETE-BG-1a)", async () => {
+  server.mode = "new";
+  server.games = freshGames();
+  server.planMembers = [20, 21, 22];
+  const s = await openLibrary(2);
+  const dialog = () => dom.document.body.querySelectorAll(".dialog-backdrop").find((b) => b.classList.contains("on"));
+  const ask = (id) => {
+    card(s, id).dispatchEvent({ type: "contextmenu", preventDefault() {} });
+    s.querySelector(".bulkbtns .btn.danger").dispatchEvent({ type: "click" });
+  };
+  const realFetch = globalThis.fetch;
+  let release;
+  const held = new Promise((r) => (release = r));
+  globalThis.fetch = async (url, init) => {
+    const answer = realFetch(url, init);
+    if (new URL(String(url)).pathname === "/v1/games/10") await held;
+    return answer;
+  };
+  try {
+    ask(10);
+    dialog().querySelector("button.btn.ghost").dispatchEvent({ type: "click" });
+    s.querySelector(".bulkhead .btn").dispatchEvent({ type: "click" });
+    ask(20);
+    await until(() => dialog().querySelector('[data-role="members"]'), "the group's plan");
+    const before = dialog().textContent;
+    release();
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(dialog().textContent, before);
+    dialog().querySelector("button.btn.ghost").dispatchEvent({ type: "click" });
+    s.querySelector(".bulkhead .btn").dispatchEvent({ type: "click" });
+  } finally {
+    release();
+    globalThis.fetch = realFetch;
+  }
+});

@@ -70,6 +70,9 @@ export const NOTIFICATION_META = Object.freeze({
   delete_finished: Object.freeze({ icon: "cached", tx: "tx-cached", word: "Deleted" }),
   delete_partial: Object.freeze({ icon: "warn", tx: "tx-warn", word: "Partly deleted" }),
   delete_failed: Object.freeze({ icon: "warn", tx: "tx-warn", word: "Delete failed" }),
+  delete_no_answer: Object.freeze({ icon: "warn", tx: "tx-warn", word: "No answer" }),
+  delete_kept: Object.freeze({ icon: "notinuse", tx: "tx-none", word: "Files kept" }),
+  delete_bulk_kept: Object.freeze({ icon: "notinuse", tx: "tx-none", word: "Files kept" }),
   delete_bulk_finished: Object.freeze({ icon: "cached", tx: "tx-cached", word: "Deleted" }),
   delete_bulk_problems: Object.freeze({ icon: "warn", tx: "tx-warn", word: "Delete failed" }),
 });
@@ -166,6 +169,9 @@ const NAVIGATION_KIND = Object.freeze({
   delete_finished: "detail",
   delete_partial: "detail",
   delete_failed: "detail",
+  delete_no_answer: "detail",
+  delete_kept: "detail",
+  delete_bulk_kept: "library",
   delete_bulk_finished: "library",
   delete_bulk_problems: "library",
 });

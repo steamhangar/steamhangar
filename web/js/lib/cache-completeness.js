@@ -74,7 +74,7 @@ import { partitionCachedPrefillOutcome } from "./cached-prefill-outcome.js";
 import { formatBytesGB, formatTimestamp } from "./format.js";
 import { formatWindow, MANUAL_ONLY_NOTE } from "./updates-available.js";
 import { ERROR_KINDS } from "../errors.js";
-import { DELETING_WORD } from "./cache-delete.js";
+import { DELETE_QUEUED_WORD, DELETING_WORD } from "./cache-delete.js";
 import { ACTIVE_JOB_STATUSES } from "./job-status.js";
 
 /** The three completeness states of a CACHED card. */
@@ -132,6 +132,14 @@ const DELETING_DISPLAY = Object.freeze({
   compact: DELETING_WORD,
   key: "deleting",
 });
+/** The same, waiting for another delete: nothing turns yet. */
+const DELETE_QUEUED_DISPLAY = Object.freeze({
+  icon: "paused",
+  text: "paused",
+  word: DELETE_QUEUED_WORD,
+  compact: DELETE_QUEUED_WORD,
+  key: "delete-queued",
+});
 
 /**
  * Everything a card (or the detail header) shows for its status, with the
@@ -145,7 +153,7 @@ const DELETING_DISPLAY = Object.freeze({
  *   overlay has a shorter form), `key` what changes when any of them does.
  */
 export function cardDisplay(row, kind, labels) {
-  if (row?.deleting === true) return DELETING_DISPLAY;
+  if (row?.deleting === true) return row.deleteQueued === true ? DELETE_QUEUED_DISPLAY : DELETING_DISPLAY;
   const base = {
     icon: cardIconKind(row, kind),
     text: cardTextKind(row, kind),

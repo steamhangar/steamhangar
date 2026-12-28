@@ -35,6 +35,7 @@ const game = (appid, name) => ({
   cache_expected_bytes: 3 * GIB, cache_present_bytes: 2 * GIB, cache_missing_chunks: 4, parent_appid: null,
 });
 const server = { games: [game(10, "Aurora"), game(11, "Borealis"), game(12, "Cirrus")], deletes: [], gamePolls: 0 };
+const plans = new Map(); // appid -> gate of GET /v1/games/{appid}
 const respond = (status, data) => ({ ok: status < 300, status, text: async () => JSON.stringify(data) });
 globalThis.fetch = async (url, init = {}) => {
   const p = new URL(String(url)).pathname;
@@ -47,6 +48,7 @@ globalThis.fetch = async (url, init = {}) => {
   let m = p.match(/^\/v1\/games\/(\d+)$/);
   if (m) {
     const g = server.games.find((x) => x.appid === Number(m[1]));
+    if (plans.has(g.appid) && (await plans.get(g.appid).promise) === "fail") return respond(500, { detail: "Disk error" });
     return respond(200, { ...g, depots: [{ depotid: g.appid * 10, shared: false, size_bytes: g.size_bytes }] });
   }
   m = p.match(/^\/v1\/cache\/(\d+)$/);
@@ -96,6 +98,20 @@ const announced = () => body.querySelector('[data-role="delete-announcer"]').tex
 const panelRows = () =>
   body.querySelectorAll(".notif").map((n) => [".nw", ".nx"].map((c) => n.querySelector(c).textContent).join(" / "));
 
+const checkAll = () => section.querySelector('[data-action="check-and-update"]');
+const hint = () => openDialog().querySelector('[data-role="delete-hint"]');
+/** Listeners for the "Leave page?" question; each must prevent the default. */
+const leaving = [];
+const addWin = dom.window.addEventListener.bind(dom.window);
+dom.window.addEventListener = (type, fn) => (type === "beforeunload" ? leaving.push(fn) : addWin(type, fn));
+const removeWin = dom.window.removeEventListener.bind(dom.window);
+dom.window.removeEventListener = (type, fn) => (type === "beforeunload" ? leaving.splice(leaving.indexOf(fn), 1) : removeWin(type, fn));
+const leaveWarnings = () => {
+  let prevented = 0;
+  for (const fn of leaving) fn({ preventDefault: () => prevented++ });
+  return prevented;
+};
+
 const section = renderLibrary();
 body.appendChild(section);
 const card = (id) => section.querySelector(`.card[data-appid="${id}"]`);
@@ -118,6 +134,8 @@ test("single delete from the sheet: dialog gone at once, no second action, no fl
   assert.equal(sheet().querySelectorAll("button").some((b) => /orphaned|Execute/.test(b.textContent)), false, "no GC");
   assert.equal(dom.document.activeElement?.dataset?.role, "deleting-note", "focus lands on the note, not <body>");
   assert.match(role("deleting-note").textContent, /result appears under Notifications/);
+
+  assert.equal(leaveWarnings(), 0, "already sent: the server finishes it");
 
   // A poll with the unchanged row (still cached on the server).
   const polls = server.gamePolls;
@@ -147,12 +165,15 @@ test("bulk delete: selection and dialog end at once, requests go one by one, a f
   click(card(12));
   click(section.querySelector(".bulkbtns .btn.danger"));
   await until(() => openDialog() && !openDialog().querySelector("button.btn.danger").disabled, "plan");
+  assert.equal(hint().textContent, "Games are deleted one after another. Keep this page open until all are done.");
   click(openDialog().querySelector("button.btn.danger"));
   assert.equal(openDialog(), undefined);
+  assert.equal(checkAll().disabled, true, "no 'Check & update all' meanwhile");
   assert.equal(section.querySelector(".bulk").classList.contains("up"), false);
   assert.equal(toastText(), "Deleting 2 games…");
   assert.equal(dom.document.activeElement, section.querySelector(".lib-select"), "focus on Select, the bulk bar is gone");
-  assert.deepEqual([word(11), word(12)], ["Deleting…", "Deleting…"]);
+  assert.deepEqual([word(11), word(12)], ["Deleting…", "Delete queued"]);
+  assert.equal(leaveWarnings(), 1, "asked before leaving while one waits");
   await until(() => server.deletes.length === 1, "first request");
   await tick(20);
   assert.deepEqual(server.deletes.map((d) => d.appid), [11], "the second waits for the first");
@@ -165,10 +186,82 @@ test("bulk delete: selection and dialog end at once, requests go one by one, a f
 
   server.deletes[0].done(1);
   await until(() => server.deletes.length === 2, "second request");
+  assert.equal(word(12), "Deleting…");
+  assert.equal(leaveWarnings(), 0, "nothing would be lost any more");
   server.deletes[1].fail(409, "Prefill job 7 for app 12 is running.");
   await until(() => !cacheDeletes.isDeleting(11) && !cacheDeletes.isDeleting(12), "both ended");
+  assert.equal(checkAll().disabled, false);
   assert.equal(toastText(), "Cirrus: Prefill job 7 for app 12 is running.");
   assert.equal(word(12), "Update available", "nothing was deleted: the game is back to its state");
   click(byId.get("btn-notifs"));
-  assert.deepEqual(panelRows().slice(0, 2), ["Delete failed / Prefill job 7 for app 12 is running.", "Deleted / Freed 1.0 GB."]);
+  assert.deepEqual(panelRows().slice(0, 2), ["Deleted / Freed 1.0 GB.", "Delete failed / Prefill job 7 for app 12 is running."]);
+});
+
+/** Open the Library's delete dialog for one game through the bulk bar. */
+function askDelete(id) {
+  card(id).dispatchEvent({ type: "contextmenu", preventDefault() {} });
+  click(section.querySelector(".bulkbtns .btn.danger"));
+}
+function gatePlan(id) {
+  let release;
+  const promise = new Promise((r) => (release = r));
+  plans.set(id, { promise });
+  return (how) => {
+    plans.delete(id);
+    release(how);
+  };
+}
+
+for (const [label, fail] of [["answer", false], ["error", true]]) {
+  test(`a late plan ${label} of a closed dialog does not reach the next one`, async () => {
+    server.games = [game(10, "Aurora"), game(11, "Borealis"), game(12, "Cirrus")];
+    store.refreshNow();
+    await until(() => word(10) !== "Not cached", "cached again");
+    const releaseA = gatePlan(10);
+    const releaseB = gatePlan(11);
+    askDelete(10);
+    assert.equal(hint().hidden, true, "one game: no line");
+    click(openDialog().querySelector("button.btn.ghost")); // Keep
+    click(section.querySelector(".bulkhead .btn"));
+    askDelete(11);
+    const before = openDialog().textContent;
+    releaseA(fail ? "fail" : "ok");
+    await tick(40);
+    assert.equal(openDialog().textContent, before, "still calculating for Borealis");
+    assert.equal(openDialog().querySelector("button.btn.danger").disabled, true);
+    releaseB();
+    await until(() => !openDialog().querySelector("button.btn.danger").disabled, "its own plan");
+    assert.match(openDialog().textContent, /Borealis/);
+    click(openDialog().querySelector("button.btn.ghost"));
+    click(section.querySelector(".bulkhead .btn"));
+  });
+}
+
+test("a second single delete waits: card and toast say queued, the page asks before leaving", async () => {
+  server.games = [game(10, "Aurora"), game(11, "Borealis"), game(12, "Cirrus")];
+  store.refreshNow();
+  await until(() => card(10), "cards");
+  await tick(30);
+  server.deletes.length = 0;
+  for (const id of [10, 11]) {
+    askDelete(id);
+    await until(() => !openDialog().querySelector("button.btn.danger").disabled, "plan");
+    click(openDialog().querySelector("button.btn.danger"));
+  }
+  assert.equal(toastText(), "Delete queued: Borealis");
+  assert.deepEqual([word(10), word(11)], ["Deleting…", "Delete queued"]);
+  assert.equal(leaveWarnings(), 1);
+  click(card(11));
+  await until(() => role("deleting-note"), "sheet");
+  assert.match(role("deleting-note").textContent, /^Delete queued\. .*keep this page open/);
+  assert.match(sheet().querySelector(".pill").textContent, /Delete queued/);
+  assert.equal(server.deletes.length, 1);
+
+  server.deletes[0].fail(504, "<html>Gateway Time-out</html>");
+  await until(() => server.deletes.length === 2, "the queue goes on");
+  assert.match(role("deleting-note").textContent, /^Deleting…/);
+  assert.equal(leaveWarnings(), 0);
+  assert.match(toastText(), /^Aurora: No answer from the server\./);
+  server.deletes[1].done(1);
+  await until(() => !cacheDeletes.hasActive(), "all ended");
 });

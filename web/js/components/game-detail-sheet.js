@@ -206,7 +206,7 @@ import { ownedLibrary } from "../owned-singleton.js";
 import { groupGames, groupHasCacheContent, isGroup } from "../lib/content-groups.js";
 import { isPlanBlocked, planMemberIds } from "../lib/group-delete.js";
 import { cacheDeletes } from "../delete-singleton.js";
-import { DELETING_NOTE, markDeleting } from "../lib/cache-delete.js";
+import { DELETE_QUEUED_NOTE, DELETING_NOTE, markDeleting } from "../lib/cache-delete.js";
 import { buildGroupDeletePlan, groupDeleteIntro } from "./group-delete-plan.js";
 import { buildIntroNodes, buildPlanNodes, createDeleteConfirm } from "./delete-confirm.js";
 import { createTabs } from "./tabs.js";
@@ -248,7 +248,7 @@ const state = {
   notTracked: false,
   loadError: null,
   // WP DELETE-BG-1a: the store's rows, `deleting: true` on a game being deleted.
-  games: markDeleting(store.snapshot("games") || [], cacheDeletes.isDeleting),
+  games: markDeleting(store.snapshot("games") || [], cacheDeletes),
   jobs: store.snapshot("jobs") || [],
   gcState: idleGcState(),
   /** WP D19-1b: `GET /v1/oracle/{appid}/preview` payload, or null. Only ever
@@ -473,7 +473,7 @@ function sheetDeleting() {
 }
 
 cacheDeletes.subscribe("change", ({ appids, deleting }) => {
-  state.games = markDeleting(store.snapshot("games") || [], cacheDeletes.isDeleting);
+  state.games = markDeleting(store.snapshot("games") || [], cacheDeletes);
   if (!dialog.isOpen() || !state.detail) return;
   const shown = [state.appid, ...(currentGroup()?.packages || []).map((p) => p.appid)];
   if (!shown.some((id) => appids.includes(id))) return;
@@ -790,7 +790,8 @@ function currentUpdateRow() {
  * (no store row yet) carries no `deleting` mark, so it is set here. */
 function headerRow(gameLike) {
   const row = currentUpdateRow() || gameLike;
-  return sheetDeleting() ? { ...row, deleting: true } : row;
+  if (!sheetDeleting() || row?.deleting === true) return row;
+  return markDeleting([{ ...row, appid: state.appid }], cacheDeletes)[0];
 }
 
 /** WP UPD-6 review fix: the app ids the sheet's "Update now" sends — the
@@ -1780,7 +1781,7 @@ function buildMaintenancePanel(gameLike, group) {
     note.className = "hint";
     note.dataset.role = "deleting-note";
     note.tabIndex = -1; // takes the focus of the Delete button it replaces
-    note.textContent = DELETING_NOTE;
+    note.textContent = headerRow(gameLike).deleteQueued === true ? DELETE_QUEUED_NOTE : DELETING_NOTE;
     panel.append(buildMaintenanceBox("Delete from cache", [note], { danger: true }));
   } else if (canDelete) {
     const text = document.createElement("p");
@@ -2384,7 +2385,7 @@ function applyLiveTick() {
 
 store.subscribe("games", ({ items }) => {
   if (!Array.isArray(items)) return; // {error} payload — nothing to render
-  state.games = markDeleting(items, cacheDeletes.isDeleting);
+  state.games = markDeleting(items, cacheDeletes);
   applyLiveTick();
 });
 

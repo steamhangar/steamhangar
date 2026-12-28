@@ -217,6 +217,7 @@ import {
   INCOMPLETE_HEADING,
 } from "../lib/cache-completeness.js";
 import { cacheDeletes } from "../delete-singleton.js";
+import { BEING_DELETED_TEXT } from "../lib/cache-delete.js";
 import { showsRepair, repairNoteFor, repairAriaLabel, REPAIR_LABEL, REPAIR_CHECKING_LABEL } from "../lib/cache-repair.js";
 import { startRepair, closeRepair } from "../components/repair-flow.js";
 import { onViewChange } from "../router.js";
@@ -482,6 +483,10 @@ async function onCancel(jobId) {
 /** WP WEB-FIX-4: the not_logged_in block's Retry — a new prefill for the
  * same app (`POST /v1/prefill`; vault-api dedupes an in-flight one). */
 async function onRetry(appid) {
+  if (cacheDeletes.isDeleting(appid)) {
+    showToast(BEING_DELETED_TEXT, { warn: true });
+    return;
+  }
   await api.prefill([appid]);
   showToast("Queued for download");
   store.refreshNow();
