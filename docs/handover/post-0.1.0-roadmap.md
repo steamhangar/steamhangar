@@ -550,8 +550,8 @@ once decided (the decision then lives in the item it belongs to).
   - Weg A (recommended): take the small fix (two files) into rc25.1. The app is
     rebuilt, server and app then both carry rc25.1.
   - Weg B: 0.1.1 after the final.
-  Default if open: rc25.1 goes out without it, the question stays open for the
-  final tag.
+  **Decided 2026-12-28: Weg A**, and the three days keep running from the rc25
+  rollout (FINAL-CLOCK-1), because the fault is old and not in the server.
 - **D17 cache path** (after 1.0.0): Weg A extend vault-core, Weg B a lancache
   sidecar behind vault-core, or a mix; the 2026-10-15 assessment favours
   Weg B or the mix. See D17.
