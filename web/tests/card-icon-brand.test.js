@@ -13,7 +13,7 @@
  *    `.jobtop{ align-items:flex-start }` (disc centre 8px vs block centre
  *    14.5px). `.jobtop > .badge{ align-self:center }` matches the History
  *    rows, which centre their icon on the same name + job line.
- * 3. Brand: "SteamHangar" everywhere, no uppercase transform on `.brand`.
+ * 3. Brand: "GameHangar" everywhere, no uppercase transform on `.brand`.
  *
  * Run: node --test "web/tests/*.test.js"   (see web/tests/README.md)
  */
@@ -242,7 +242,7 @@ test("MUTATION TARGET: the pause and stop glyphs are centred on the 24-unit view
 // 3. Brand
 // ---------------------------------------------------------------------
 
-test("MUTATION TARGET: .brand has no uppercase transform (the header reads 'SteamHangar')", () => {
+test("MUTATION TARGET: .brand has no uppercase transform (the header reads 'GameHangar')", () => {
   const body = allRuleBodies(app.topLevel, ".brand");
   assert.ok(body, ".brand rule not found");
   assert.doesNotMatch(body, /text-transform/);
@@ -250,10 +250,10 @@ test("MUTATION TARGET: .brand has no uppercase transform (the header reads 'Stea
   assert.doesNotMatch(stripComments(appCss), /\.brand[^{}]*\{[^}]*text-transform:\s*uppercase/);
 });
 
-test("the product name is spelled 'SteamHangar' in the tab title, the header and the onboarding wordmark", () => {
-  assert.match(indexHtml, /<title>SteamHangar<\/title>/);
-  assert.match(indexHtml, /<span class="brand">SteamHangar<\/span>/);
-  assert.match(onboardingJs, /el\("div", "wordmark", "SteamHangar"\)/);
+test("the product name is spelled 'GameHangar' in the tab title, the header and the onboarding wordmark", () => {
+  assert.match(indexHtml, /<title>GameHangar<\/title>/);
+  assert.match(indexHtml, /<span class="brand">GameHangar<\/span>/);
+  assert.match(onboardingJs, /el\("div", "wordmark", "GameHangar"\)/);
 });
 
 // ---------------------------------------------------------------------

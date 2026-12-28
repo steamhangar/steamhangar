@@ -97,7 +97,7 @@ function finderAt(m, x0, y0) {
 }
 
 test("structure: three finders, timing lines, the dark module, both format copies", () => {
-  for (const text of ["x", "steamhangar://pair?v=1&url=https%3A%2F%2Fh.example&key=" + "k".repeat(90)]) {
+  for (const text of ["x", "gamehangar://pair?v=1&url=https%3A%2F%2Fh.example&key=" + "k".repeat(90)]) {
     const qr = encodeQrText(text, { ecl: "M" });
     const m = qr.modules;
     const n = qr.size;
@@ -117,7 +117,7 @@ test("structure: three finders, timing lines, the dark module, both format copie
 });
 
 test("automatic mask: deterministic, 0-7, and identical to forcing that mask", () => {
-  const text = "steamhangar://pair?v=1&url=https%3A%2F%2Fhangar.example.org&key=abc";
+  const text = "gamehangar://pair?v=1&url=https%3A%2F%2Fhangar.example.org&key=abc";
   const a = encodeQrText(text);
   const b = encodeQrText(text);
   assert.equal(a.ecl, "M", "level M by default");
@@ -140,7 +140,7 @@ test("MUTATION TARGET: data that does not fit throws instead of being cut off", 
 });
 
 test("SVG geometry: one unit square per dark module, offset by a 4-module quiet zone", () => {
-  const qr = encodeQrText("steamhangar", { mask: 3 });
+  const qr = encodeQrText("gamehangar", { mask: 3 });
   const { side, d } = qrSvgGeometry(qr.modules);
   assert.equal(QUIET_ZONE, 4);
   assert.equal(side, qr.size + 8);

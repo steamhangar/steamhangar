@@ -247,9 +247,9 @@ export function windowsInstallSnippet({ version, serverUrl, downloadBase }) {
     // lines up to the closing brace before running anything; the prompt
     // comes only after the whole paste is in. Comments go inside too.
     "& {",
-    "# SteamHangar: install vault-agent for this Windows user (no admin rights needed).",
+    "# GameHangar: install vault-agent for this Windows user (no admin rights needed).",
     "# Paste all of it into a normal PowerShell window. It contains no key: when it asks for the",
-    "# hangar API key, press Copy key in SteamHangar and paste at the prompt.",
+    "# hangar API key, press Copy key in GameHangar and paste at the prompt.",
     "$ErrorActionPreference = 'Stop'",
     "$ProgressPreference = 'SilentlyContinue'",
     "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12",
@@ -342,7 +342,7 @@ export function linuxDownloadSnippet({ version, downloadBase }) {
   const base = downloadBase || releaseDownloadBase(version);
   const lines = [
     "(",
-    "# SteamHangar: download and check vault-agent for this Linux user.",
+    "# GameHangar: download and check vault-agent for this Linux user.",
     "set -eu",
     `base=${shQuote(base)}`,
     `dir="$HOME/.local/share/vault-agent/release-v"${shQuote(version)}`,

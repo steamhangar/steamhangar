@@ -56,7 +56,7 @@ export function icon(name) {
 
 /** The QR code as an inline SVG: dark modules on a white plate including
  * the quiet zone, in every theme (scanners want dark-on-light). */
-export function buildQrSvg(text, { label = "QR code for pairing the SteamHangar app", role = "pair-qr" } = {}) {
+export function buildQrSvg(text, { label = "QR code for pairing the GameHangar app", role = "pair-qr" } = {}) {
   const qr = encodeQrText(text, { ecl: "M" });
   const { side, d } = qrSvgGeometry(qr.modules);
   const svg = document.createElementNS(SVG_NS, "svg");
@@ -80,7 +80,7 @@ export function buildQrSvg(text, { label = "QR code for pairing the SteamHangar 
 
 /** Text the stand-in QR encodes: a scan of the blurred picture reads this
  * sentence, never a pairing address. */
-export const QR_MASK_TEXT = "SteamHangar: press Show in the browser to see the pairing code.";
+export const QR_MASK_TEXT = "GameHangar: press Show in the browser to see the pairing code.";
 
 /** The blurred stand-in for the pairing QR code (before "Show"). It is a
  * real QR of `QR_MASK_TEXT`, so the blurred picture has the right texture,

@@ -148,7 +148,7 @@ export function noAppText(version) {
   const what = version ? `version "${version}"` : "a version this page cannot read";
   return (
     `This server reports ${what} and has no app file to offer (it is not a published release). ` +
-    "Get the app from a released SteamHangar version."
+    "Get the app from a released GameHangar version."
   );
 }
 

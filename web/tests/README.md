@@ -1200,7 +1200,7 @@ at 375px, nav height unchanged.
 
 Rail content, all three degrade states, live: `#rail-vault-name` /
 `#rail-cache` / `#rail-version` all render correctly in demo mode
-(`"steamhangar-demo"`, `"Used 6054 GB" "Free 466 GB"`, `"v0.1.0"` — the last
+(`"gamehangar-demo"`, `"Used 6054 GB" "Free 466 GB"`, `"v0.1.0"` — the last
 one only after the demo fixture was extended with `server_version` for 1:1
 parity with the confirmed real shape); the cache-failure case is described
 above (byte-identical before/after a monkey-patched rejection). The
@@ -3073,7 +3073,7 @@ new optional `onClose` of `sheet-dialog.js`) remove the content from the
 DOM. Demo mode or no stored key: a note, no option.
 
 - **Phone (Android app)**: QR code of
-  `steamhangar://pair?v=1&url=<origin>&key=<key>` (`lib/pair-link.js`,
+  `gamehangar://pair?v=1&url=<origin>&key=<key>` (`lib/pair-link.js`,
   the contract with the Android package APP-PAIR-1: both values through
   `encodeURIComponent`, so `+` is `%2B`; `url` reduced to
   `scheme://host[:port]`, no trailing slash; the base is the page origin,
@@ -3792,7 +3792,7 @@ cached, never played") is hidden on a partial card.
 
 Detail sheet: a completeness block (own figure with bytes and check time,
 or "Completeness unknown — not measured for the current build."; the group
-figure; "Damaged chunks — SteamHangar can't repair these yet." for a game
+figure; "Damaged chunks — GameHangar can't repair these yet." for a game
 short only of wrong-size chunks) and "Verify" (`POST /v1/prefill/verify`
 for the game and its packages with bytes, damaged-only members left out).
 
@@ -4027,16 +4027,16 @@ pins: the damaged note text in `downloads-incomplete-wiring.test.js` and
 ## WP RUNNER-NAME-1 (2026-11-01) — the prefill runner is named by the product (web)
 
 The labels that name the server's own prefill downloads read
-`PRODUCT_NAME` from `js/lib/product.js` ("SteamHangar"; the rename to
-GameHangar, roadmap D18, changes them by changing only that constant):
+`PRODUCT_NAME` from `js/lib/product.js` ("GameHangar"):
 the Downloads "Loading now" runner row (title `PRODUCT_NAME`, detail
-starting with "this server"), the mini line ("SteamHangar 23.0 GB of it,
+starting with "this server"), the mini line ("GameHangar 23.0 GB of it,
 ..."), the tile details and tooltips that used to say "prefill runner"
 (`currentDetail`, `runnerDetail`, `hitRateDetail`, the tile titles, the
 "no device loading" caption title) and the Clients runner card's title
 (`clientTitle`; `clientName` keeps the server's `display_name` rule, which
 the Android twin pins). The server still sends "Prefill runner"; the demo
-keeps that. Other product strings (page title, sidebar brand) are D18's.
+keeps that. Other product strings (page title, sidebar brand) spell the
+name themselves.
 
 Tests: `product-name.test.js` 2 (the constant; the three label sources
 import it and spell neither the name nor "prefill runner" in code).

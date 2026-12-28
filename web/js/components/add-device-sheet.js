@@ -386,7 +386,7 @@ function paintAppDownload() {
   caption.dataset.role = "app-download-caption";
   if (!isDemoMode()) caption.title = `${plan.url}\nAndroid asks once to allow installs from the browser. ${plan.name} ${where}.`;
   const box = el("div", "ad-qrbox");
-  const qr = buildQrSvg(plan.url, { label: "QR code to download the SteamHangar app", role: "app-download-qr" });
+  const qr = buildQrSvg(plan.url, { label: "QR code to download the GameHangar app", role: "app-download-qr" });
   const hint = el("p", "ad-qrhint", "Download code hidden");
   hint.dataset.role = "app-download-qr-hint";
   box.append(qr, hint, side);
@@ -449,13 +449,13 @@ function buildPhone(reveal, key) {
   const link = el("a", "pair-open", "Open on this phone");
   link.href = uri;
   link.dataset.role = "pair-app-link";
-  const field = readonlyField(uri, { label: "Pairing link for the SteamHangar app" });
+  const field = readonlyField(uri, { label: "Pairing link for the GameHangar app" });
   field.dataset.role = "pair-app-uri";
   const acts = el("div", "ad-acts");
   acts.append(link, copyButton("Copy link", () => uri, field));
   const more = el("div", "ad-qrmore");
   more.append(
-    el("p", "hint", "Scan it with the phone, or open the link on a phone that already has the SteamHangar app."),
+    el("p", "hint", "Scan it with the phone, or open the link on a phone that already has the GameHangar app."),
     field,
     acts,
   );

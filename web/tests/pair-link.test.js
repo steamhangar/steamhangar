@@ -21,14 +21,14 @@ import {
   urlWithoutFragment,
 } from "../js/lib/pair-link.js";
 
-test("MUTATION TARGET: the Android URI is exactly steamhangar://pair?v=1&url=<enc>&key=<enc>", () => {
+test("MUTATION TARGET: the Android URI is exactly gamehangar://pair?v=1&url=<enc>&key=<enc>", () => {
   assert.equal(
     buildAppPairUri("https://hangar.example.org", "abcDEF123"),
-    "steamhangar://pair?v=1&url=https%3A%2F%2Fhangar.example.org&key=abcDEF123",
+    "gamehangar://pair?v=1&url=https%3A%2F%2Fhangar.example.org&key=abcDEF123",
   );
   assert.equal(
     buildAppPairUri("http://192.0.2.10:8080", "k"),
-    "steamhangar://pair?v=1&url=http%3A%2F%2F192.0.2.10%3A8080&key=k",
+    "gamehangar://pair?v=1&url=http%3A%2F%2F192.0.2.10%3A8080&key=k",
   );
 });
 
@@ -39,15 +39,15 @@ test("MUTATION TARGET: special characters are encoded like encodeURIComponent; n
   assert.equal(encodePairComponent(key), "a%2Bb%2Fc%3Dd%26e%3Ff%23g%25h%20i'j(k)l*m!n~o.p_q-r");
   assert.equal(encodePairComponent("ü€"), "%C3%BC%E2%82%AC", "UTF-8 bytes, upper-case hex");
   const uri = buildAppPairUri("https://h.example:8443", key);
-  assert.equal(uri, "steamhangar://pair?v=1&url=https%3A%2F%2Fh.example%3A8443&key=a%2Bb%2Fc%3Dd%26e%3Ff%23g%25h%20i'j(k)l*m!n~o.p_q-r");
+  assert.equal(uri, "gamehangar://pair?v=1&url=https%3A%2F%2Fh.example%3A8443&key=a%2Bb%2Fc%3Dd%26e%3Ff%23g%25h%20i'j(k)l*m!n~o.p_q-r");
   assert.equal(uri.includes("+"), false, "no raw plus anywhere");
 });
 
 test("MUTATION TARGET: url is scheme://host[:port] only — path, query, fragment and trailing slash dropped", () => {
-  assert.equal(buildAppPairUri("https://hangar.example.org/", "k"), "steamhangar://pair?v=1&url=https%3A%2F%2Fhangar.example.org&key=k");
+  assert.equal(buildAppPairUri("https://hangar.example.org/", "k"), "gamehangar://pair?v=1&url=https%3A%2F%2Fhangar.example.org&key=k");
   assert.equal(
     buildAppPairUri("https://hangar.example.org:8443/settings?x=1#y", "k"),
-    "steamhangar://pair?v=1&url=https%3A%2F%2Fhangar.example.org%3A8443&key=k",
+    "gamehangar://pair?v=1&url=https%3A%2F%2Fhangar.example.org%3A8443&key=k",
   );
 });
 
@@ -56,7 +56,7 @@ test("the URI parses back to the same url and key with a standard query parser",
   const base = "https://hangar.example.org:8443";
   const uri = buildAppPairUri(base, key);
   const parsed = new URL(uri);
-  assert.equal(parsed.protocol, "steamhangar:");
+  assert.equal(parsed.protocol, "gamehangar:");
   assert.equal(parsed.searchParams.get("v"), "1");
   assert.equal(parsed.searchParams.get("url"), base);
   assert.equal(parsed.searchParams.get("key"), key);

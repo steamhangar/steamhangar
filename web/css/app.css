@@ -1,5 +1,5 @@
 /* ============================================================
-   SteamHangar web app — shell layout (WP 4a.1)
+   GameHangar web app — shell layout (WP 4a.1)
    Nav, topbar and the view scaffolds. Theme tokens (css/theme.css) are
    loaded first and own everything colour/motion-related; this file is
    layout only.
@@ -19,7 +19,7 @@
   background:var(--bg);
   border-bottom:1px solid var(--line-soft);
 }
-/* WP WEB-FIX-9: the product name is "SteamHangar" everywhere (tab title,
+/* WP WEB-FIX-9: the product name is "GameHangar" everywhere (tab title,
    onboarding wordmark, Android app label) — no uppercase transform here.
    Letter-spacing tightened from the all-caps .6px to suit mixed case. */
 .brand{
