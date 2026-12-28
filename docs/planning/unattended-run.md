@@ -57,6 +57,11 @@ ahead"; that the tag waits is a reading of the orchestrator.)
 **Before v0.2.0.** The way there is fixed: rc25 is tagged and rolled out, the four
 checks of Q20-2 pass, the operator says yes to `v0.1.0`.
 
+**v0.2.0 is built ahead (operator, 2026-12-28).** Its packages are built and
+reviewed now on the integration branch `wp/v0.2.0`. Nothing of it reaches `main`
+before the `v0.1.0` tag, and a fault in rc25 goes first. Packages that need the
+released `v0.1.0` (MIG-1) or the organisation rename (T3) still wait.
+
 **Branches.** The next minor starts on `main` once the previous `rc1` is
 published. A fix for that rc is made on a `wp/` branch from its tag, tagged
 from there, and merged forward into `main`. Only v0.2.0 waits for a final tag
