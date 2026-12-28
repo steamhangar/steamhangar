@@ -279,6 +279,20 @@ schedules) is replaced.
 - **Exit:** release gate; upgrade from 0.1.x tested and done on the operator's
   stack.
 
+- **DELETE-BG-1 (operator wish 2026-12-28; not in v0.1.0, which is frozen):**
+  "Delete from cache" must not keep the user waiting until the files are gone.
+  Today `DELETE /v1/cache/{appid}` answers only when everything is removed, and
+  the web dialog stays busy until then. The server already finishes when the
+  client goes away, only the report is lost.
+  **Decided 2026-12-28: Weg A, in 0.2.0, web and app only:** the dialog closes at
+  once, the game shows "Deleting...", and the result (freed space or the error)
+  is listed under Notifications. No API or schema change; if the page or app is
+  closed meanwhile, the server still finishes, only that entry is missing.
+  Packages: DELETE-BG-1a (web, 2 h), DELETE-BG-1b (app, 2 h). Not chosen: a job
+  type of its own on the server (survives a closed tab, needs a schema step).
+  Also to handle: a changed package list (409) asks again after the dialog is
+  gone; no second delete or prefill of the same game while it runs.
+
 ### v0.3.0: privacy
 
 - **Goal:** one privacy mode instead of many switches.
