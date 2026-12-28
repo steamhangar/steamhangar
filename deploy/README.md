@@ -750,6 +750,11 @@ missing or wrong in `.env`. Correct it before the backup, see
 not `gamehangar`, change the part before `_vault-` in every command below and
 under "Restore"; every server installed before 0.2.0 has another name.
 
+If both say `gamehangar` but your server was installed before 0.2.0, you are on
+the empty server: do not back up or restore there, go back first (same
+section). A server stopped with `docker compose down` is not listed by
+`docker compose ls -a`; then use the name you noted.
+
 Do not pick the name from `docker volume ls`. Two hits for `vault-db` there
 mean that a second, probably empty server was started once, for example by an
 upgrade without the project name. A backup of the wrong one ends without an
@@ -1566,7 +1571,8 @@ server works on your real cache folder:
   others stay behind. Never use them for a backup or a restore; the prefilled
   commands under [Back up](#back-up) name exactly these. You can leave them. If
   you want to remove them, first run the check again: only when it prints your
-  old name, delete them one by one with `docker volume rm <name>`. No `prune`,
+  old name, delete them one by one with `docker volume rm <name>`, only names
+  that start with `gamehangar_`. No `prune`,
   no `down -v`: both can hit the wrong volumes.
 - The empty server also reads the event log in the cache folder and may cut it
   once it is large, so a few requests can be missing from your real server's
