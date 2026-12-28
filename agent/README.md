@@ -1,6 +1,6 @@
 # vault-agent
 
-The PC listener for SteamHangar. Deliberately dumb by design (see
+The PC listener for GameHangar. Deliberately dumb by design (see
 `docs/PROJECT_PLAN.md` section 3): read the local Steam library, report
 what's installed, no control logic on the device. All prefill/scheduling
 decisions live in vault-api.
@@ -852,9 +852,9 @@ only way this code writes anything is you typing `hosts apply`.
 ### What it writes — exactly one block, exactly one line
 
 ```
-# BEGIN steamhangar-agent (managed block - do not edit inside)
+# BEGIN gamehangar-agent (managed block - do not edit inside)
 10.0.0.50 lancache.steamcontent.com
-# END steamhangar-agent
+# END gamehangar-agent
 ```
 
 That's the whole change. `lancache.steamcontent.com` is **not** a
@@ -870,6 +870,15 @@ line endings, tabs, trailing whitespace and unrelated entries come through
 untouched. The block itself is written with the file's own dominant line
 ending (CRLF on a Windows hosts file, LF on Linux) — detected per file, not
 assumed from the platform.
+
+Agents before v0.2.0 wrote the block with `steamhangar-agent` in the two
+marker lines. The current agent recognizes such a block (and those of even
+older builds): `hosts apply` rewrites it to the markers above, `hosts remove`
+deletes it, and until then it keeps working as it is.
+
+**Going back to an agent before v0.2.0:** run `vault-agent hosts remove` with
+the new version first. The older agent does not know the `gamehangar-agent`
+block, sees an entry it does not own, and refuses to add its own.
 
 ### Guarantees and refusals
 
@@ -887,7 +896,7 @@ assumed from the platform.
 | Not running elevated | Fails with exit 1, changes nothing, and prints the exact command to re-run in an elevated shell |
 
 **Before every mutation** the pre-change bytes are written to
-`<hosts file>.steamhangar.bak`. If that backup cannot be written, the
+`<hosts file>.gamehangar.bak`. If that backup cannot be written, the
 mutation does not happen at all.
 
 `--cache-ip` must be a plain IPv4 address (`netip.ParseAddr` + `Is4`, so
@@ -919,12 +928,13 @@ the file always had. It is a single byte, and it makes the file more
 POSIX-correct, not less. Every other round trip is hash-identical, which the
 test suite and both sandboxes assert.
 
-The `.steamhangar.bak` file is left in place on purpose — it is your undo
+The `.gamehangar.bak` file is left in place on purpose — it is your undo
 copy. Delete it yourself when you're satisfied. **It is a single slot, not a
 history:** every mutation overwrites it with the state from immediately
 before that mutation, so after `apply` → `remove` it holds the *applied*
 file, not your original. If you want to keep a particular version, copy it
-somewhere else before running the next command.
+somewhere else before running the next command. A `.steamhangar.bak` left
+behind by an older agent is neither read, overwritten nor deleted.
 
 ### Administrator / root rights, and why there is no auto-elevation
 
@@ -962,10 +972,10 @@ window can leave the file empty or half-written — which would break name
 resolution for the whole machine until it is repaired. That is exactly why it
 is the fallback and not the default, and why the backup is written first and
 is mandatory. **Recovery is a single copy:** put
-`<hosts file>.steamhangar.bak` back over the hosts file (from an elevated
-shell, e.g. `copy C:\Windows\System32\drivers\etc\hosts.steamhangar.bak
+`<hosts file>.gamehangar.bak` back over the hosts file (from an elevated
+shell, e.g. `copy C:\Windows\System32\drivers\etc\hosts.gamehangar.bak
 C:\Windows\System32\drivers\etc\hosts` or
-`sudo cp /etc/hosts.steamhangar.bak /etc/hosts`). Which path was used is
+`sudo cp /etc/hosts.gamehangar.bak /etc/hosts`). Which path was used is
 printed on every mutation as `write: rename` or `write: in-place`. If a write
 does fail after the fallback already truncated the file, the error says so
 explicitly ("may be partially written or empty right now") rather than
@@ -1150,7 +1160,7 @@ want to confirm the real thing end to end, this is the whole procedure:
    ```
    Then `vault-agent hosts status` should report `absent`, and
    `Resolve-DnsName lancache.steamcontent.com` should stop returning your
-   cache IP. Restart Steam again. Delete the `.steamhangar.bak` file if you
+   cache IP. Restart Steam again. Delete the `.gamehangar.bak` file if you
    don't want the undo copy.
 
 ### Exit codes
@@ -2025,7 +2035,7 @@ agent\packaging\windows\tests\test-install-uninstall.ps1 -AgentExe <path to vaul
 ```
 
 Runs entirely under a throwaway `TaskName`
-(`SteamHangar-WP26-Harness-Test`) and `ConfigDir` (under `%TEMP%`) so it
+(`GameHangar-WP26-Harness-Test`) and `ConfigDir` (under `%TEMP%`) so it
 cannot collide with, or be mistaken for, a real install; cleans up on
 every exit path (including failure) via a `finally` block, and resets any
 ACL it touched before deleting (`icacls ... /reset`) so cleanup itself can

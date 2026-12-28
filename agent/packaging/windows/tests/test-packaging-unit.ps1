@@ -266,7 +266,7 @@ public static class VaultFakeAgentAgentFix2 {
     # must be carried over from env.txt (review S1).
     $res = Invoke-ChildScript -ScriptPath $installScript -Arguments @(
         "-AgentPath", $fakeAgent, "-ServerUrl", "http://127.0.0.1:1",
-        "-ConfigDir", $reuseConfigDir, "-TaskName", "SteamHangar-Unit-Never-Registered", "-WhatIf")
+        "-ConfigDir", $reuseConfigDir, "-TaskName", "GameHangar-Unit-Never-Registered", "-WhatIf")
     Check "re-install without key parameters exits 0 when env.txt has a key" $res.ExitCode 0
     CheckTrue "summary says the API key was kept from env.txt" ($res.Output -like "*API key*: kept from existing env.txt*")
     CheckTrue "the reused API key is never printed" ($res.Output -notlike "*$secret*")
@@ -279,17 +279,17 @@ public static class VaultFakeAgentAgentFix2 {
     }
     $envAfter = [System.IO.File]::ReadAllBytes($reuseEnv)
     CheckTrue "-WhatIf left env.txt untouched" ([Convert]::ToBase64String($envBefore) -eq [Convert]::ToBase64String($envAfter))
-    CheckTrue "-WhatIf registered no task" ($null -eq (Get-ScheduledTask -TaskName "SteamHangar-Unit-Never-Registered" -ErrorAction SilentlyContinue))
+    CheckTrue "-WhatIf registered no task" ($null -eq (Get-ScheduledTask -TaskName "GameHangar-Unit-Never-Registered" -ErrorAction SilentlyContinue))
 
     $emptyConfigDir = Join-Path $workDir "cfg-empty"
     $res = Invoke-ChildScript -ScriptPath $installScript -Arguments @(
         "-AgentPath", $fakeAgent, "-ServerUrl", "http://127.0.0.1:1",
-        "-ConfigDir", $emptyConfigDir, "-TaskName", "SteamHangar-Unit-Never-Registered", "-WhatIf")
+        "-ConfigDir", $emptyConfigDir, "-TaskName", "GameHangar-Unit-Never-Registered", "-WhatIf")
     Check "no key parameter and no env.txt is still usage error 2" $res.ExitCode 2
 
     $res = Invoke-ChildScript -ScriptPath $installScript -Arguments @(
         "-AgentPath", $fakeAgent, "-ServerUrl", "http://127.0.0.1:1", "-ApiKey", "a", "-ApiKeyFile", $reuseEnv,
-        "-ConfigDir", $reuseConfigDir, "-TaskName", "SteamHangar-Unit-Never-Registered", "-WhatIf")
+        "-ConfigDir", $reuseConfigDir, "-TaskName", "GameHangar-Unit-Never-Registered", "-WhatIf")
     Check "both -ApiKey and -ApiKeyFile is still usage error 2" $res.ExitCode 2
 
     # ---- 3. run-vault-agent.ps1: plain UTF-8 log, agent exit code -------

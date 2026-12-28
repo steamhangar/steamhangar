@@ -22,7 +22,7 @@
 # it. This file is safe to read by anyone; it contains no secret.
 
 [Unit]
-Description=SteamHangar vault-agent: report installed Steam apps to vault-api
+Description=GameHangar vault-agent: report installed Steam apps to vault-api
 Documentation=https://github.com/steamhangar/steamhangar/blob/main/agent/README.md
 # No After=/Wants=network-online.target: that target is a system-manager
 # concept and is not reliably present/orderable against from a systemd

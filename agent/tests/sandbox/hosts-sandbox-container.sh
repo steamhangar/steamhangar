@@ -19,7 +19,7 @@ set -u
 
 AGENT=/vault-agent
 HOSTS=/etc/hosts
-BACKUP=/etc/hosts.steamhangar.bak
+BACKUP=/etc/hosts.gamehangar.bak
 CACHE_IP=10.0.0.50
 OTHER_IP=10.44.44.44
 CACHE_HOST=lancache.steamcontent.com

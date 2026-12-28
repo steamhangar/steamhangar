@@ -2,9 +2,9 @@
 // system hosts file (WP 2.3, plan §3 "optional hosts-file mode" and §10
 // deployment mode 3):
 //
-//	# BEGIN steamhangar-agent (managed block - do not edit inside)
+//	# BEGIN gamehangar-agent (managed block - do not edit inside)
 //	10.0.0.50 lancache.steamcontent.com
-//	# END steamhangar-agent
+//	# END gamehangar-agent
 //
 // The hostname is not ours to choose: `lancache.steamcontent.com` is
 // hardcoded by Valve in the Steam client and lives on Valve's own
@@ -24,7 +24,7 @@
 //     OFFSETS (never "split into lines, modify, join") so the bytes before
 //     and after the block are carried over verbatim — line endings,
 //     trailing whitespace, exotic encodings in unrelated lines and all.
-//   - Every mutation writes <path>.steamhangar.bak FIRST, containing the
+//   - Every mutation writes <path>.gamehangar.bak FIRST, containing the
 //     exact pre-mutation bytes. If the backup cannot be written, no
 //     mutation happens at all (fail closed).
 //   - A hosts file whose markers do not form exactly one well-formed
@@ -70,44 +70,50 @@ const Hostname = "lancache.steamcontent.com"
 // vault-agent becoming invisible (which would make Apply append a SECOND
 // block — the exact failure this package exists to prevent).
 const (
-	BeginMarker = "# BEGIN steamhangar-agent (managed block - do not edit inside)"
-	EndMarker   = "# END steamhangar-agent"
+	BeginMarker = "# BEGIN gamehangar-agent (managed block - do not edit inside)"
+	EndMarker   = "# END gamehangar-agent"
 
-	beginPrefix = "# BEGIN steamhangar-agent"
-	endPrefix   = "# END steamhangar-agent"
+	beginPrefix = "# BEGIN gamehangar-agent"
+	endPrefix   = "# END gamehangar-agent"
 )
 
 // legacyBeginPrefixes/legacyEndPrefixes are prefixes an OLDER vault-agent
-// build may have written to a user's hosts file before the SteamVault ->
-// SteamHangar product rename (WP RN-1). Detection must keep matching them,
+// build may have written to a user's hosts file before one of the two
+// product renames (ADR-0013, ADR-0033). Detection must keep matching them,
 // or a block an older agent wrote becomes invisible to a newer one: Apply
-// would append a SECOND block above/below it (two markers "present" at
-// once), and Remove would leave the old one orphaned in the user's system
-// hosts file forever, since it could never be identified as ours again.
-// steamvault-agent is the real, shipped legacy name; steamkeep-agent and
-// steamsilo-agent are defensive only — both were considered as the new
-// product name for a few hours the same day as the rename and dropped
-// before either was ever committed to the default branch, but recognizing
-// them costs nothing and closes the door on a hosts file from that window.
+// would refuse its entry as a foreign conflict, and Remove would leave it
+// orphaned in the user's system hosts file forever, since it could never be
+// identified as ours again. They stay for good.
+// steamhangar-agent (v0.1.x) and steamvault-agent (before that) are the real
+// legacy names; steamkeep-agent and steamsilo-agent are defensive only — both
+// were considered as the product name for a few hours on the day of the first
+// rename and dropped before either was ever committed to the default branch,
+// but recognizing them costs nothing.
 // Because isMarker matches a PREFIX (not the full line), Apply's rewrite
 // (renderBlock, using the CURRENT BeginMarker/EndMarker) heals any of these
 // on the very next apply — detection plus unconditional rewrite is the
 // whole healing mechanism, there is no separate migration step.
+//
+// Old and new markers count together: an old block NEXT TO a new one is two
+// blocks, i.e. StateMarkersCorrupt, exactly like two blocks of one name.
 var legacyBeginPrefixes = []string{
+	"# BEGIN steamhangar-agent",
 	"# BEGIN steamvault-agent",
 	"# BEGIN steamkeep-agent",
 	"# BEGIN steamsilo-agent",
 }
 
 var legacyEndPrefixes = []string{
+	"# END steamhangar-agent",
 	"# END steamvault-agent",
 	"# END steamkeep-agent",
 	"# END steamsilo-agent",
 }
 
 // BackupSuffix is appended to the hosts file path to form the backup
-// written before every mutation.
-const BackupSuffix = ".steamhangar.bak"
+// written before every mutation. Backups under the suffix of an older agent
+// are neither read nor deleted.
+const BackupSuffix = ".gamehangar.bak"
 
 // State is the coarse answer to "what does the hosts file look like right
 // now" that Verify reports.
@@ -204,10 +210,11 @@ type CorruptError struct {
 
 func (e *CorruptError) Error() string {
 	return fmt.Sprintf(
-		"%s: the steamhangar-agent markers are damaged (%s).\n"+
+		"%s: the gamehangar-agent markers are damaged (%s).\n"+
 			"Refusing to modify the file: the managed block cannot be identified,\n"+
 			"so any edit would be a guess. Fix it by hand — delete every line from\n"+
-			"the %q line through the %q line — then re-run this command.",
+			"the %q line through the %q line — then re-run this command.\n"+
+			"(Older agents wrote steamhangar-agent or steamvault-agent in these lines.)",
 		e.Path, e.Detail, beginPrefix, endPrefix)
 }
 
@@ -223,7 +230,7 @@ type ConflictError struct {
 
 func (e *ConflictError) Error() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s already contains an entry for %s outside the steamhangar-agent block:\n", e.Path, Hostname)
+	fmt.Fprintf(&b, "%s already contains an entry for %s outside the gamehangar-agent block:\n", e.Path, Hostname)
 	for _, c := range e.Conflicts {
 		fmt.Fprintf(&b, "  line %d: %s\n", c.Line, c.Text)
 	}
