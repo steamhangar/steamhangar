@@ -440,6 +440,15 @@ schedules) is replaced.
 - **REUSE-REHEARSAL-1 (ci):** a publish dispatch from a branch exits 1 in
   "Reuse the recorded image" ("no version tag to put on") when the server is
   unchanged; ADR-0031 says it prints "rehearsal: would run ...".
+- **DELETE-REASK-1 (web, S, from the DELETE-DIALOG-1 review; superseded in 0.2.0
+  by DELETE-BG-1a, so only for a 0.1.x if one is made):** a delete answered with
+  409 after its dialog was closed can still open its re-ask over or behind the
+  dialog of another game when Library and detail sheet are mixed; behind it,
+  keyboard focus is in the hidden dialog. The labels are right and the wrong
+  game is never deleted. Fix: re-ask only while the dialog that sent the delete
+  is open. Same review: a pick made after Escape is cleared when the earlier
+  delete ends; the toast of a late 409 shows the raw text without the game; late
+  group success, late group error and the Library's late 409 have no test.
 - **AGENT-README-TAG-1 (docs):** `agent/README.md` (around lines 200 and 234)
   still says no tag has been pushed.
 

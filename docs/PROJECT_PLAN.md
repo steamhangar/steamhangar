@@ -914,7 +914,7 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       without errors). Open: three days without a new fault, counted from the
       rc25 rollout on 2026-12-28 evening, so until 2026-12-31 evening; the agent
       install as a normal Windows user.
-      - [ ] DELETE-DIALOG-1 (web, found 2026-12-28 in the DELETE-BG-1a review;
+      - [x] DELETE-DIALOG-1 (web, found 2026-12-28 in the DELETE-BG-1a review;
         in every release since rc16, rc25 included): when the user closes the
         Library delete dialog of game A while its plan still loads and opens
         the one of game B, A's late answer fills B's dialog; confirming then
