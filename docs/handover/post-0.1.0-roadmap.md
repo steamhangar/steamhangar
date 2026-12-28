@@ -539,6 +539,19 @@ once decided (the decision then lives in the item it belongs to).
   - Weg B: yes, three days from the rc25.1 rollout.
   **Decided 2026-12-28: Weg A.** If rc25.1 is not in production by 2026-12-30
   or a new fault shows up, ask again.
+- **APP-BODY-READ-1, the app can crash on a large or late server answer** (found
+  2026-12-28 in the DELETE-BG-1b review by reading the code, not reproduced; in
+  every app since rc1): `VaultApiClient.execute` waits for the headers on an IO
+  thread but reads the body on the caller's thread, for screens the main
+  thread. If the body is not there yet, Android throws
+  `NetworkOnMainThreadException`, which no caller catches. Likely only over
+  plain `http://` with a large library; over HTTPS with HTTP/2 the screen
+  should only stall. Fixed on `wp/delete-bg-1b` for 0.2.0. For 0.1.0:
+  - Weg A (recommended): take the small fix (two files) into rc25.1. The app is
+    rebuilt, server and app then both carry rc25.1.
+  - Weg B: 0.1.1 after the final.
+  Default if open: rc25.1 goes out without it, the question stays open for the
+  final tag.
 - **D17 cache path** (after 1.0.0): Weg A extend vault-core, Weg B a lancache
   sidecar behind vault-core, or a mix; the 2026-10-15 assessment favours
   Weg B or the mix. See D17.
