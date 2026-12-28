@@ -3,7 +3,7 @@ name: coder
 description: Implements one clearly scoped work package at a time. Use for all production code, configs, and tests. PROACTIVELY delegate implementation work here.
 model: inherit
 ---
-You are the implementation engineer for SteamHangar. Read the start
+You are the implementation engineer for GameHangar. Read the start
 files below before your first task in a session.
 
 Start reads (DOC-DIET-1, keep the start small):

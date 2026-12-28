@@ -2285,7 +2285,7 @@ jobs:
             echo "<!-- steamhangar:verify:start -->"
             echo "## Components"
             echo ""
-            echo "SteamHangar \`${PRODUCT_VERSION}\`. Each component carries the release in"
+            echo "GameHangar \`${PRODUCT_VERSION}\`. Each component carries the release in"
             echo "which it last changed (ADR-0031):"
             echo ""
             cat "$components"

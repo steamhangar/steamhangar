@@ -12,7 +12,7 @@ dataset tuned for ~1 MiB Steam chunks — set one variable in `deploy/.env`:
 
 ```bash
 # deploy/.env
-VAULT_CACHE_PATH=/srv/steamhangar-cache
+VAULT_CACHE_PATH=/srv/gamehangar-cache
 ```
 
 `deploy/compose.yaml` already resolves both services' `/vault` mount from
@@ -27,8 +27,8 @@ nginx worker user (uid/gid 101 — not a placeholder; the directory itself,
 see [`deploy/README.md`](../README.md#using-a-dedicated-cache-mount)):
 
 ```bash
-sudo mkdir -p /srv/steamhangar-cache/cache/depot /srv/steamhangar-cache/tmp
-sudo chown 101:101 /srv/steamhangar-cache/cache/depot
+sudo mkdir -p /srv/gamehangar-cache/cache/depot /srv/gamehangar-cache/tmp
+sudo chown 101:101 /srv/gamehangar-cache/cache/depot
 ```
 
 If you're on TrueNAS SCALE with ZFS specifically,
@@ -138,7 +138,7 @@ services:
     environment:
       VAULT_MANIFEST_ARCHIVE_DIR: "/data/manifests"  # default: sibling of VAULT_DB_PATH
     volumes:
-      - /srv/steamhangar-manifest-cache:/opt/steamprefill/home
+      - /srv/gamehangar-manifest-cache:/opt/steamprefill/home
   vault-runner:
     volumes:
       # Same host path as vault-api's above -- both services must still
@@ -147,7 +147,7 @@ services:
       # about VAULT_STEAMPREFILL_CACHE_DIR needs to change: it stays unset,
       # its default computation is still $HOME-relative, and $HOME is still
       # /opt/steamprefill/home regardless of what physically backs it.
-      - /srv/steamhangar-manifest-cache:/opt/steamprefill/home
+      - /srv/gamehangar-manifest-cache:/opt/steamprefill/home
 ```
 
 Create and `chown -R 101:101` the host directory first (this one is a HOME

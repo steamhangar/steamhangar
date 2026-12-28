@@ -1,10 +1,10 @@
 {
   "name": "steamhangar-dev-mods",
   "owner": {
-    "name": "SteamHangar contributors"
+    "name": "GameHangar contributors"
   },
   "metadata": {
-    "description": "Claude Code mods for developing SteamHangar: token metering, read brakes, output trimming and zero-token commands (generic; host paths come in as plugin options)."
+    "description": "Claude Code mods for developing GameHangar: token metering, read brakes, output trimming and zero-token commands (generic; host paths come in as plugin options)."
   },
   "plugins": [
     {

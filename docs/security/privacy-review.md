@@ -1,4 +1,4 @@
-# SteamHangar - Privacy Review (D21, PRIVACY-REVIEW-1)
+# GameHangar - Privacy Review (D21, PRIVACY-REVIEW-1)
 
 Status: review of the tree at rc18.1 plus main (2026-10-15). Read-only: no
 production code, config or test was changed. Companion documents:
@@ -58,7 +58,7 @@ only (`:737`). The allow list is baked hosts
 | O12 | vault-dns upstream | `UPSTREAM_DNS_1/2`, default `1.1.1.1` and `8.8.8.8` (`compose.yaml:1212-1213`, `dns/dnsmasq.conf.template:81-82`) | every non-Steam DNS name any LAN client resolves, when the household uses vault-dns as its resolver | Browsing metadata of every device | **Defaults to two public third-party resolvers**; query logging itself is off (`dnsmasq.conf.template:165`) | `UPSTREAM_DNS_1/2` | Unreachable: resolution fails for non-Steam names | medium | document the default; recommend the router as upstream |
 | O13 | vault-core resolver and MISS traffic | `VAULT_RESOLVER` (required, no default, `40-vault-preflight.sh:77-81`) and Valve CDN over plain HTTP | depot URL, header `X-SteamHangar-Hop: 1` (`nginx.conf.template:703`); no client address is forwarded (no `X-Forwarded-For`, `nginx.conf.template:363,506`) | The cache as a product; not the client | on, product purpose | n/a | n/a | low | unchanged |
 
-Store requests (O9) send the same `User-Agent: SteamHangar-vault-api/0.1 (+https://github.com/, self-hosted)` as the oracle. This tells Valve the request comes from a SteamHangar install; it carries no personal data.
+Store requests (O9) send the same `User-Agent: GameHangar-vault-api/0.1 (+https://github.com/, self-hosted)` as the oracle. This tells Valve the request comes from a GameHangar install; it carries no personal data. The prefill runner's marker request sends `gamehangar-runner`; it goes to vault-core and stays on the LAN.
 
 Not found anywhere in `api/`, `core/`, `dns/`, `deploy/`, `agent/`, `app/` or
 `web/`: telemetry, crash reporting, analytics, web fonts or any CDN script.
@@ -71,7 +71,8 @@ The auth boundary is one shared key. `require_api_key`
 (`api/vault_api/auth.py`) guards every router except three public surfaces:
 `GET /v1/health` (fixed body, `routers/health.py`), `GET /v1/covers/{appid}/{sig}`
 (HMAC keyed with the API key; not enumerable, `routers/covers.py`) and the
-non-`/v1` `/dist/*`, web static files and `/auth/steam/app-return`
+non-`/v1` `/dist/*`, web static files and the two sign-in pages
+`/auth/steam/app-return` and `/auth/steam/app-return/gamehangar`
 (`routers/dist.py`, `routers/app_return.py`). The key is also the admin key
 (delete cache, PATCH settings, set the relay key); there is no per-person scope
 (D5 plans it). The web UI keeps the key in `localStorage`
@@ -97,7 +98,7 @@ db volume or a backup reads it, and the key rides in the query string to Valve
 (`webhooks.py:102-107`). The oracle logs only app ids and parse warnings
 (`oracle.py:915`).
 
-Telemetry retention: SteamHangar emits no telemetry of its own. Everything it
+Telemetry retention: GameHangar emits no telemetry of its own. Everything it
 keeps is local: container logs (rotation above), the event log (size cap), the
 db (agent reports 20 per client, client stats 48 windows, job rows until
 deleted).
@@ -146,7 +147,7 @@ himself in the env.
   and the admin key. Any paired phone can read every other member's PC names,
   addresses and installed lists. D5 (scoped keys) is the structural fix.
 - **F5 (medium).** O12: `vault-dns` forwards all household names to Cloudflare
-  and Google by default. Not a SteamHangar flow when the router stays the
+  and Google by default. Not a GameHangar flow when the router stays the
   resolver, but the shipped default is a third party.
 - **F6 (medium).** E5: `client=` in the access log has no off switch.
 - **F7 (low).** Relay key stored in clear in the db file.

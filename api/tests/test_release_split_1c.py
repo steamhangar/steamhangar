@@ -256,7 +256,7 @@ def test_body_lists_each_component_with_rebuilt_or_unchanged_since(tmp_path: Pat
     notes = out.read_text(encoding="utf-8")
     assert notes.startswith("Generated notes.\n")
     assert "## Components\n" in notes
-    assert "SteamHangar `0.1.0-rc23`." in notes
+    assert "GameHangar `0.1.0-rc23`." in notes
     assert "- Server `0.1.0-rc22` -- unchanged since 0.1.0-rc22\n" in notes
     assert "- Agent `0.1.0-rc17` -- unchanged since 0.1.0-rc17\n" in notes
     assert "- App `0.1.0-rc23` -- rebuilt\n" in notes

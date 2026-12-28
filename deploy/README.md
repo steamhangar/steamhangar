@@ -1,4 +1,4 @@
-# Deploying SteamHangar (Phase 1, WP 1.9)
+# Deploying GameHangar (Phase 1, WP 1.9)
 
 Docker Compose deployment for the five server-side components:
 
@@ -154,7 +154,7 @@ Check it:
 
 ```bash
 curl http://<server>/health                     # -> ok            (vault-core)
-curl -I http://<server>/lancache-heartbeat      # -> X-LanCache-Processed-By: steamhangar
+curl -I http://<server>/lancache-heartbeat      # -> X-LanCache-Processed-By: gamehangar
 curl http://<server>:8080/v1/health             # -> {"status":"ok"}
 curl -H "X-Api-Key: $VAULT_API_KEY" http://<server>:8080/v1/games
 ```
@@ -334,7 +334,7 @@ an RFC1918-or-loopback IPv4 address:
 For **each** candidate that resolves to a private/loopback IPv4, it sends
 `GET http://<ip>/lancache-heartbeat` and accepts the candidate only if the
 response carries `X-LanCache-Processed-By` — vault-core answers this at
-`core/docker/nginx.conf.template`'s `/lancache-heartbeat` location with `steamhangar`.
+`core/docker/nginx.conf.template`'s `/lancache-heartbeat` location with `gamehangar`.
 It stops at the first candidate that passes. If none does, SteamPrefill
 quietly downloads straight from Valve instead: **the job still finishes and
 reports success, and the cache stays empty.** No error, no red job status —
@@ -370,7 +370,7 @@ literal `172.17.0.1` from inside the real `vault-runner` container:
 
 ```
 $ docker exec steamhangar-vault-runner python3 -c "import urllib.request as u; r=u.urlopen('http://172.17.0.1/lancache-heartbeat',timeout=5); print(r.status, r.headers.get('X-LanCache-Processed-By'))"
-200 steamhangar
+200 gamehangar
 ```
 
 So in the layout `docker compose up` gives you out of the box, **there is
@@ -428,10 +428,10 @@ docker compose exec vault-runner python3 -c "import urllib.request as u; r=u.url
 docker compose exec vault-runner python3 -c "import urllib.request as u; r=u.urlopen('http://<VAULT_CORE_BIND value>/lancache-heartbeat',timeout=5); print(r.status, r.headers.get('X-LanCache-Processed-By'))"
 ```
 
-A line printing `200 steamhangar` means that candidate works. A traceback
+A line printing `200 gamehangar` means that candidate works. A traceback
 ending in `ConnectionRefusedError`/`URLError` means it doesn't — check the
 next candidate down the list. If you're on the default `0.0.0.0` bind and
-the first command already prints `200 steamhangar`, you are done — skip the
+the first command already prints `200 gamehangar`, you are done — skip the
 fix below. (If you'd rather probe from vault-core's own shell instead,
 vault-core's Alpine/nginx image does have `curl` — but that checks
 vault-core's OWN reachability of an address, a related but different
@@ -584,7 +584,7 @@ nothing uses. `VAULT_CORE_PORT` exists for testing, not as a way out of a port
 clash.
 
 If something else on this host already owns port 80 (another reverse proxy, a
-web UI), give SteamHangar **its own address** instead
+web UI), give GameHangar **its own address** instead
 (`docs/PROJECT_PLAN.md` §10):
 
 ```bash
@@ -867,7 +867,7 @@ always were.
 
 ```bash
 # deploy/.env
-VAULT_CACHE_PATH=/srv/steamhangar-cache
+VAULT_CACHE_PATH=/srv/gamehangar-cache
 ```
 
 Prepare the directory **before the first start**: `<path>/cache/depot` and
@@ -890,8 +890,8 @@ not be specified`). If you see that error, your `compose.yaml` predates this
 fix; update it.
 
 ```bash
-sudo mkdir -p /srv/steamhangar-cache/cache/depot /srv/steamhangar-cache/tmp
-sudo chown 101:101 /srv/steamhangar-cache/cache/depot
+sudo mkdir -p /srv/gamehangar-cache/cache/depot /srv/gamehangar-cache/tmp
+sudo chown 101:101 /srv/gamehangar-cache/cache/depot
 ```
 
 (`sudo mkdir` leaves the rest root:root 0755, which is what vault-core
@@ -918,8 +918,8 @@ does not stick; an ACL that still lets uid 101 create files there), it
 refuses to start and prints the two commands to run on the host:
 
 ```bash
-sudo chown root:root /srv/steamhangar-cache /srv/steamhangar-cache/cache /srv/steamhangar-cache/tmp /srv/steamhangar-cache/logs
-sudo chmod 0755 /srv/steamhangar-cache /srv/steamhangar-cache/cache /srv/steamhangar-cache/tmp /srv/steamhangar-cache/logs
+sudo chown root:root /srv/gamehangar-cache /srv/gamehangar-cache/cache /srv/gamehangar-cache/tmp /srv/gamehangar-cache/logs
+sudo chmod 0755 /srv/gamehangar-cache /srv/gamehangar-cache/cache /srv/gamehangar-cache/tmp /srv/gamehangar-cache/logs
 ```
 
 Where to run them: on the Docker host for a local disk; **on the NFS server**
@@ -1120,7 +1120,7 @@ VAULT_UPSTREAM_RATE=800k          # ONE aggregate limit, bytes/s; empty = no cap
   at container start:
   `docker compose up -d --force-recreate vault-core`.
 - **Zero-code alternative:** per-device QoS on your router throttles the
-  same Steam-facing direction and needs no SteamHangar setting at all.
+  same Steam-facing direction and needs no GameHangar setting at all.
 
 The cap is per request, divided by the live count, and has stated limits
 (HITs in flight dilute the share and leave WAN bandwidth unused, the LAN
@@ -1708,7 +1708,7 @@ Two real cases, both documented in `deploy/.env.example`:
 `vault-egress` has a fixed subnet, `172.30.238.0/24` by default, so that
 `vault-proxy` can admit exactly that range. A Compose project name keeps
 container, volume and network *names* apart, but not subnets: a second
-SteamHangar stack on the same host (a test instance next to production, say),
+GameHangar stack on the same host (a test instance next to production, say),
 or anything else already holding that range, makes `docker compose up -d`
 fail with "Pool overlaps with other one on this address space". Give the
 second stack its own private /24 in its `deploy/.env`, for example

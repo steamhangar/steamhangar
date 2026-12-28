@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-SteamHangar has no tagged releases yet (see `docs/PROJECT_PLAN.md` §7 Phase 5 —
+GameHangar has no tagged releases yet (see `docs/PROJECT_PLAN.md` §7 Phase 5 —
 publishing to a registry with version tags is still gated on the user's
 go-ahead, `docs/PROJECT_PLAN.md` §11, WP 5.5). Until the first tagged release,
 security reports are accepted against the current state of the `main`
@@ -52,7 +52,7 @@ the claims the document could not substantiate from code alone. One
 correction to ADR-0004 itself: SteamPrefill has no QR login, so the Steam
 password IS typed once on the server, into SteamPrefill's own prompt, with
 Steam Guard confirmed by app approval or code (ADR-0004 addendum 4,
-2026-10-03). It never passes through SteamHangar code.
+2026-10-03). It never passes through GameHangar code.
 
 Please include:
 
