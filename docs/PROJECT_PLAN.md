@@ -922,7 +922,7 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
         final. The three days keep running from the rc25 rollout if rc25.1 is
         in production by 2026-12-30 (FINAL-CLOCK-1, Weg A). The app is not
         affected (shown and deleted game change together there)
-      - [ ] APP-BODY-READ-1 (app, found 2026-12-28, in every app since rc1): a
+      - [x] APP-BODY-READ-1 (app, found 2026-12-28, in every app since rc1): a
         large or late server answer is read on the main thread and can crash the
         app; goes into rc25.1 (operator, 2026-12-28), so the app is rebuilt
       - [ ] FINAL-DOCS-1 (docs only): README status and roadmap, SECURITY.md

@@ -544,9 +544,12 @@ once decided (the decision then lives in the item it belongs to).
   every app since rc1): `VaultApiClient.execute` waits for the headers on an IO
   thread but reads the body on the caller's thread, for screens the main
   thread. If the body is not there yet, Android throws
-  `NetworkOnMainThreadException`, which no caller catches. Likely only over
-  plain `http://` with a large library; over HTTPS with HTTP/2 the screen
-  should only stall. Fixed on `wp/delete-bg-1b` for 0.2.0. For 0.1.0:
+  `NetworkOnMainThreadException`, which no caller catches. Over plain
+  `http://` any answer above about 8 KiB hits it and smaller ones can too, so
+  with a real library it is close to certain there; over HTTPS with HTTP/2 the
+  screen can stall, and a connection lost in the middle of an answer crashes
+  the app. Left for 0.2.0 (nit): large lists are still decoded on the main
+  thread. Fixed on `wp/delete-bg-1b` for 0.2.0. For 0.1.0:
   - Weg A (recommended): take the small fix (two files) into rc25.1. The app is
     rebuilt, server and app then both carry rc25.1.
   - Weg B: 0.1.1 after the final.
