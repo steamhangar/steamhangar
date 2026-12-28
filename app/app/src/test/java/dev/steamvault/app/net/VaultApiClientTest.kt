@@ -6,12 +6,14 @@ import dev.steamvault.app.net.model.settingPatchValue
 import dev.steamvault.app.net.profile.CleartextPolicyInterceptor
 import dev.steamvault.app.net.profile.PublicDomainProfile
 import dev.steamvault.app.net.profile.SystemVpnProfile
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.After
@@ -840,6 +842,46 @@ class VaultApiClientTest {
             fail("expected VaultApiError.NotFound")
         } catch (_: VaultApiError.NotFound) {
             // expected
+        }
+    }
+
+    /** Android throws `NetworkOnMainThreadException` for a body read that
+     * has to wait on the main thread; the JVM does not, so the reading
+     * thread itself is compared. */
+    @Test
+    fun `MUTATION PIN -- a body that arrives after the headers is not read on the caller's thread`() {
+        val reader = BodyReadThread()
+        val recorded = VaultApiClient(SystemVpnProfile(server.url("/").toString().trimEnd('/')), { "unused" }, reader.http)
+        fun late(body: String) = MockResponse().setBody(body).setBodyDelay(200, TimeUnit.MILLISECONDS)
+        server.enqueue(late("[]"))
+        server.enqueue(late("{}").setResponseCode(500))
+        server.enqueue(late("""{"appid":1,"total_bytes_freed":5}"""))
+        runBlocking { // the caller is this thread
+            assertEquals(0, recorded.games().size)
+            try {
+                recorded.clearClientName("192.0.2.1")
+                fail("500 must throw")
+            } catch (_: VaultApiError.Server) {
+                // expected
+            }
+            assertEquals(5L, recorded.deleteCache(1).total_bytes_freed)
+        }
+        assertTrue("bodies were read", reader.threads.isNotEmpty())
+        assertFalse("read on the caller's thread: ${reader.threads}", Thread.currentThread() in reader.threads)
+    }
+
+    @Test
+    fun `MUTATION PIN -- a connection lost while the body arrives maps to Network`() = runTest {
+        fun cut() = MockResponse().setBody("x".repeat(200_000)).setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY)
+        val calls = listOf<suspend () -> Unit>({ client.games() }, { client.clearClientName("192.0.2.1") })
+        for (call in calls) {
+            server.enqueue(cut())
+            try {
+                call()
+                fail("half a body must not count as an answer")
+            } catch (_: VaultApiError.Network) {
+                // expected
+            }
         }
     }
 }
