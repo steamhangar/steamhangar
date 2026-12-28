@@ -1,6 +1,7 @@
 package dev.steamvault.app.net.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 /**
  * `GET /v1/games` row — mirrors `vault_api/routers/games.py::GameSummary`
@@ -108,6 +109,10 @@ data class GameSummary(
      * fetched; the nightly fill is off by default) and on a server from
      * before D23, which sends no field. */
     val meta: GameMeta? = null,
+    /** WP DELETE-BG-1b: set by THIS app on a game it is deleting from the
+     * cache (`markDeleting`); never read from or written to the wire. */
+    @Transient
+    val deleteMark: DeleteMark? = null,
 )
 
 /**
@@ -136,6 +141,10 @@ data class DepotEntry(
     val shared: Boolean,
     val size_bytes: Long? = null,
 )
+
+/** State of a background cache delete (WP DELETE-BG-1b): waiting for another
+ * one, or its request is out. App-local, see [GameSummary.deleteMark]. */
+enum class DeleteMark { QUEUED, RUNNING }
 
 /**
  * One entry of [GameSummary.installed_on] / [GameDetail.installed_on] —

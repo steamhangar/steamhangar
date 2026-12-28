@@ -78,7 +78,6 @@ private class RecordingStrings : LibraryStrings {
     override fun actionFailedFallback() = "failed"
     override fun deletePlanErrorFallback() = "plan failed"
     override fun jobsQueued(count: Int) = "$count queued"
-    override fun freed(freedText: String, failedCount: Int) = "freed $freedText"
     override fun updateCheckNotice(notice: UpdateCheckNotice): String {
         notices += notice
         return notice.toString()
@@ -94,7 +93,7 @@ class LibraryControllerUpdateCheckTest {
 
     private fun controller(updates: UpdatesRepository, games: GamesRepository = CountingGames(), strings: LibraryStrings = RecordingStrings()) =
         LibraryController(
-            games, NoJobs(), NoMapping(), NoCache(), updates, InMemoryLibraryPreferences(), strings,
+            games, NoJobs(), NoMapping(), NoCache(), updates, InMemoryLibraryPreferences(), strings, idleDeletes(),
         )
 
     @Test

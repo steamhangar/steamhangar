@@ -16,6 +16,7 @@ import dev.steamvault.app.repo.GamesRepository
 import dev.steamvault.app.repo.JobsRepository
 import dev.steamvault.app.repo.MappingRepository
 import dev.steamvault.app.repo.OffCardInfoRepository
+import dev.steamvault.app.ui.library.idleDeletes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -76,14 +77,12 @@ private object VerifyStrings : DetailStrings {
     override fun cancelRequested() = "cancel"
     override fun actionFailedFallback() = "failed"
     override fun loadErrorFallback() = "load failed"
-    override fun freed(freedText: String) = "freed $freedText"
-    override fun zeroBytesLabel() = "0 B"
 }
 
 /** WP CACHE-COMPLETE-1c: the detail sheet's "Verify" (web `startSheetVerify`). */
 class DetailControllerVerifyTest {
 
-    private fun controller(jobs: JobsRepository) = DetailController(VerifyNoGames, jobs, VerifyNoMapping, VerifyNoCache, OffCardInfoRepository, VerifyStrings)
+    private fun controller(jobs: JobsRepository) = DetailController(VerifyNoGames, jobs, VerifyNoMapping, VerifyNoCache, OffCardInfoRepository, VerifyStrings, idleDeletes())
 
     @Test
     fun `MUTATION PIN -- Verify posts exactly the given ids to prefill verify, never a plain prefill`() = runTest {

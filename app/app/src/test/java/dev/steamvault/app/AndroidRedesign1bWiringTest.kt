@@ -123,7 +123,7 @@ class AndroidRedesign1bWiringTest {
     fun `MUTATION PIN -- the Library app bar carries the split Check updates button`() {
         assertCalledFrom(library, "CheckUpdatesMenu(controller = controller, scope = scope)", "LibraryScreen")
         assertCalledFrom(library, "controller.checkAndUpdateCachedGames(scope)", "CheckUpdatesMenu")
-        assertCalledFrom(library, "enabled = !controller.checkAndUpdateBusy,", "CheckUpdatesMenu")
+        assertCalledFrom(library, "enabled = !controller.checkAndUpdateBusy && !controller.deleteActive,", "CheckUpdatesMenu")
         assertTrue("the old check row is gone", !stripComments(read(library)).contains("CheckAndUpdateRow("))
     }
 

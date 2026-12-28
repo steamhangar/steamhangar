@@ -20,6 +20,7 @@ import dev.steamvault.app.repo.CardInfoRepository
 import dev.steamvault.app.repo.GamesRepository
 import dev.steamvault.app.repo.JobsRepository
 import dev.steamvault.app.repo.MappingRepository
+import dev.steamvault.app.ui.library.idleDeletes
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -66,8 +67,6 @@ private object CiStrings : DetailStrings {
     override fun cancelRequested() = "cancel"
     override fun actionFailedFallback() = "failed"
     override fun loadErrorFallback() = "load failed"
-    override fun freed(freedText: String) = "freed $freedText"
-    override fun zeroBytesLabel() = "0 B"
 }
 
 /** Scripted card-info answers; records every ask. */
@@ -98,7 +97,7 @@ private fun readyStore() = StoreDetailsOut(appid = 1, state = "ready", descripti
 class DetailControllerCardInfoTest {
 
     private fun controller(info: CardInfoRepository, detail: GameDetail? = null, failGames: Boolean = false) =
-        DetailController(CiGames(detail, failGames), CiJobs, CiMapping, CiCache, info, CiStrings)
+        DetailController(CiGames(detail, failGames), CiJobs, CiMapping, CiCache, info, CiStrings, idleDeletes())
 
     @Test
     fun `an untracked game asks both reads and keeps the answers`() = runTest {

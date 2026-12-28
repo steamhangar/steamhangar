@@ -59,6 +59,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+/** How long a cache delete may take before the app stops waiting. */
+private const val DELETE_TIMEOUT_MINUTES = 10L
+
 private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
 private fun defaultOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
@@ -162,6 +165,17 @@ class VaultApiClient(
         .build()
 
     /**
+     * [client] for the two cache deletes only (WP DELETE-BG-1b): the server
+     * answers when the files are gone, minutes for a large game, and the
+     * general 45 s would report "No answer" for a delete that is working.
+     * Still bounded, so a dead connection does not hold the queue forever.
+     */
+    private val deleteClient: OkHttpClient = client.newBuilder()
+        .readTimeout(DELETE_TIMEOUT_MINUTES, TimeUnit.MINUTES)
+        .callTimeout(DELETE_TIMEOUT_MINUTES, TimeUnit.MINUTES)
+        .build()
+
+    /**
      * Test-only escape hatch (WP 4b.2 delta review, should-fix S1b): lets
      * `VaultApiClientTest` assert directly that the built [client] carries
      * `followRedirects == false && followSslRedirects == false`, rather
@@ -174,6 +188,9 @@ class VaultApiClient(
      */
     internal val debugHttpClientForTesting: OkHttpClient
         get() = client
+
+    internal val debugDeleteClientForTesting: OkHttpClient
+        get() = deleteClient
 
     // ---- games --------------------------------------------------------
 
@@ -247,7 +264,8 @@ class VaultApiClient(
 
     // ---- cache ----------------------------------------------------------
 
-    suspend fun deleteCache(appid: Int): CacheDeletionOut = delete("/v1/cache/$appid")
+    suspend fun deleteCache(appid: Int): CacheDeletionOut =
+        execute("DELETE", "/v1/cache/$appid", emptyMap(), deleteClient) { it.delete() }
 
     /** WP TOOL-APPS-2b: the grouped-delete preview
      * (`GET /v1/cache/{appid}/delete-plan?with_packages=true`). */
@@ -261,6 +279,7 @@ class VaultApiClient(
             "DELETE",
             "/v1/cache/$appid",
             mapOf("with_packages" to "true", "members" to members.joinToString(",")),
+            deleteClient,
         ) { it.delete() }
 
     suspend fun cacheSummary(): CacheSummaryOut = get("/v1/cache/summary")
@@ -490,6 +509,7 @@ class VaultApiClient(
         method: String,
         path: String,
         params: Map<String, String>,
+        http: OkHttpClient = client,
         applyMethod: (Request.Builder) -> Request.Builder,
     ): T {
         val requestBuilder = Request.Builder()
@@ -498,7 +518,7 @@ class VaultApiClient(
         val request = applyMethod(requestBuilder).build()
 
         val response = try {
-            withContext(Dispatchers.IO) { client.newCall(request).execute() }
+            withContext(Dispatchers.IO) { http.newCall(request).execute() }
         } catch (e: IOException) {
             throw VaultApiError.network(method, path, e)
         }

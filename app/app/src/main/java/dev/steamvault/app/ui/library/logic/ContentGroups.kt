@@ -111,6 +111,7 @@ fun groupGames(games: List<GameSummary>): GroupedLibrary {
             g.copy(
                 update_available = members.any { it.update_available },
                 installed_on = unionInstalledOn(members),
+                deleteMark = groupDeleteMark(members),
             ),
         )
     }
@@ -208,9 +209,10 @@ fun packageFactsText(pkg: GameSummary): String {
 }
 
 /** Whether a package row offers "Retry download": it shows as Failed and
- * has no prefill job queued, running or paused (web `offersPackageRetry`). */
+ * has no prefill job queued, running or paused (web `offersPackageRetry`).
+ * Not while it is being deleted (WP DELETE-BG-1b). */
 fun offersPackageRetry(pkg: GameSummary, liveJob: JobSummary?, trackedJob: JobSummary?): Boolean =
-    dispKind(pkg, liveJob) == StatusKind.ERROR && trackedJob == null
+    pkg.deleteMark == null && dispKind(pkg, liveJob) == StatusKind.ERROR && trackedJob == null
 
 /**
  * Title of a job's app in Downloads when the app has no name of its own:

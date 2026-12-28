@@ -73,6 +73,9 @@ data class BulkSelectionClassification(
      * that have no live job -- never a target (web `notOwned`): a job would
      * end the same way. */
     val notOwned: List<GameSummary> = emptyList(),
+    /** WP DELETE-BG-1b: picked games being deleted from the cache right now
+     * -- never a target (web `deleting`). */
+    val deleting: List<GameSummary> = emptyList(),
 )
 
 /** @param games the SELECTED games (already resolved from the picked appid set — callers own that lookup). */
@@ -82,8 +85,10 @@ fun classifyBulkSelection(games: List<GameSummary>, jobs: List<JobSummary>): Bul
     val rest = mutableListOf<GameSummary>()
     val toolApps = mutableListOf<GameSummary>()
     val notOwned = mutableListOf<GameSummary>()
+    val deleting = mutableListOf<GameSummary>()
     for (g in games) {
         when {
+            g.deleteMark != null -> deleting.add(g)
             isToolApp(g) -> toolApps.add(g)
             isNotOwned(g) && g.appid !in busyAppids -> notOwned.add(g)
             g.appid in busyAppids -> busy.add(g)
@@ -102,14 +107,14 @@ fun classifyBulkSelection(games: List<GameSummary>, jobs: List<JobSummary>): Bul
         val kind = dispKind(g, null)
         (if (kind == StatusKind.CACHED) current else needsDownload).add(g)
     }
-    return BulkSelectionClassification(busy, needsDownload, current, toolApps, notOwned)
+    return BulkSelectionClassification(busy, needsDownload, current, toolApps, notOwned, deleting)
 }
 
 /**
  * Which of the SELECTED games can actually be sent to
  * `DELETE /v1/cache/{appid}` without a guaranteed 404 — has real bytes on
  * the cache right now, AND is not busy (deleting under an in-flight prefill
- * is a 409 anyway). Deliberately [hasVisibleCacheContent], not
+ * is a 409 anyway) or already being deleted. Deliberately [hasVisibleCacheContent], not
  * `dispKind(...) != NONE`: an ERROR status with zero visible bytes has no
  * depot mappings to delete; an ERROR status WITH bytes (a half-deleted or
  * partially-failed run) genuinely has content to clean up and stays
@@ -118,7 +123,7 @@ fun classifyBulkSelection(games: List<GameSummary>, jobs: List<JobSummary>): Bul
  */
 fun classifyBulkDeleteEligibility(games: List<GameSummary>, jobs: List<JobSummary>): List<GameSummary> {
     val busyAppids = busyAppidsFromJobs(jobs)
-    return games.filter { it.appid !in busyAppids && hasVisibleCacheContent(it) }
+    return games.filter { it.appid !in busyAppids && it.deleteMark == null && hasVisibleCacheContent(it) }
 }
 
 private fun plural(n: Int, noun: String): String = "$n $noun" + if (n == 1) "" else "s"
@@ -135,7 +140,7 @@ data class BulkDownloadPlan(
 )
 
 fun buildBulkDownloadPlan(classification: BulkSelectionClassification, totalPicked: Int): BulkDownloadPlan {
-    val (busy, needsDownload, current, toolApps, notOwned) = classification
+    val (busy, needsDownload, current, toolApps, notOwned, deleting) = classification
     // WP API-FIX-4: the web's appended sentence for picked tool apps, word for word.
     val toolAppsNote = when (toolApps.size) {
         0 -> ""
@@ -144,9 +149,11 @@ fun buildBulkDownloadPlan(classification: BulkSelectionClassification, totalPick
     }
     // WP NOT-OWNED-1: the web's appended sentence for picked not-owned apps.
     val notOwnedNote = if (notOwned.isEmpty()) "" else "${plural(notOwned.size, "game")} not available to prefill (not owned)."
+    // WP DELETE-BG-1b: the web's appended sentence for games being deleted.
+    val deletingNote = if (deleting.isEmpty()) "" else "${plural(deleting.size, "game")} being deleted."
     fun withToolApps(note: String): String =
-        listOf(note, toolAppsNote, notOwnedNote).filter { it.isNotEmpty() }.joinToString(" ")
-    val notTargets = toolApps.size + notOwned.size
+        listOf(note, toolAppsNote, notOwnedNote, deletingNote).filter { it.isNotEmpty() }.joinToString(" ")
+    val notTargets = toolApps.size + notOwned.size + deleting.size
 
     if (needsDownload.isNotEmpty()) {
         val skipped = totalPicked - needsDownload.size - notTargets

@@ -241,7 +241,7 @@ class MainActivityIntentWiringTest {
     @Test
     fun `MUTATION PIN -- handleNotificationTap removes both consumed notification extras`() {
         val body = block("private fun handleNotificationTap(", '{')
-        for (extra in listOf("EXTRA_DESTINATION", "EXTRA_OPEN_CLIENTS_SHEET")) {
+        for (extra in listOf("EXTRA_DESTINATION", "EXTRA_OPEN_CLIENTS_SHEET", "EXTRA_OPEN_APPID")) {
             assertTrue(
                 "handleNotificationTap must call `intent.removeExtra(NotificationRouting.$extra)` " +
                     "(WP APP-FIX-1 S2) -- body:\n$body",
@@ -294,5 +294,25 @@ class MainActivityIntentWiringTest {
         )
         val worker = stripComments(read("src/main/java/dev/steamvault/app/notifications/NotificationPollWorker.kt"))
         assertTrue("the worker must run runNotificationPoll", worker.contains("runNotificationPoll("))
+    }
+
+    @Test
+    fun `MUTATION PIN -- the cache deletes live in the process, one owner for the server and one for the demo (DELETE-BG-1b)`() {
+        val companion = block("companion object", '{')
+        assertTrue("PROCESS_DELETES must outlive the Activity", companion.contains("private val PROCESS_DELETES = CacheDeletesHolder()"))
+        val refresh = block("private fun refreshVaultApiClient()", '{')
+        for (needle in listOf("PROCESS_DELETES.disconnect()", "PROCESS_DELETES.connect(", "client.serverAddress,", "cacheDeleteNotifier(applicationContext),")) {
+            assertTrue("refreshVaultApiClient must contain `$needle` -- body:\n$refresh", refresh.contains(needle))
+        }
+        val demo = block("private fun enterDemoMode()", '{')
+        assertTrue("the demo deletes stay in the app -- body:\n$demo", demo.contains("PROCESS_DELETES.connectDemo("))
+        for (screen in listOf("LibraryDestinationContent", "DownloadsDestinationContent")) {
+            val body = block("private fun $screen()", '{')
+            assertEquals("$screen passes the owner in demo and real mode -- body:\n$body", 2, body.split("deletes = deletes,").size - 1)
+        }
+        val keyed = block("setContent {", '{')
+        assertTrue("Clients and Settings show a delete result too", keyed.contains("DeleteNoticeHost("))
+        val library = block("private fun LibraryDestinationContent()", '{')
+        assertTrue("a tapped result opens its game", library.contains("openAppidRequest = pendingOpenAppid,"))
     }
 }

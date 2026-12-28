@@ -39,6 +39,7 @@ import dev.steamvault.app.repo.SettingsRepository
 import dev.steamvault.app.repo.SteamRelayRepository
 import dev.steamvault.app.repo.TrafficRepository
 import dev.steamvault.app.repo.UpdatesRepository
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonElement
 import java.time.Instant
 
@@ -80,12 +81,19 @@ class DemoJobsRepository(private val state: DemoState) : JobsRepository {
     override suspend fun clientPriority(): ClientPriorityOut = state.clientPriority()
 }
 
-class DemoCacheRepository(private val state: DemoState) : CacheRepository {
-    override suspend fun delete(appid: Int): CacheDeletionOut = state.deleteCache(appid)
+/** @param deleteMs how long a delete takes (WP DELETE-BG-1b: long enough to
+ *   see "Deleting…" in demo mode); 0 = at once. */
+class DemoCacheRepository(private val state: DemoState, private val deleteMs: Long = 0L) : CacheRepository {
+    override suspend fun delete(appid: Int): CacheDeletionOut {
+        delay(deleteMs)
+        return state.deleteCache(appid)
+    }
     override suspend fun gc(appid: Int, execute: Boolean): GcJobRef = state.gc(appid, execute)
     override suspend fun deletePlan(appid: Int): DeletePlanOut = state.deletePlan(appid)
-    override suspend fun deleteWithPackages(appid: Int, members: List<Int>): CacheDeletionOut =
-        state.deleteCacheWithPackages(appid, members)
+    override suspend fun deleteWithPackages(appid: Int, members: List<Int>): CacheDeletionOut {
+        delay(deleteMs)
+        return state.deleteCacheWithPackages(appid, members)
+    }
     override suspend fun repair(appid: Int, execute: Boolean): RepairOut = state.repair(appid, execute)
     override suspend fun summary(): CacheSummaryOut = state.cacheSummary()
 }

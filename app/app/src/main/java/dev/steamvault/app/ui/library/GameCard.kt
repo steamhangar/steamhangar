@@ -43,6 +43,7 @@ import dev.steamvault.app.ui.library.logic.InstalledBadge
 import dev.steamvault.app.ui.library.logic.StatusActionType
 import dev.steamvault.app.ui.library.logic.capsulePillHasGround
 import dev.steamvault.app.ui.library.logic.cardIconKind
+import dev.steamvault.app.ui.library.logic.deletingWord
 import dev.steamvault.app.ui.library.logic.showsUpdateBadge
 import dev.steamvault.app.ui.library.logic.toolAppStateWordFor
 import dev.steamvault.app.ui.status.StatusIcon
@@ -210,7 +211,8 @@ internal const val CAPSULE_PILL_TAG = "capsule-pill"
  * reads "Downloading". */
 @Composable
 internal fun cardStatusWord(model: GameCardModel, compact: Boolean = false): String =
-    if (model.updateState) {
+    // WP DELETE-BG-1b: "Deleting…" / "Delete queued" before anything else.
+    model.deleteMark?.let { deletingWord(it) } ?: if (model.updateState) {
         // WP UPD-6: "Update available" instead of "Current".
         stringResource(R.string.library_update_available_badge)
     } else {

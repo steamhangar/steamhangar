@@ -176,6 +176,7 @@ class FirstFailureTest {
                 ownedLibrary = OwnedLibraryController(settings, FixedSteamRelayRepository(emptyList())),
                 libraryPreferences = FixedLibraryPreferences(LibraryLayout.GRID_2),
                 demoMode = false,
+                deletes = idleDeletes(),
             )
         }
         assertEquals("the note in place of the cards", 1, nodes(LIBRARY_ERROR_TEXT).size)
@@ -200,6 +201,7 @@ class FirstFailureTest {
                 ranges = TrafficRanges(),
                 ownedLibrary = null,
                 demoMode = false,
+                deletes = idleDeletes(),
             )
         }
         val rest = nodes(NOT_LOADED_TEXT)

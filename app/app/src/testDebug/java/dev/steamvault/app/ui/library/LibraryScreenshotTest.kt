@@ -584,6 +584,7 @@ class LibraryScreenshotTest {
                 onJobsSnapshot = { jobsSnapshot = it },
                 onOpenSettings = {},
                 demoMode = false,
+                deletes = remember { idleDeletes() },
             )
         }
     }

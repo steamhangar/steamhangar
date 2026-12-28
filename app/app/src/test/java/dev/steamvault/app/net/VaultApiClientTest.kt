@@ -842,4 +842,37 @@ class VaultApiClientTest {
             // expected
         }
     }
+
+    // ---- WP DELETE-BG-1b --------------------------------------------------------
+
+    @Test
+    fun `a cache delete may take ten minutes, every other call keeps the short timeout`() {
+        val client = VaultApiClient(profile = SystemVpnProfile("http://10.0.0.50:8080"), apiKeyProvider = { "unused" })
+        assertEquals(45_000, client.debugHttpClientForTesting.callTimeoutMillis)
+        assertEquals(600_000, client.debugDeleteClientForTesting.callTimeoutMillis)
+        assertEquals(600_000, client.debugDeleteClientForTesting.readTimeoutMillis)
+        assertFalse("the redirect rules stay", client.debugDeleteClientForTesting.followRedirects)
+        assertFalse(client.debugDeleteClientForTesting.followSslRedirects)
+    }
+
+    @Test
+    fun `MUTATION PIN -- both cache deletes outlive the general timeout, another call does not`() = runTest {
+        val short = VaultApiClient(
+            profile = SystemVpnProfile(server.url("/").toString().trimEnd('/')),
+            apiKeyProvider = { "unused" },
+            okHttpClient = OkHttpClient.Builder().callTimeout(300, TimeUnit.MILLISECONDS).build(),
+        )
+        fun slow(body: String) = MockResponse().setHeadersDelay(900, TimeUnit.MILLISECONDS).setBody(body)
+        server.enqueue(slow("""{"appid":1,"total_bytes_freed":5}"""))
+        assertEquals(5L, short.deleteCache(1).total_bytes_freed)
+        server.enqueue(slow("""{"appid":1,"total_bytes_freed":6}"""))
+        assertEquals(6L, short.deleteCacheWithPackages(1, listOf(1, 2)).total_bytes_freed)
+        server.enqueue(slow("[]"))
+        try {
+            short.games()
+            fail("a list must not wait that long")
+        } catch (_: VaultApiError.Network) {
+            // expected
+        }
+    }
 }

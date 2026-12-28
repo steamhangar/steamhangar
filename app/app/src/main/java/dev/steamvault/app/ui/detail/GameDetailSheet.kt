@@ -39,6 +39,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.steamvault.app.R
+import dev.steamvault.app.net.model.DeleteMark
 import dev.steamvault.app.net.model.GameDetail
 import dev.steamvault.app.net.model.GameSummary
 import dev.steamvault.app.net.model.JobSummary
@@ -79,6 +81,7 @@ import dev.steamvault.app.ui.downloads.logic.UpdatesWording
 import dev.steamvault.app.ui.downloads.logic.formatTimestamp
 import dev.steamvault.app.ui.downloads.logic.sheetUpdateAppids
 import dev.steamvault.app.ui.library.CoverArtImage
+import dev.steamvault.app.ui.library.DeleteNoticeHost
 import dev.steamvault.app.ui.library.GroupDeletePlanBlock
 import dev.steamvault.app.ui.library.installedDetailLineText
 import dev.steamvault.app.ui.library.logic.CompletenessWording
@@ -90,13 +93,13 @@ import dev.steamvault.app.ui.library.logic.PACKAGE_RETRY_LABEL
 import dev.steamvault.app.ui.library.logic.RepairWording
 import dev.steamvault.app.ui.library.logic.StatusActionType
 import dev.steamvault.app.ui.library.logic.TOOL_APP_NOTE
-import dev.steamvault.app.ui.library.logic.UNKNOWN_APP_NAME
 import dev.steamvault.app.ui.library.logic.appTitle
 import dev.steamvault.app.ui.library.logic.buildMultiPlan
 import dev.steamvault.app.ui.library.logic.cardIconKind
 import dev.steamvault.app.ui.library.logic.completenessLine
 import dev.steamvault.app.ui.library.logic.completenessOverlay
 import dev.steamvault.app.ui.library.logic.coverArtUrl
+import dev.steamvault.app.ui.library.logic.deletingWord
 import dev.steamvault.app.ui.library.logic.describeGroupPlan
 import dev.steamvault.app.ui.library.logic.dispKind
 import dev.steamvault.app.ui.library.logic.fallbackHues
@@ -104,6 +107,7 @@ import dev.steamvault.app.ui.library.logic.findLiveJob
 import dev.steamvault.app.ui.library.logic.formatBytesGB
 import dev.steamvault.app.ui.library.logic.groupCompletenessLine
 import dev.steamvault.app.ui.library.logic.groupDeleteIntro
+import dev.steamvault.app.ui.library.logic.groupDeleteMark
 import dev.steamvault.app.ui.library.logic.groupGames
 import dev.steamvault.app.ui.library.logic.groupHasCacheContent
 import dev.steamvault.app.ui.library.logic.hasProtectedCacheContent
@@ -238,7 +242,7 @@ fun GameDetailSheet(
         }
         DetailDeleteConfirmDialog(
             plan = plan,
-            onConfirm = { controller.confirmDelete(scope, onLibraryChanged) },
+            onConfirm = { controller.confirmDelete() },
             onDismiss = { controller.closeDeleteConfirm() },
         )
     }
@@ -249,7 +253,7 @@ fun GameDetailSheet(
         GroupDeleteConfirmDialog(
             state = controller.groupDelete,
             games = games,
-            onConfirm = { controller.confirmGroupDelete(scope, onLibraryChanged) },
+            onConfirm = { controller.confirmGroupDelete() },
             onDismiss = { controller.closeGroupDeleteConfirm() },
         )
     }
@@ -339,11 +343,21 @@ internal fun GameDetailSheetBody(
     onLibraryChanged: () -> Unit,
     initialTab: DetailTab = DetailTab.OVERVIEW,
 ) {
-    val name = controller.detail?.name?.takeIf { it.isNotBlank() }
-        // WP API-FIX-4: a Steam tool app's name comes from the server's list.
-        ?: controller.detail?.takeIf { it.tool_app }?.tool_app_name?.takeIf { it.isNotBlank() }
-        ?: controller.openName?.takeIf { it.isNotBlank() }
-        ?: UNKNOWN_APP_NAME
+    val name = controller.displayName
+
+    // WP DELETE-BG-1b: the depots on show are gone once a delete of this game
+    // ended (the mark ends with the server's fresh games list).
+    val deleting = controller.deletes.isDeleting(appid)
+    var sawDelete by remember(appid) { mutableStateOf(false) }
+    val currentRow by rememberUpdatedState(games.firstOrNull { it.appid == appid })
+    LaunchedEffect(appid, deleting) {
+        if (deleting) {
+            sawDelete = true
+        } else if (sawDelete) {
+            sawDelete = false
+            controller.reloadAfterDelete(currentRow)
+        }
+    }
 
     // WP APP-DEMO review round 3 (F2): no wrapper Column of this file's
     // own -- the banner (WP brief constraint 1) now lives one level up, in
@@ -408,6 +422,11 @@ internal fun GameDetailSheetBody(
                 Spacer(Modifier.height(8.dp))
                 VaultSnackbar(message)
             }
+            // WP DELETE-BG-1b: a result while the sheet covers the screen's own snackbar.
+            if (controller.toast == null && controller.deletes.notices.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                DeleteNoticeHost(controller.deletes)
+            }
         }
     }
 }
@@ -460,7 +479,9 @@ private fun DetailHeader(
                 // WP CACHE-COMPLETE-1c (web `buildDetailStatusRow` via
                 // `cardDisplay`): the card's completeness overlay.
                 val overlay = completenessOverlay(row, kind, isGroup)
+                val mark = row.deleteMark // WP DELETE-BG-1b
                 val word = when {
+                    mark != null -> deletingWord(mark)
                     updateState -> stringResource(R.string.library_update_available_badge)
                     overlay != null -> overlay.word
                     else -> toolAppStateWordFor(kind, isNotOwned(row)) ?: stringResource(kind.labelRes)
@@ -537,7 +558,11 @@ private fun LoadedDetailBody(
     // Library uses), empty for a game without any.
     val packages = remember(games, appid) { groupGames(games).packagesOf(appid) }
     val verifyIds = verifyAppids(listOf(gameSummary) + packages)
-    val completenessShown = showsCompletenessBlock(gameSummary, packages)
+    // WP DELETE-BG-1b: while the game (or one of its packages) is being
+    // deleted, only a running job can still be controlled.
+    val mark = groupDeleteMark(listOf(gameSummary) + packages)
+    val completenessKnown = showsCompletenessBlock(gameSummary, packages)
+    val completenessShown = mark == null && completenessKnown
 
     // ---- header actions (WP ANDROID-REDESIGN-1b, web `.gd-acts`) -------------
     // Verify, Repair, then the primary action: they are about the game, not
@@ -560,7 +585,7 @@ private fun LoadedDetailBody(
                 onResume = { controller.resumeJob(scope, trackedJob.id) },
                 onCancel = { controller.cancelJob(scope, trackedJob.id) },
             )
-        } else {
+        } else if (mark == null) {
             val action = statusAction(gameSummary, null, selecting = false)
             if (action != null) {
                 val labelRes = if (action.type == StatusActionType.RETRY) {
@@ -640,7 +665,7 @@ private fun LoadedDetailBody(
                 // LIBRARY-DETAIL-1 (web "Cache" fact): the cache status stays
                 // visible on Overview; Verify and Repair live in Maintenance and
                 // in the header actions.
-                if (completenessShown) {
+                if (completenessKnown) {
                     Text(
                         text = completenessLine(gameSummary),
                         style = MaterialTheme.typography.bodySmall,
@@ -742,7 +767,11 @@ private fun LoadedDetailBody(
         DetailTab.MAINTENANCE -> {
             // Web `buildMaintenancePanel`: Verify (with Repair), garbage
             // collection, then the red "Delete from cache" zone; boxes that do
-            // not apply are left out.
+            // not apply are left out. All of it waits for a running delete.
+            if (mark != null) {
+                DeletingBox(mark)
+                return
+            }
             var anyBox = false
             // ---- cache completeness (WP CACHE-COMPLETE-1c) ---------------------
             if (showsCompletenessBlock(gameSummary, packages)) {
@@ -802,6 +831,21 @@ private fun LoadedDetailBody(
                 )
             }
         }
+    }
+}
+
+/** WP DELETE-BG-1b: the Maintenance tab while the game is being deleted --
+ * the "Delete from cache" zone with a note instead of its button. */
+@Composable
+private fun DeletingBox(mark: DeleteMark) {
+    DetailBox(title = stringResource(R.string.detail_action_delete), danger = true) {
+        Text(
+            text = stringResource(
+                if (mark == DeleteMark.QUEUED) R.string.detail_delete_queued_note else R.string.detail_deleting_note,
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -1231,7 +1275,7 @@ private fun PackagesSection(
                 }
                 // WP UPD-6 review fix: a cached, flagged package says so.
                 val pkgUpdate = showsUpdateState(pkg, kind)
-                val word = if (pkgUpdate) {
+                val word = pkg.deleteMark?.let { deletingWord(it) } ?: if (pkgUpdate) {
                     stringResource(R.string.library_update_available_badge)
                 } else {
                     toolAppStateWordFor(kind, isNotOwned(pkg)) ?: stringResource(kind.labelRes)
@@ -1240,6 +1284,7 @@ private fun PackagesSection(
                     text = word,
                     style = MaterialTheme.typography.labelSmall,
                     color = when {
+                        pkg.deleteMark != null -> MaterialTheme.colorScheme.onSurfaceVariant
                         kind == StatusKind.ERROR -> MaterialTheme.colorScheme.error
                         pkgUpdate -> VaultColors.StatusStale
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -1262,8 +1307,7 @@ private fun PackagesSection(
 }
 
 /** WP TOOL-APPS-2d: the grouped-delete confirmation -- every app the delete
- * removes ([GroupDeletePlanBlock]), with the notice after a 409 "members
- * differ"; Delete disabled while a member has a job in flight. */
+ * removes ([GroupDeletePlanBlock]); Delete disabled while a member has a job in flight. */
 @Composable
 private fun GroupDeleteConfirmDialog(
     state: GroupDeleteUiState,
@@ -1288,14 +1332,6 @@ private fun GroupDeleteConfirmDialog(
                 is GroupDeleteUiState.Ready -> Column(
                     modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                 ) {
-                    state.notice?.let { notice ->
-                        Text(
-                            text = notice,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(bottom = 6.dp),
-                        )
-                    }
                     val subject = describeGroupPlan(state.plan, nameFor).subject
                     Text(groupDeleteIntro(subject, state.plan.total_bytes), style = MaterialTheme.typography.bodyMedium)
                     GroupDeletePlanBlock(plan = state.plan, nameFor = nameFor)

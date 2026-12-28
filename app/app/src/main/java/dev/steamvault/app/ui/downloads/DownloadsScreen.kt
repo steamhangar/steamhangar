@@ -23,6 +23,8 @@ import dev.steamvault.app.ui.traffic.logic.jobFigureParts
 import dev.steamvault.app.ui.downloads.logic.FailureHintView
 import dev.steamvault.app.ui.downloads.logic.NEWER_JOB_LINE
 import dev.steamvault.app.ui.downloads.logic.failureHintViewFor
+import dev.steamvault.app.ui.library.CacheDeletes
+import dev.steamvault.app.ui.library.DeleteNoticeHost
 import dev.steamvault.app.ui.library.OwnedLibraryController
 import dev.steamvault.app.ui.library.logic.anyJobLacksVaultName
 import dev.steamvault.app.ui.library.logic.ownedNamesByAppid
@@ -50,6 +52,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -189,6 +192,8 @@ fun DownloadsScreen(
     cacheRepository: CacheRepository? = null,
     showJobRequest: Int? = null,
     onShowJobHandled: () -> Unit = {},
+    /** WP DELETE-BG-1b: the app's running deletes (process-wide). */
+    deletes: CacheDeletes,
 ) {
     val scope = rememberCoroutineScope()
     val resources = LocalContext.current.resources
@@ -200,7 +205,12 @@ fun DownloadsScreen(
             scheduleRepository,
             settingsRepository,
             cacheRepository,
+            isDeleting = deletes::isDeleting,
         )
+    }
+    DisposableEffect(controller, deletes) {
+        val unsubscribe = deletes.onFreshGames { controller.applyFreshGames(it) }
+        onDispose { unsubscribe() }
     }
     LaunchedEffect(controller) { controller.loadSchedule() } // WP UPD-6
     LaunchedEffect(controller) { controller.loadRateCap() } // WP RATE-TILE
@@ -283,12 +293,14 @@ fun DownloadsScreen(
     val queueModels = remember(partition, gamesByAppid, ownedNames) {
         partition.queued.mapIndexed { index, job -> buildQueueRowModel(job, index + 1, gamesByAppid, ownedNames) }
     }
-    // WP UPD-6: "Updates available" -- flagged games without an active job.
-    val updateRows = remember(controller.gamesKnown, controller.games, controller.jobs, gamesByAppid, ownedNames) {
+    // WP UPD-6: "Updates available" -- flagged games without an active job
+    // (WP DELETE-BG-1b: nor one being deleted, here and in "Incomplete").
+    val updateRows = remember(controller.gamesKnown, controller.games, controller.jobs, gamesByAppid, ownedNames, deletes.marks) {
         if (!controller.gamesKnown) {
             emptyList()
         } else {
             pendingUpdates(controller.games, controller.jobs) { nameFor(it.appid, gamesByAppid, ownedNames) }
+                .filterNot { deletes.isDeleting(it.appid) }
                 .map { g ->
                     UpdateRowModel(
                         appid = g.appid,
@@ -300,11 +312,12 @@ fun DownloadsScreen(
     }
     // WP CACHE-COMPLETE-1c: "Incomplete" -- measured below 100 %, no active
     // job, no update flag.
-    val incompleteRows = remember(controller.gamesKnown, controller.games, controller.jobs, gamesByAppid, ownedNames) {
+    val incompleteRows = remember(controller.gamesKnown, controller.games, controller.jobs, gamesByAppid, ownedNames, deletes.marks) {
         if (!controller.gamesKnown) {
             emptyList()
         } else {
             pendingIncomplete(controller.games, controller.jobs) { nameFor(it.appid, gamesByAppid, ownedNames) }
+                .filterNot { deletes.isDeleting(it.appid) }
                 .map { g -> incompleteRowModel(g, nameFor(g.appid, gamesByAppid, ownedNames), controller.jobs) }
         }
     }
@@ -360,13 +373,15 @@ fun DownloadsScreen(
         },
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = {
-            controller.toast?.let { message ->
+            val toast = controller.toast
+            toast?.let { message ->
                 LaunchedEffect(message) {
                     delay(controller.toastMs)
                     controller.dismissToast()
                 }
                 VaultSnackbar(message, modifier = Modifier.padding(VaultToastMargin))
             }
+            if (toast == null) DeleteNoticeHost(deletes, modifier = Modifier.padding(VaultToastMargin)) // WP DELETE-BG-1b
         },
     ) { innerPadding ->
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {

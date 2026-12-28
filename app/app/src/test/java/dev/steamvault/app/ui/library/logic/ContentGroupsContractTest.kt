@@ -38,8 +38,8 @@ class ContentGroupsContractTest {
     @Test
     fun `grouped delete wording`() {
         assertEquals(
-            "The list of content packages changed since this preview. Nothing was deleted — check the list below and confirm again.",
-            MEMBERS_CHANGED_NOTICE,
+            "The list of content packages changed, so nothing was deleted. Open the game to check the list and confirm again.",
+            MEMBERS_CHANGED_TEXT,
         )
         assertEquals("Not possible right now", BLOCKED_HEADING)
         assertEquals("Deleting X frees about 0 GB.", groupDeleteIntro("X", 0L))

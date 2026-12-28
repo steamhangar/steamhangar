@@ -44,4 +44,15 @@ sealed class NotificationEvent {
     data class BypassResolved(val clientId: String) : NotificationEvent() {
         override val key: String get() = "client:$clientId:resolved"
     }
+
+    /** WP DELETE-BG-1b: how a cache delete ended. Not found by the poll's
+     * comparison: `ui/library/CacheDeletes.kt` posts it when the server has
+     * answered, texts included (`ui/library/logic/CacheDelete.kt`).
+     * @property appid the game a tap opens; null for a summary of several. */
+    data class CacheDeleteResult(
+        override val key: String,
+        val title: String,
+        val text: String,
+        val appid: Int?,
+    ) : NotificationEvent()
 }
