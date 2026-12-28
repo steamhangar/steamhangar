@@ -117,7 +117,7 @@ FETCH_TIMEOUT_SECONDS = 10.0
 #: credential, shared caches have no business keeping it.
 CACHE_CONTROL = "private, max-age=31536000, immutable"
 
-USER_AGENT = "SteamHangar-vault-api/0.1 (+https://github.com/, cover cache)"
+USER_AGENT = "GameHangar-vault-api/0.1 (+https://github.com/, cover cache)"
 
 #: The exact name ``_write_atomic`` gives a temp file; reconcile removes
 #: nothing else that looks temporary.

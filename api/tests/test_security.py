@@ -27,13 +27,19 @@ _WEBUI_PUBLIC_PATHS = {"/", "/index.html"} | {
 #: the handler (tests/test_d10_cover_cache.py pins every refusal).
 SIGNATURE_AUTH_PATHS = {"/v1/covers/{appid}/{signature}"}
 
-# WP D11: the Steam OpenID return page for the Android app (a fixed-target
-# hand-off to the app's deep link, routers/app_return.py). Literal on purpose.
+# WP D11, WP RN2-2: the two Steam OpenID return pages for the Android app
+# (fixed-target hand-offs to the app's deep link, routers/app_return.py).
+# Literal on purpose.
 # WP DIST-1a: the baked release downloads (routers/dist.py), outside /v1 so
 # an unpaired device can fetch them; only exact release names are served.
 # Their index GET /v1/dist stays behind the key. Literal on purpose.
 PUBLIC_PATHS = (
-    {"/v1/health", "/auth/steam/app-return", "/dist/{name}"}
+    {
+        "/v1/health",
+        "/auth/steam/app-return",
+        "/auth/steam/app-return/gamehangar",
+        "/dist/{name}",
+    }
     | _WEBUI_PUBLIC_PATHS
     | SIGNATURE_AUTH_PATHS
 )

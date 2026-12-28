@@ -534,9 +534,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # WP D10 COVER-CACHE-1: stored covers. NOT behind require_api_key: the
     # path carries an HMAC of the API key instead (routers/covers.py).
     app.include_router(covers.router)
-    # WP D11 (APP-FIX-LOGIN): the Steam OpenID return page for the Android
-    # app. Public on purpose and OUTSIDE /v1 (the browser that lands there
-    # has no key); a fixed-target static hand-off to the app's deep link,
+    # WP D11 (APP-FIX-LOGIN), WP RN2-2: the two Steam OpenID return pages for
+    # the Android app. Public on purpose and OUTSIDE /v1 (the browser that lands
+    # there has no key); a fixed-target static hand-off to the app's deep link,
     # see routers/app_return.py. Mounted unconditionally, unlike the web UI:
     # the app needs it on a headless vault-api too.
     app.include_router(app_return.router)

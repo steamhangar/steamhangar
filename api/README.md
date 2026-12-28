@@ -1,6 +1,6 @@
 # vault-api
 
-FastAPI + SQLite backend for SteamHangar. Plain `sqlite3` with small helper
+FastAPI + SQLite backend for GameHangar. Plain `sqlite3` with small helper
 functions — no ORM. WP 1.2 shipped the project skeleton (config, DB schema,
 auth dependency, `GET /v1/health`); WP 1.3 added depot→app mapping storage and
 the games endpoints; WP 1.4 added **prefill orchestration** — a job queue, the
@@ -244,7 +244,7 @@ Copy `.env.example` to `.env` and adjust:
 | `VAULT_WEBHOOK_EVENTS`          | no       | *(all five)* | Comma list of events to send: `job.done`, `job.error`, `job.cancelled`, `client.bypass_suspected`, `client.bypass_resolved`. Unknown names or empty entries fail at startup |
 | *(note)*                        |          |              | A job that ends `not_owned` (SteamPrefill did not consider the app) emits no webhook event: it is neither `job.done` nor `job.error` |
 | `VAULT_WEBHOOK_TIMEOUT_SECONDS` | no       | `5`          | Per-attempt HTTP timeout for one delivery try; **must be > 0** |
-| `VAULT_NAME`                    | no       | *(empty)*    | Optional label carried as `"vault_name"` in every webhook payload — omitted entirely when unset. Purely cosmetic, for an operator running more than one SteamHangar instance. Validated: at most 64 characters after trimming surrounding whitespace, printable characters only (no tab, newline or other control character inside the name); anything else refuses startup with a clear `RuntimeError` naming `VAULT_NAME`, and is answered `422` on `PATCH /v1/settings`. **Upgrade caveat:** a deployment whose existing `VAULT_NAME` is longer than 64 characters or contains a non-printable character such as a tab stops booting until the value is shortened or cleaned |
+| `VAULT_NAME`                    | no       | *(empty)*    | Optional label carried as `"vault_name"` in every webhook payload — omitted entirely when unset. Purely cosmetic, for an operator running more than one GameHangar instance. Validated: at most 64 characters after trimming surrounding whitespace, printable characters only (no tab, newline or other control character inside the name); anything else refuses startup with a clear `RuntimeError` naming `VAULT_NAME`, and is answered `422` on `PATCH /v1/settings`. **Upgrade caveat:** a deployment whose existing `VAULT_NAME` is longer than 64 characters or contains a non-printable character such as a tab stops booting until the value is shortened or cleaned |
 | `VAULT_STEAM_LIBRARY_STEAMID`   | no       | *(empty — not set)* | WP API-FEAT-1. The one SteamID64 whose library the web UI and the app show, stored per vault instead of per device. Both frontends read it from `GET /v1/settings` (key `steam_library_steamid`). Public identifier, not a secret. Validated with the Steam relay's own grammar (`steam_relay.valid_steamid64`: exactly 17 ASCII digits in the individual-account range, surrounding whitespace trimmed); anything else refuses startup with a `RuntimeError` naming the variable, and is answered `422` on `PATCH /v1/settings` |
 | `VAULT_MANIFEST_ORACLE`         | no       | *(empty = `steamcmd_api`, oracle **ON** since WP UPD-1)* | Third-party manifest oracle. Unset or empty = the default `steamcmd_api` (the only one implemented); `off` or `none` turns it off. **While it is on, vault-api sends the app id of every cached game to a service outside your LAN, in the background, every `VAULT_SCHEDULE_INTERVAL_MINUTES`** (the always-on update check) — see "Manifest oracle" and "Always-on update check" below. Any other value is refused at startup |
 | `VAULT_MANIFEST_ORACLE_URL`     | no       | `https://api.steamcmd.net/v1/info` | Base URL the oracle asks (`<base>/<appid>`). Point it at your own mirror to keep the queries on your network. Must be `http`/`https`; redirects away from it are never followed |
@@ -5643,7 +5643,7 @@ Every event is the same shape; only `payload` varies:
 job's own `finished_at`, which is already in the row `GET /v1/jobs/{id}`
 returns). `vault_name` is `VAULT_NAME` and is **omitted entirely** — not sent
 as `""` — when that variable is unset; it exists purely so an operator
-running more than one SteamHangar instance behind the same receiver can tell
+running more than one GameHangar instance behind the same receiver can tell
 notifications apart.
 
 ### The five events
@@ -6588,7 +6588,7 @@ addendum (UPD-4).
 
 ## Steam Web API relay (WP 4a.6r; ADR-0004 addendum, user decision A+C)
 
-**Off until a key is configured, and one of the few things in SteamHangar that
+**Off until a key is configured, and one of the few things in GameHangar that
 talks to anything outside your LAN.** Read the privacy note below before
 setting a key.
 
@@ -7080,16 +7080,23 @@ Because the public exception is exactly `/v1/health`, a keyless
 `307` redirect.
 
 **Public outside `/v1`:** the web UI's static files (below) and, since WP
-D11, `GET`/`HEAD /auth/steam/app-return` — the Steam OpenID return page for
-the Android app (`vault_api/routers/app_return.py`, ADR-0004 addendum 5).
-Steam only returns to `http(s)`, so the app sends Steam here and the page
-hands the raw query, unchanged, to the fixed deep link
-`steamvault://auth/openid-return?<query>` (meta refresh plus a tappable
-link, no JavaScript, `Cache-Control: no-store`). It verifies, stores and
-fetches nothing; the app verifies the assertion with Steam itself. A query
-without an `openid.mode` parameter, over 8 KiB, or with any character
-outside a percent-encoded query's ASCII set gets `400` and no link. The
-same path under `/v1` is not public (`401`).
+D11, `GET`/`HEAD /auth/steam/app-return` and (WP RN2-2, ADR-0033)
+`GET`/`HEAD /auth/steam/app-return/gamehangar` — the Steam OpenID return
+pages for the Android app (`vault_api/routers/app_return.py`, ADR-0004
+addendum 5). Steam only returns to `http(s)`, so the app sends Steam here and
+the page hands the raw query, unchanged, to its fixed deep link (meta refresh
+plus a tappable link, no JavaScript, `Cache-Control: no-store`):
+
+| Page | Fixed deep link | Used by |
+| --- | --- | --- |
+| `/auth/steam/app-return` | `steamvault://auth/openid-return?<query>` | the 0.1.x app |
+| `/auth/steam/app-return/gamehangar` | `gamehangar://auth/openid-return?<query>` | the app since v0.2.0 |
+
+The path alone decides the target; no part of it comes from the request.
+Both pages verify, store and fetch nothing; the app verifies the assertion
+with Steam itself. A query without an `openid.mode` parameter, over 8 KiB, or
+with any character outside a percent-encoded query's ASCII set gets `400` and
+no link. The same paths under `/v1` are not public (`401`).
 
 Since WP DIST-1a also `GET`/`HEAD /dist/<name>`, the release files baked
 into the image (see "Release downloads"): a phone without the app and a PC

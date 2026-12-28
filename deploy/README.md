@@ -1926,18 +1926,21 @@ What this deployment assumes, stated plainly so it can be checked:
 - **vault-api is API-key authenticated on every route except `/v1/health`**,
   which returns a fixed body and exists so external monitoring can poll it.
   Outside `/v1` two things are public as well: the web UI's static files and
-  `GET /auth/steam/app-return`, the Steam sign-in hand-off page for the
-  Android app (ADR-0004 addendum 5). That page reads no key, no database and
-  no network; it only forwards Steam's answer to the app's
-  `steamvault://auth/openid-return` link.
+  the two Steam sign-in hand-off pages for the Android app (ADR-0004
+  addendum 5, ADR-0033): `GET /auth/steam/app-return/gamehangar` for the
+  current app and `GET /auth/steam/app-return` for the 0.1.x app. They read
+  no key, no database and no network; each only forwards Steam's answer to
+  its own fixed app link, `gamehangar://auth/openid-return` and
+  `steamvault://auth/openid-return`.
   For access from outside the LAN use Tailscale, Twingate, or your own TLS
   reverse proxy with forward-auth on top of the key — never a bare port
-  forward. **With forward-auth, let `GET /auth/steam/app-return` through**,
-  or make sure the proxy's login detour returns to it with the query string
-  intact: Steam's answer is entirely in that query, and a proxy that drops
-  it makes the app's Steam sign-in fail. The page's request line carries
-  the signed Steam assertion (including the SteamID64); filter that path
-  from proxy access logs if you ship them elsewhere.
+  forward. **With forward-auth, let `GET /auth/steam/app-return/gamehangar`
+  and `GET /auth/steam/app-return` through** (the second only while the 0.1.x
+  app is in use), or make sure the proxy's login detour returns to them with
+  the query string intact: Steam's answer is entirely in that query, and a
+  proxy that drops it makes the app's Steam sign-in fail. The request line of
+  both pages carries the signed Steam assertion (including the SteamID64);
+  filter both paths from proxy access logs if you ship them elsewhere.
 - **vault-dns is an open resolver if you publish it wrong.** It forwards
   arbitrary queries upstream with no source-address ACL, which is fine on a
   trusted LAN and a DNS amplification/reflection weapon on the internet.

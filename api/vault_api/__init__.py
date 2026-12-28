@@ -1,4 +1,4 @@
-"""vault-api — the FastAPI backend for SteamHangar (depot mapping, prefill orchestration, cache control)."""
+"""vault-api — the FastAPI backend for GameHangar (depot mapping, prefill orchestration, cache control)."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from dataclasses import dataclass
 #: ``api/tests/test_version_pin.py``, which lists every remaining copy.
 BASE_VERSION = "0.1.0"
 
-#: Runtime env names baked by every SteamHangar Dockerfile (WP VER-1). The
+#: Runtime env names baked by every GameHangar Dockerfile (WP VER-1). The
 #: build args are ``VAULT_VERSION``/``VAULT_COMMIT``; the ENV gets a
 #: ``BUILD`` infix so it cannot be mistaken for a setting an operator tunes
 #: (it is a fact about the image) or for compose's ``VAULT_IMAGE_TAG`` (which

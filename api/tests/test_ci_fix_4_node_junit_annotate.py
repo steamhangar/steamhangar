@@ -98,7 +98,7 @@ def run_script(report: Path, workspace: Path) -> subprocess.CompletedProcess[str
 
 @pytest.fixture()
 def ws(tmp_path: Path) -> Path:
-    w = tmp_path / "work" / "steamhangar"
+    w = tmp_path / "work" / "gamehangar"
     (w / "web" / "tests").mkdir(parents=True)
     return w
 
