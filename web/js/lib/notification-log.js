@@ -65,6 +65,13 @@ export const NOTIFICATION_META = Object.freeze({
   // WP WEB-FEAT-SUGGEST-2: the standing "update check due" entry (see
   // syncUpdateCheckDue below).
   update_check_due: Object.freeze({ icon: "stale", tx: "tx-stale", word: "Check due" }),
+  // WP DELETE-BG-1a: results of background deletes (lib/cache-delete.js
+  // DELETE_EVENT). They carry their own `text`, and `name` or `title`.
+  delete_finished: Object.freeze({ icon: "cached", tx: "tx-cached", word: "Deleted" }),
+  delete_partial: Object.freeze({ icon: "warn", tx: "tx-warn", word: "Partly deleted" }),
+  delete_failed: Object.freeze({ icon: "warn", tx: "tx-warn", word: "Delete failed" }),
+  delete_bulk_finished: Object.freeze({ icon: "cached", tx: "tx-cached", word: "Deleted" }),
+  delete_bulk_problems: Object.freeze({ icon: "warn", tx: "tx-warn", word: "Delete failed" }),
 });
 
 /** Fallback for an event type this table doesn't know — fails toward a
@@ -155,6 +162,12 @@ const NAVIGATION_KIND = Object.freeze({
   bypass_suspected: "clients",
   bypass_resolved: "clients",
   update_check_due: "library", // where the "Check updates" button is
+  // WP DELETE-BG-1a: one game leads to the game, several to the Library.
+  delete_finished: "detail",
+  delete_partial: "detail",
+  delete_failed: "detail",
+  delete_bulk_finished: "library",
+  delete_bulk_problems: "library",
 });
 
 /**

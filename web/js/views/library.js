@@ -221,8 +221,10 @@ import {
   groupHasCacheContent,
   isGroup,
 } from "../lib/content-groups.js";
-import { isMembersMismatch, isPlanBlocked, planMemberIds, MEMBERS_CHANGED_NOTICE } from "../lib/group-delete.js";
-import { buildGroupDeletePlan, buildNotice, groupDeleteIntro } from "../components/group-delete-plan.js";
+import { isPlanBlocked, planMemberIds } from "../lib/group-delete.js";
+import { cacheDeletes } from "../delete-singleton.js";
+import { deletingText, markDeleting } from "../lib/cache-delete.js";
+import { buildGroupDeletePlan, groupDeleteIntro } from "../components/group-delete-plan.js";
 import { buildIntroNodes, buildPlanNodes, createDeleteConfirm } from "../components/delete-confirm.js";
 
 const LAYOUT_STORAGE_KEY = "steamvault.libraryLayout";
@@ -395,6 +397,8 @@ function remerge() {
   state.rawGames = withOwnedPlaytime(mergeOwnedLibrary(state.vaultGames, mergedOwnedGames), mergedOwnedGames);
   // WP LIB-SORT: last played (relay_expose_last_played gate) for the sort.
   state.rawGames = withOwnedLastPlayed(state.rawGames, mergedOwnedGames);
+  // WP DELETE-BG-1a: last, so every row built from here on carries it.
+  state.rawGames = markDeleting(state.rawGames, cacheDeletes.isDeleting);
   // WP TOOL-APPS-2c: group content packages under their parent game.
   const grouped = groupGames(state.rawGames);
   state.games = grouped.rows;
@@ -751,6 +755,10 @@ function renderGrid() {
   state.visibleAppids = new Set(list.map((g) => g.appid));
   // `selecting` shows the pick circles (css/kit.css, Library block).
   els.grid.className = ["grid", LAYOUT_CLASS[state.layout], state.selecting ? "selecting" : ""].filter(Boolean).join(" ");
+  // WP DELETE-BG-1a: a poll's full render must not drop a focused card's
+  // keyboard focus to <body>.
+  const at = document.activeElement;
+  const focusedAppid = at?.dataset?.appid && els.grid.contains(at) ? at.dataset.appid : null;
   els.grid.replaceChildren();
 
   if (list.length === 0) {
@@ -780,6 +788,7 @@ function renderGrid() {
       }),
     );
   }
+  if (focusedAppid) els.grid.querySelector(`.card[data-appid="${focusedAppid}"]`)?.focus({ preventScroll: true });
 }
 
 function setButtonEnabled(btn, enabled, label) {
@@ -835,7 +844,7 @@ function syncBulk() {
   const deletable = [
     ...classifyBulkDeleteEligibility(pickedGames.filter((g) => !isGroup(g)), state.jobs),
     ...pickedGames.filter(
-      (g) => isGroup(g) && groupHasCacheContent(g) && ![g.appid, ...g.packages.map((p) => p.appid)].some((id) => busyMembers.has(id)),
+      (g) => isGroup(g) && g.deleting !== true && groupHasCacheContent(g) && ![g.appid, ...g.packages.map((p) => p.appid)].some((id) => busyMembers.has(id)),
     ),
   ];
   if (deletable.length) {
@@ -1189,7 +1198,7 @@ function renderDeletePlan(plan, ids, gamesByAppid) {
   deleteConfirm.setNote(buildPlanNodes(plan, gamesByAppid, namesFor));
 }
 
-async function openDeleteConfirm(ids, notice) {
+async function openDeleteConfirm(ids) {
   const myGen = ++deletePlanGeneration;
   pendingDeleteIds = ids;
   pendingGroupPlans = new Map();
@@ -1201,7 +1210,7 @@ async function openDeleteConfirm(ids, notice) {
   deleteConfirm.open(ids.length > 1 ? `Delete ${ids.length} games from cache?` : "Delete from cache?");
 
   if (groupIds.length) {
-    await openMixedDeleteConfirm(ids, groupIds, gamesByAppid, myGen, notice);
+    await openMixedDeleteConfirm(ids, groupIds, gamesByAppid, myGen);
     return;
   }
 
@@ -1229,7 +1238,7 @@ async function openDeleteConfirm(ids, notice) {
  * preview above them. Delete stays disabled while a group member has a job
  * in flight.
  */
-async function openMixedDeleteConfirm(ids, groupIds, gamesByAppid, myGen, notice) {
+async function openMixedDeleteConfirm(ids, groupIds, gamesByAppid, myGen) {
   const plainIds = ids.filter((id) => !groupIds.includes(id));
   const nameFor = (id, serverName) => gamesByAppid.get(id)?.name || serverName || UNKNOWN_APP_NAME;
   try {
@@ -1258,8 +1267,6 @@ async function openMixedDeleteConfirm(ids, groupIds, gamesByAppid, myGen, notice
       heading.textContent = namesFor(plainIds, gamesByAppid);
       noteNodes = [heading, ...buildPlanNodes(plain, gamesByAppid, namesFor)];
     }
-    const noticeEl = notice ? buildNotice(notice) : null;
-    if (noticeEl) noteNodes = [noticeEl, ...noteNodes];
     const blocks = plans.map((plan) => buildGroupDeletePlan(plan, nameFor, { showSubject: ids.length > 1 }));
     for (const [i, block] of blocks.entries()) {
       noteNodes.push(block.node);
@@ -1274,8 +1281,6 @@ async function openMixedDeleteConfirm(ids, groupIds, gamesByAppid, myGen, notice
         : `Deleting ${ids.length} games and their content packages frees about ${formatBytesGB(freed) || "0 GB"}.`,
     );
     deleteConfirm.setConfirmEnabled(!(blocked || plans.some(isPlanBlocked)));
-    // Review fix (a11y): the re-confirm notice takes focus and is announced.
-    if (noticeEl) noticeEl.focus();
   } catch (err) {
     if (myGen !== deletePlanGeneration) return;
     deleteConfirm.showError(errorText(err));
@@ -1294,62 +1299,41 @@ function closeDeleteConfirm() {
   deleteConfirm.close();
 }
 
-async function confirmDelete() {
+/**
+ * WP DELETE-BG-1a: Delete closes the dialog and ends the selection at once;
+ * the deletes run in the background (lib/cache-delete.js: one after the
+ * other, "Deleting…" on every card, results under Notifications). A group
+ * card is deleted with exactly the members its plan listed (WP TOOL-APPS-2c).
+ */
+function confirmDelete() {
   const ids = pendingDeleteIds;
   if (!ids) return;
-  const groupPlans = pendingGroupPlans;
-  deleteConfirm.setBusy(true);
-  // WP TOOL-APPS-2c: a group card is deleted with exactly the members its
-  // plan listed; every other pick as before.
-  const results = await Promise.allSettled(
-    ids.map((id) =>
-      groupPlans.has(id) ? api.deleteCacheWithPackages(id, planMemberIds(groupPlans.get(id))) : api.deleteCache(id),
-    ),
-  );
-  deleteConfirm.setBusy(false);
-  // A group whose package list changed since the preview (409, nothing
-  // deleted for it): show its new plan and ask again.
-  const changed = ids.filter((id, i) => results[i].status === "rejected" && isMembersMismatch(results[i].reason));
-  if (changed.length) {
-    // Keep focus inside the dialog while the plans are fetched again, and
-    // drop the picks that were already deleted (review fixes).
-    deleteConfirm.focusKeep();
-    ids.forEach((id, i) => {
-      if (results[i].status === "fulfilled") state.picked.delete(id);
-    });
-    if (mounted()) syncBulk();
-    store.refreshNow();
-    await openDeleteConfirm(changed, MEMBERS_CHANGED_NOTICE);
-    reportDeleteResults(results.filter((_, i) => !changed.includes(ids[i])));
-    return;
-  }
+  const gamesByAppid = rawByAppid();
+  const items = ids.map((appid) => ({
+    appid,
+    name: gamesByAppid.get(appid)?.name || UNKNOWN_APP_NAME,
+    members: pendingGroupPlans.has(appid) ? planMemberIds(pendingGroupPlans.get(appid)) : null,
+  }));
   closeDeleteConfirm();
   exitSelect();
-  store.refreshNow();
-  reportDeleteResults(results);
+  // The button that opened the dialog went away with the bulk bar.
+  if (mounted()) els.selectBtn.focus();
+  showToast(deletingText(items));
+  cacheDeletes.start(items);
 }
 
-function reportDeleteResults(results) {
-  if (!results.length) return;
-
-  // Report what the SERVER actually did, not this dialog's preview — the
-  // server re-checks every depot's co-owner state immediately before
-  // removing it (api/README.md "Two-stage decision"), so it is the
-  // authority, not multiplan.js's prediction (see that module's header).
-  let freedTotal = 0;
-  let failedCount = 0;
-  for (const r of results) {
-    if (r.status === "fulfilled") freedTotal += r.value?.total_bytes_freed || 0;
-    else failedCount += 1;
+/** WP DELETE-BG-1a: a delete started or ended somewhere. Only the cards
+ * concerned are rebuilt; every other one, and its animation, stays. */
+cacheDeletes.subscribe("change", ({ appids }) => {
+  remerge();
+  if (!mounted()) return;
+  const keys = currentCardKeys();
+  for (const appid of new Set(appids.map((id) => state.parentOf.get(id) ?? id))) {
+    const game = state.games.find((g) => g.appid === appid);
+    if (game && keys.has(appid) && keys.get(appid) !== computeCardKey(game)) rebuildCard(appid);
   }
-  const freedText = formatBytesGB(freedTotal) || "0 GB";
-  showToast(
-    failedCount
-      ? `Freed ${freedText} · ${failedCount} delete${failedCount > 1 ? "s" : ""} failed`
-      : `Freed ${freedText}`,
-    { warn: !!failedCount },
-  );
-}
+  syncBulk();
+});
 
 // ---------------------------------------------------------------------
 // Static DOM construction (rebuilt fresh on every mount — see mounted());
@@ -1657,7 +1641,10 @@ function rebuildCard(appid) {
     onAction,
     failedPackageCount: failedCountFor(game),
   });
+  // WP DELETE-BG-1a: a rebuild must not drop the keyboard focus to <body>.
+  const hadFocus = document.activeElement === cardEl;
   cardEl.replaceWith(newCard);
+  if (hadFocus) newCard.focus();
 }
 
 /** Patch exactly one card's volatile text (no node created/removed/

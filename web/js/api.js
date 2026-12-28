@@ -28,7 +28,7 @@
  * "no real server" path (NOTES open question 5), unrelated to this.
  */
 
-import { demoRequest } from "./demo-data.js";
+import { demoDelayMs, demoRequest } from "./demo-data.js";
 import { ApiError, ERROR_KINDS, classifyHttpStatus } from "./errors.js";
 
 export { ApiError, ERROR_KINDS, classifyHttpStatus };
@@ -162,6 +162,9 @@ function fetchWithTimeout(url, init, timeoutMs) {
  */
 export async function request(method, path, { body, params, signal, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
   if (isDemoMode()) {
+    // WP DELETE-BG-1a: a real delete takes a while; show the running state.
+    const delay = demoDelayMs(method, path);
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
     return demoRequest(method, path, { body, params });
   }
 

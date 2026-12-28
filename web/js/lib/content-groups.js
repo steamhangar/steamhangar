@@ -105,6 +105,8 @@ export function groupGames(games) {
         ? true
         : g.update_available,
       installed_on: unionInstalledOn(members),
+      // WP DELETE-BG-1a: a delete of any member blocks the whole card.
+      ...(members.some((m) => m.deleting === true) ? { deleting: true } : {}),
     });
   }
   return { rows, parentOf };

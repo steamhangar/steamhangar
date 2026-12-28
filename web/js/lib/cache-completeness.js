@@ -74,6 +74,7 @@ import { partitionCachedPrefillOutcome } from "./cached-prefill-outcome.js";
 import { formatBytesGB, formatTimestamp } from "./format.js";
 import { formatWindow, MANUAL_ONLY_NOTE } from "./updates-available.js";
 import { ERROR_KINDS } from "../errors.js";
+import { DELETING_WORD } from "./cache-delete.js";
 import { ACTIVE_JOB_STATUSES } from "./job-status.js";
 
 /** The three completeness states of a CACHED card. */
@@ -120,6 +121,18 @@ export function completenessState(row) {
   return pct === 100 ? COMPLETENESS.COMPLETE : COMPLETENESS.PARTIAL;
 }
 
+/** WP DELETE-BG-1a: a game being deleted (lib/cache-delete.js
+ * `markDeleting`), before every other state. The turning arrows and tone of
+ * the other running work; `dispKind` stays, so chips and filters do not
+ * move until the result is in. */
+const DELETING_DISPLAY = Object.freeze({
+  icon: "verify",
+  text: "verify",
+  word: DELETING_WORD,
+  compact: DELETING_WORD,
+  key: "deleting",
+});
+
 /**
  * Everything a card (or the detail header) shows for its status, with the
  * precedence of the module header.
@@ -132,6 +145,7 @@ export function completenessState(row) {
  *   overlay has a shorter form), `key` what changes when any of them does.
  */
 export function cardDisplay(row, kind, labels) {
+  if (row?.deleting === true) return DELETING_DISPLAY;
   const base = {
     icon: cardIconKind(row, kind),
     text: cardTextKind(row, kind),

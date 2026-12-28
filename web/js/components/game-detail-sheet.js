@@ -107,6 +107,12 @@
  * button per failed package. The package rows' structure is part of the
  * structural key; their sizes are patched.
  *
+ * **Background delete (WP DELETE-BG-1a).** Delete closes its dialog at once;
+ * `delete-singleton.js` owns the running delete. Until the result and fresh
+ * data are in, the pill reads "Deleting…" and the sheet offers no delete,
+ * download, update, verify, repair or GC for the game or its packages; then
+ * it reloads the depots. The result is an entry under Notifications.
+ *
  * **Anatomy (WP LIBRARY-2, docs/design/rc20/library.html + kit).** The sheet
  * carries `kit game-detail` and is ~920px wide (`--w-sheet-l`). A permanent
  * hero band (`.gd-hero`: the fallback-hue gradient, the header art from WP
@@ -198,8 +204,10 @@ import { pushModal, popModal } from "../lib/modal-stack.js";
 import { appTitle, fillMissingNames, ownedNamesByAppid } from "../lib/owned-library.js";
 import { ownedLibrary } from "../owned-singleton.js";
 import { groupGames, groupHasCacheContent, isGroup } from "../lib/content-groups.js";
-import { isMembersMismatch, isPlanBlocked, planMemberIds, MEMBERS_CHANGED_NOTICE } from "../lib/group-delete.js";
-import { buildGroupDeletePlan, buildNotice, groupDeleteIntro } from "./group-delete-plan.js";
+import { isPlanBlocked, planMemberIds } from "../lib/group-delete.js";
+import { cacheDeletes } from "../delete-singleton.js";
+import { DELETING_NOTE, markDeleting } from "../lib/cache-delete.js";
+import { buildGroupDeletePlan, groupDeleteIntro } from "./group-delete-plan.js";
 import { buildIntroNodes, buildPlanNodes, createDeleteConfirm } from "./delete-confirm.js";
 import { createTabs } from "./tabs.js";
 import { watchScrollCue } from "../lib/scroll-cue.js";
@@ -239,7 +247,8 @@ const state = {
   mapping: [],
   notTracked: false,
   loadError: null,
-  games: store.snapshot("games") || [],
+  // WP DELETE-BG-1a: the store's rows, `deleting: true` on a game being deleted.
+  games: markDeleting(store.snapshot("games") || [], cacheDeletes.isDeleting),
   jobs: store.snapshot("jobs") || [],
   gcState: idleGcState(),
   /** WP D19-1b: `GET /v1/oracle/{appid}/preview` payload, or null. Only ever
@@ -256,6 +265,9 @@ const state = {
  * no longer owns the sheet and drop its result — the plain-JS analogue of
  * cancelling the Android sibling's coroutine `Job`. */
 let generation = 0;
+
+/** The game of the last open(), kept past close() for the focus return. */
+let openedAppid = null;
 
 /** depotid -> expanded (co-owner panel open), persists across re-renders
  * for the currently-open game (cleared on open() for a different appid). */
@@ -276,7 +288,13 @@ let lastStructuralKey = null;
 // section); below BP-L it stays the mockup's bottom sheet, unchanged. See
 // sheet-dialog.js's header for why this is a plain, static modifier class
 // and not a second state model.
-const dialog = createSheetDialog({ ariaLabel: "Game detail", variant: "center" });
+const dialog = createSheetDialog({
+  ariaLabel: "Game detail",
+  variant: "center",
+  // WP DELETE-BG-1a: a delete rebuilds the game's card while the sheet is
+  // open; the replacement of the card that opened it takes the focus.
+  focusFallback: () => document.querySelector(`.card[data-appid="${openedAppid}"]`),
+});
 // WP LIBRARY-2: the sheet composes from css/kit.css (ADR-0028) and is
 // docs/design/rc20/library.html's detail sheet: ~920px wide
 // (`--w-sheet-l`), a permanent hero band, an X close button top-right
@@ -373,10 +391,8 @@ let groupPlanGeneration = 0;
  * WP TOOL-APPS-2c (ADR-0022 §4): delete a game with its content packages.
  * Fetches the server's plan, lists every app it removes, the bytes freed and
  * the depots kept; Delete stays disabled while a member has a job in flight.
- * Also the re-confirm step after a 409 "members differ" (`notice`).
- * @param {string} [notice]
  */
-async function openGroupDeleteConfirm(notice) {
+async function openGroupDeleteConfirm() {
   const myGen = ++groupPlanGeneration;
   const appid = state.appid;
   pendingGroupPlan = null;
@@ -388,12 +404,9 @@ async function openGroupDeleteConfirm(notice) {
     const nameFor = (id, serverName) => appTitle(id, gamesByAppid.get(id)?.name || serverName);
     const block = buildGroupDeletePlan(plan, nameFor);
     deleteConfirm.setIntro(groupDeleteIntro(block.subject, block.freedBytes));
-    const noticeEl = notice ? buildNotice(notice) : null;
-    deleteConfirm.setNote(noticeEl ? [noticeEl, block.node] : [block.node]);
+    deleteConfirm.setNote([block.node]);
     pendingGroupPlan = plan;
     deleteConfirm.setConfirmEnabled(!isPlanBlocked(plan));
-    // Review fix (a11y): the re-confirm notice takes focus and is announced.
-    if (noticeEl) noticeEl.focus();
   } catch (err) {
     if (myGen !== groupPlanGeneration) return;
     deleteConfirm.showError(errorText(err));
@@ -433,53 +446,56 @@ function closeDeleteConfirm() {
   deleteConfirm.close();
 }
 
-async function confirmDelete() {
-  const appid = state.appid;
-  if (pendingGroupPlan) {
-    await confirmGroupDelete(appid, pendingGroupPlan);
-    return;
-  }
-  deleteConfirm.setBusy(true);
-  try {
-    // Reports what the SERVER actually freed (`CacheDeletionOut.total_bytes_freed`),
-    // never this dialog's preview plan — the server re-checks every depot's
-    // co-owner state immediately before removing it and is the authority
-    // (same posture views/library.js's own post-delete toast documents).
-    const result = await api.deleteCache(appid);
-    closeDeleteConfirm();
-    showToast(`Freed ${formatBytesGB(result.total_bytes_freed) || "0 GB"}`);
-    store.refreshNow();
-    closeDetail();
-  } catch (err) {
-    closeDeleteConfirm();
-    showToast(errorText(err), { warn: true });
-  } finally {
-    deleteConfirm.setBusy(false);
-  }
+/**
+ * WP DELETE-BG-1a: Delete closes the dialog at once and the delete runs in
+ * the background (lib/cache-delete.js). The sheet stays open and reads
+ * "Deleting…"; closing it loses nothing. A grouped delete sends exactly the
+ * confirmed members (WP TOOL-APPS-2c).
+ */
+function confirmDelete() {
+  const item = {
+    appid: state.appid,
+    name: sheetTitle(currentGameLike()),
+    members: pendingGroupPlan ? planMemberIds(pendingGroupPlan) : null,
+  };
+  closeDeleteConfirm();
+  cacheDeletes.start([item]); // renders the sheet (the "change" subscription)
+  // The Delete button is gone; its place says what happens now.
+  contentEl.querySelector(DELETING_NOTE_SELECTOR)?.focus();
 }
 
-/** WP TOOL-APPS-2c: send the grouped delete with exactly the confirmed
- * members; on a 409 "members differ" fetch the plan again and ask again. */
-async function confirmGroupDelete(appid, plan) {
-  deleteConfirm.setBusy(true);
+const DELETING_NOTE_SELECTOR = '[data-role="deleting-note"]';
+
+/** Whether a delete of the open game, or of one of its packages, runs. */
+function sheetDeleting() {
+  if (!state.appid) return false;
+  return cacheDeletes.isDeleting(state.appid) || currentGroup()?.deleting === true;
+}
+
+cacheDeletes.subscribe("change", ({ appids, deleting }) => {
+  state.games = markDeleting(store.snapshot("games") || [], cacheDeletes.isDeleting);
+  if (!dialog.isOpen() || !state.detail) return;
+  const shown = [state.appid, ...(currentGroup()?.packages || []).map((p) => p.appid)];
+  if (!shown.some((id) => appids.includes(id))) return;
+  // A GC check from before the delete describes chunks that are gone.
+  if (!deleting) state.gcState = idleGcState();
+  render();
+  if (!deleting) reloadDetail();
+});
+
+/** The open game's depots and mapping again, after its delete. Quiet: a
+ * failure leaves what is on screen. */
+async function reloadDetail() {
+  const myGeneration = generation;
+  const appid = state.appid;
   try {
-    const result = await api.deleteCacheWithPackages(appid, planMemberIds(plan));
-    deleteConfirm.setBusy(false);
-    closeDeleteConfirm();
-    showToast(`Freed ${formatBytesGB(result.total_bytes_freed) || "0 GB"}`);
-    store.refreshNow();
-    closeDetail();
-  } catch (err) {
-    deleteConfirm.setBusy(false);
-    if (isMembersMismatch(err)) {
-      // Keep focus inside the dialog while the plan is fetched again.
-      deleteConfirm.focusKeep();
-      store.refreshNow();
-      await openGroupDeleteConfirm(MEMBERS_CHANGED_NOTICE);
-      return;
-    }
-    closeDeleteConfirm();
-    showToast(errorText(err), { warn: true });
+    const [detail, mapping] = await Promise.all([api.game(appid), api.mapping()]);
+    if (generation !== myGeneration) return;
+    state.detail = detail;
+    state.mapping = mapping;
+    render();
+  } catch {
+    // the store's rows already show the result
   }
 }
 
@@ -542,6 +558,7 @@ let gcConfirmInvokerEl = null;
 export function openDetail(appid, name) {
   generation++;
   state.appid = appid;
+  openedAppid = appid;
   // WP WEB-FIX-4: an opener without a name (a notification for a job whose
   // vault row has none) still gets the owned list's title.
   state.name = name || ownedNamesByAppid(ownedLibrary.current().games).get(appid) || null;
@@ -769,12 +786,19 @@ function currentUpdateRow() {
   return currentGroup() || currentGameLike();
 }
 
+/** The row the header's pill shows. WP DELETE-BG-1a: the detail's own row
+ * (no store row yet) carries no `deleting` mark, so it is set here. */
+function headerRow(gameLike) {
+  const row = currentUpdateRow() || gameLike;
+  return sheetDeleting() ? { ...row, deleting: true } : row;
+}
+
 /** WP UPD-6 review fix: the app ids the sheet's "Update now" sends — the
  * game and, for a group, its packages, each while flagged and without an
  * active job (lib/updates-available.js `sheetUpdateAppids`). */
 function currentUpdateAppids() {
   const gameLike = currentGameLike();
-  if (!gameLike) return [];
+  if (!gameLike || sheetDeleting()) return [];
   const group = currentGroup();
   return sheetUpdateAppids(group ? [gameLike, ...group.packages] : [gameLike], state.jobs);
 }
@@ -784,7 +808,7 @@ function currentUpdateAppids() {
  * `verifyAppids`). */
 function currentVerifyAppids() {
   const gameLike = currentGameLike();
-  if (!gameLike) return [];
+  if (!gameLike || sheetDeleting()) return [];
   const group = currentGroup();
   return verifyAppids(group ? [gameLike, ...group.packages] : [gameLike]);
 }
@@ -871,6 +895,7 @@ function computeStructuralKey() {
     // every such tick). `patchInstalledSection` keeps the note in sync for
     // that sub-state on every patch tick instead.
     installedBadge: installedSectionPresence(gameLike),
+    deleting: sheetDeleting(),
   });
 }
 
@@ -964,7 +989,7 @@ function buildHeader(gameLike, liveJob) {
   const appidLine = document.createElement("span");
   appidLine.className = "appid";
   appidLine.textContent = `App ${state.appid}`;
-  sub.append(appidLine, buildDetailStatusRow(currentUpdateRow() || gameLike, dispKind(gameLike, liveJob)));
+  sub.append(appidLine, buildDetailStatusRow(headerRow(gameLike), dispKind(gameLike, liveJob)));
   info.append(h2, sub);
 
   dhead.appendChild(info);
@@ -1127,7 +1152,7 @@ function startSheetRepair(appid, title) {
 
 /** Whether the sheet offers "Repair" for the open game right now. */
 function currentShowsRepair(gameLike) {
-  return !!gameLike && showsCompletenessBlock(gameLike, currentGroup()) && showsRepair(gameLike, state.jobs);
+  return !!gameLike && !sheetDeleting() && showsCompletenessBlock(gameLike, currentGroup()) && showsRepair(gameLike, state.jobs);
 }
 
 /** `POST /v1/prefill/verify` for the sheet's "Verify" (WP
@@ -1639,6 +1664,7 @@ function buildDepotsSection() {
 
 function buildDeleteButton() {
   const btn = document.createElement("button");
+  btn.dataset.role = "delete";
   btn.type = "button";
   btn.className = "btn danger sm detail-block";
   btn.textContent = "Delete from cache";
@@ -1702,6 +1728,7 @@ function renderNotTracked() {
 /** The Download / Resume / Pause / Update-now row under the header, or null. */
 function buildPrimaryAction(gameLike, trackedJob) {
   if (trackedJob) return buildJobControlRow(trackedJob);
+  if (sheetDeleting()) return null;
   const action = statusAction(gameLike, undefined, false);
   if (action) return buildDownloadButton(action);
   // WP UPD-6 review fix: a flagged cached game (or group) offers its update.
@@ -1748,14 +1775,21 @@ function buildMaintenancePanel(gameLike, group) {
 
   // WP TOOL-APPS-2c: a game whose packages hold bytes can be deleted too.
   const canDelete = hasVisibleCacheContent(gameLike) || (group && groupHasCacheContent(group));
-  if (canDelete) {
+  if (sheetDeleting()) {
+    const note = document.createElement("p");
+    note.className = "hint";
+    note.dataset.role = "deleting-note";
+    note.tabIndex = -1; // takes the focus of the Delete button it replaces
+    note.textContent = DELETING_NOTE;
+    panel.append(buildMaintenanceBox("Delete from cache", [note], { danger: true }));
+  } else if (canDelete) {
     const text = document.createElement("p");
     text.className = "hint";
     text.textContent = "Removes this game's chunks from the vault. Depots another cached game still uses stay.";
     panel.append(buildMaintenanceBox("Delete from cache", [text, buildDeleteButton()], { danger: true }));
   }
 
-  if (!completeness && !canDelete && !(state.detail && state.detail.depots.length)) {
+  if (!completeness && !canDelete && !sheetDeleting() && !(state.detail && state.detail.depots.length)) {
     const none = document.createElement("p");
     none.className = "hint";
     none.dataset.role = "maintenance-empty";
@@ -1771,7 +1805,10 @@ function buildMaintenancePanel(gameLike, group) {
 function render() {
   // NITS-WEB-1 (LIBRARY-DETAIL-1 nit): a structural re-render rebuilds the
   // tab strip; a keyboard user on a tab gets the focus back on the new one.
-  const tabHadFocus = isDetailTab(document.activeElement);
+  // WP DELETE-BG-1a: the "Deleting…" note keeps it too, and hands it to the
+  // tab once the delete is over and the note is gone.
+  const noteHadFocus = document.activeElement?.dataset?.role === "deleting-note";
+  const tabHadFocus = noteHadFocus || isDetailTab(document.activeElement);
   contentEl.replaceChildren();
   compactEl.replaceChildren();
   footEl.replaceChildren();
@@ -1894,7 +1931,9 @@ function render() {
   body.className = "gd-body";
   body.append(overview, depotsPanel, maintenance);
   contentEl.append(tabs.tablist, body);
-  if (tabHadFocus) {
+  const noteEl = noteHadFocus ? contentEl.querySelector(DELETING_NOTE_SELECTOR) : null;
+  if (noteEl) noteEl.focus();
+  else if (tabHadFocus) {
     const tab = tabs.tablist.querySelector(`[data-role="tab-${tabs.selectedId()}"]`);
     if (tab) tab.focus();
   }
@@ -1927,7 +1966,7 @@ function buildCompactHeader(gameLike, liveJob) {
   title.textContent = sheetTitle(gameLike);
   const sub = document.createElement("div");
   sub.className = "gd-sub";
-  sub.append(buildDetailStatusRow(currentUpdateRow() || gameLike, dispKind(gameLike, liveJob)));
+  sub.append(buildDetailStatusRow(headerRow(gameLike), dispKind(gameLike, liveJob)));
   id.append(title, sub);
   compactEl.append(cover, id);
 }
@@ -2124,6 +2163,7 @@ function renderGcSection() {
   if (openingGcConfirm) gcNo.focus();
 
   if (!state.detail || !state.detail.depots.length) return; // nothing to collect
+  if (sheetDeleting()) return; // WP DELETE-BG-1a: no check and no Execute meanwhile
 
   const heading = document.createElement("h4");
   heading.className = "detail-box-title";
@@ -2344,7 +2384,7 @@ function applyLiveTick() {
 
 store.subscribe("games", ({ items }) => {
   if (!Array.isArray(items)) return; // {error} payload — nothing to render
-  state.games = items;
+  state.games = markDeleting(items, cacheDeletes.isDeleting);
   applyLiveTick();
 });
 

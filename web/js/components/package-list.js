@@ -27,6 +27,7 @@ import {
 } from "../lib/game-status.js";
 import { formatBytesGB } from "../lib/format.js";
 import { CONTENT_PACKAGE_NAME } from "../lib/app-names.js";
+import { DELETING_WORD } from "../lib/cache-delete.js";
 import { shortPackageName } from "../lib/content-groups.js";
 
 export const PACKAGES_HEADING = "Content packages";
@@ -75,7 +76,7 @@ export function packageFactsText(pkg) {
  * @param {object | undefined} trackedJob queued/running/paused job
  */
 export function offersPackageRetry(pkg, liveJob, trackedJob) {
-  return dispKind(pkg, liveJob) === KIND.ERROR && !trackedJob;
+  return dispKind(pkg, liveJob) === KIND.ERROR && !trackedJob && pkg.deleting !== true;
 }
 
 /** The structural part of the section, for the sheet's patch-vs-rebuild key. */
@@ -83,7 +84,7 @@ export function packagesStructuralKey(packages, { liveJobFor, trackedJobFor }) {
   return packages
     .map((p) => {
       const live = liveJobFor(p.appid);
-      return `${p.appid}:${dispKind(p, live)}:${offersPackageRetry(p, live, trackedJobFor(p.appid)) ? 1 : 0}${showsNotOwnedNote(p) ? ":n" : ""}`;
+      return `${p.appid}:${dispKind(p, live)}:${offersPackageRetry(p, live, trackedJobFor(p.appid)) ? 1 : 0}${showsNotOwnedNote(p) ? ":n" : ""}${p.deleting === true ? ":x" : ""}`;
     })
     .join(",");
 }
@@ -157,8 +158,10 @@ function buildPackageRow(pkg, parentName, ctx) {
   row.appendChild(main);
 
   const state = document.createElement("span");
-  state.className = "pkgstate tx-" + kind;
-  state.textContent = statusWordFor(kind, STATUS_LABEL);
+  // WP DELETE-BG-1a: a member of a running grouped delete.
+  const deleting = pkg.deleting === true;
+  state.className = "pkgstate tx-" + (deleting ? "verify" : kind);
+  state.textContent = deleting ? DELETING_WORD : statusWordFor(kind, STATUS_LABEL);
   row.appendChild(state);
 
   if (offersPackageRetry(pkg, live, ctx.trackedJobFor(pkg.appid))) {

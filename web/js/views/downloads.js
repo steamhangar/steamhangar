@@ -216,6 +216,7 @@ import {
   describeVerifyStartError,
   INCOMPLETE_HEADING,
 } from "../lib/cache-completeness.js";
+import { cacheDeletes } from "../delete-singleton.js";
 import { showsRepair, repairNoteFor, repairAriaLabel, REPAIR_LABEL, REPAIR_CHECKING_LABEL } from "../lib/cache-repair.js";
 import { startRepair, closeRepair } from "../components/repair-flow.js";
 import { onViewChange } from "../router.js";
@@ -801,6 +802,11 @@ function paintUpdateBusy() {
   }
 }
 
+/** WP DELETE-BG-1a: no update, verify or repair for a game being deleted. */
+function offerableGames() {
+  return state.games.filter((g) => !cacheDeletes.isDeleting(g.appid));
+}
+
 /**
  * Sync the "Updates available" section with the games, jobs, schedule and
  * connection state. Rebuilds only when its content changes; the in-flight
@@ -813,7 +819,7 @@ function paintUpdates() {
   if (!mounted() || !els.updates) return;
   const gamesByAppid = gamesByAppidMap();
   const titleOf = (g) => nameFor(g.appid, gamesByAppid);
-  const rows = state.gamesKnown ? pendingUpdates(state.games, state.jobs, titleOf) : [];
+  const rows = state.gamesKnown ? pendingUpdates(offerableGames(), state.jobs, titleOf) : [];
   const note = scheduleNote(state.schedule);
   const key = [updatesListKey(rows, titleOf, sizeOfRow), note ?? "", String(isConnectionLost())].join("\u0000");
   if (els.updatesKey === key) {
@@ -996,7 +1002,7 @@ function paintIncomplete() {
   if (!mounted() || !els.incomplete) return;
   const gamesByAppid = gamesByAppidMap();
   const titleOf = (g) => nameFor(g.appid, gamesByAppid);
-  const rows = state.gamesKnown ? pendingIncomplete(state.games, state.jobs, titleOf) : [];
+  const rows = state.gamesKnown ? pendingIncomplete(offerableGames(), state.jobs, titleOf) : [];
   const note = incompleteScheduleNote(state.schedule);
   const key = [
     incompleteListKey(rows, titleOf),
@@ -2441,6 +2447,11 @@ store.subscribe("games", ({ items }) => {
   else patchNames();
   paintUpdates(); // WP UPD-6: a flag set or cleared by this poll
   paintIncomplete(); // WP CACHE-COMPLETE-1c: a figure measured by this poll
+});
+
+cacheDeletes.subscribe("change", () => {
+  paintUpdates();
+  paintIncomplete();
 });
 
 // WP WEB-FIX-4: an owned list that lands (from the Library or from this

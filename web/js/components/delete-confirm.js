@@ -2,8 +2,8 @@
  * The one "Delete from cache?" confirmation (WP LIBRARY-DETAIL-1). Before
  * this package `views/library.js` (bulk delete) and
  * `components/game-detail-sheet.js` (single game) each built the same
- * `.dialog-backdrop` / alertdialog with its own focus, modal-stack and
- * busy-state wiring. Both now create an instance with `createDeleteConfirm`;
+ * `.dialog-backdrop` / alertdialog with its own focus and modal-stack
+ * wiring. Both now create an instance with `createDeleteConfirm`;
  * what differs between them (where the plan comes from, what Delete sends)
  * stays with the caller, passed in as `onConfirm` / `onClose`.
  *
@@ -17,6 +17,10 @@
  *   (`pushModal`/`popModal`), never a listener of its own;
  * - the plan arithmetic markup (`.cflist`/`.cflabel`/`.cftotal`/`.cfsolo`)
  *   is the same for one game and for a selection (`buildPlanNodes`).
+ *
+ * WP DELETE-BG-1a: there is no busy state. On Delete the caller closes the
+ * dialog at once and the delete runs in the background
+ * (lib/cache-delete.js).
  *
  * Plain text via `textContent` only; no innerHTML.
  */
@@ -138,8 +142,7 @@ export function createDeleteConfirm({ onConfirm, onClose }) {
 
   /**
    * Show the dialog in its "calculating" state. Calling it while already
-   * open (the re-confirm after a 409) only resets the content: focus and
-   * the modal stack are left alone.
+   * open only resets the content: focus and the modal stack are left alone.
    * @param {string} [title]
    */
   function open(title) {
@@ -189,17 +192,6 @@ export function createDeleteConfirm({ onConfirm, onClose }) {
     deleteBtn.disabled = !enabled;
   }
 
-  /** Disable both buttons while a delete is in flight, re-enable after. */
-  function setBusy(busy) {
-    deleteBtn.disabled = busy;
-    keepBtn.disabled = busy;
-  }
-
-  /** Keep focus inside the dialog while a plan is fetched again. */
-  function focusKeep() {
-    keepBtn.focus();
-  }
-
   keepBtn.addEventListener("click", close);
   deleteBtn.addEventListener("click", () => onConfirm());
 
@@ -212,7 +204,5 @@ export function createDeleteConfirm({ onConfirm, onClose }) {
     setNote,
     showError,
     setConfirmEnabled,
-    setBusy,
-    focusKeep,
   };
 }

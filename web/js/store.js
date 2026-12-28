@@ -147,6 +147,9 @@ class ResourceLoop {
     // a nudge arriving in this window must not touch the timer at all.
     this.inFlight = false;
     this.pendingRefresh = false;
+    // WP DELETE-BG-1a: polls started so far, and who waits for a later one.
+    this.polls = 0;
+    this.waiters = [];
   }
 
   start() {
@@ -159,6 +162,29 @@ class ResourceLoop {
     this.stopped = true;
     this.pendingRefresh = false;
     this._clearTimer();
+    this._resolveWaiters(() => true);
+  }
+
+  _resolveWaiters(due) {
+    const done = this.waiters.filter(due);
+    this.waiters = this.waiters.filter((w) => !done.includes(w));
+    for (const w of done) w.resolve();
+  }
+
+  /**
+   * WP DELETE-BG-1a: poll now and resolve once a poll STARTED after this
+   * call has been delivered to the subscribers (an answer already on its way
+   * may predate the caller's write). With `orError` a failed later poll
+   * resolves it too. A stopped loop resolves at once: nothing will come.
+   * @param {{orError?: boolean}} [opts]
+   * @returns {Promise<void>} never rejects
+   */
+  refreshed({ orError = false } = {}) {
+    if (this.stopped) return Promise.resolve();
+    const after = this.polls;
+    const wait = new Promise((resolve) => this.waiters.push({ after, orError, resolve }));
+    this.nudge();
+    return wait;
   }
 
   _clearTimer() {
@@ -206,6 +232,7 @@ class ResourceLoop {
 
     const prev = this.prev;
     this.inFlight = true;
+    const poll = ++this.polls;
     let curr;
     try {
       curr = await this.fetcher();
@@ -214,6 +241,7 @@ class ResourceLoop {
       if (this.stopped || token !== this.gen) return;
       const delay = this.backoff.next();
       if (this.onError) this.onError(err);
+      this._resolveWaiters((w) => w.orError && poll > w.after);
       this._scheduleNext(delay);
       return;
     }
@@ -229,6 +257,7 @@ class ResourceLoop {
     const diff = this.keyFn ? diffByKey(prev, curr, this.keyFn) : undefined;
     this.prev = curr;
     if (this.onTick) this.onTick({ prev, curr, diff });
+    this._resolveWaiters((w) => poll > w.after);
 
     const runAgainNow = this.pendingRefresh;
     this.pendingRefresh = false;
@@ -377,6 +406,11 @@ export function createPollingStore({
   });
 
   const loops = [jobsLoop, gamesLoop, clientsLoop, cacheLoop];
+  const byKind = { jobs: jobsLoop, games: gamesLoop, clients: clientsLoop, cache: cacheLoop };
+  function loopFor(kind) {
+    if (!byKind[kind]) throw new RangeError(`Unknown resource: ${kind}`);
+    return byKind[kind];
+  }
 
   function onVisibilityChange() {
     // Coming back into view: nudge every loop to refresh immediately
@@ -418,11 +452,17 @@ export function createPollingStore({
      * @param {...string} kinds
      */
     refresh(...kinds) {
-      const byKind = { jobs: jobsLoop, games: gamesLoop, clients: clientsLoop, cache: cacheLoop };
-      for (const kind of kinds) {
-        if (!byKind[kind]) throw new RangeError(`Unknown resource: ${kind}`);
-        byKind[kind].nudge();
-      }
+      for (const kind of kinds) loopFor(kind).nudge();
+    },
+    /**
+     * WP DELETE-BG-1a: poll `kind` now; resolves (never rejects) once an
+     * answer requested after this call has reached the subscribers, or at
+     * once for a stopped loop. See `ResourceLoop.refreshed`.
+     * @param {string} kind
+     * @param {{orError?: boolean}} [opts] a failed poll resolves it too
+     */
+    refreshed(kind, opts) {
+      return loopFor(kind).refreshed(opts);
     },
     /**
      * Subscribe to a resource's ticks (`"jobs"|"games"|"clients"`, payload

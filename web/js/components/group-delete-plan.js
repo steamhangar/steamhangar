@@ -92,20 +92,6 @@ export function buildGroupDeletePlan(plan, nameFor, { showSubject = false } = {}
   return { node: wrap, blocked: d.blocked.length > 0, freedBytes: d.freedBytes, subject: d.subject };
 }
 
-/**
- * The 409 re-confirm notice (review fix, a11y): a status line that takes
- * focus, so it is announced and focus does not fall to <body> while the
- * plan is fetched again.
- * @param {string} text
- */
-export function buildNotice(text) {
-  const p = el("p", "cfsolo cfnotice", text);
-  p.dataset.role = "notice";
-  p.setAttribute("role", "status");
-  p.tabIndex = -1;
-  return p;
-}
-
 /** "Deleting X and its N content packages frees about Y." */
 export function groupDeleteIntro(subject, freedBytes) {
   return `Deleting ${subject} frees about ${formatBytesGB(freedBytes) || "0 GB"}.`;

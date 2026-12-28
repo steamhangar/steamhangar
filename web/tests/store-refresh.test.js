@@ -103,3 +103,58 @@ test("a failed games poll is retried after the short delay, not a full interval"
     store.stop();
   }
 });
+
+test("refreshed(kind): an answer already on its way does not count, the next one does (WP DELETE-BG-1a)", async () => {
+  const api = countingClient();
+  const gates = [];
+  api.games = () => new Promise((resolve) => gates.push(resolve));
+  const store = createPollingStore({ apiClient: api, intervals: QUIET });
+  const seen = [];
+  store.subscribe("games", ({ items }) => seen.push(items));
+  try {
+    store.start();
+    await until(() => gates.length === 1, "first poll in flight");
+    let done = false;
+    store.refreshed("games").then(() => {
+      done = true;
+    });
+    gates[0]([{ appid: 1 }]);
+    await until(() => gates.length === 2, "a second poll follows at once");
+    assert.equal(done, false, "the answer requested before the call is not enough");
+    gates[1]([]);
+    await until(() => done, "resolved by the later answer");
+    assert.deepEqual(seen, [[{ appid: 1 }], []], "subscribers saw it first");
+    assert.throws(() => store.refreshed("nope"), RangeError);
+  } finally {
+    store.stop();
+  }
+});
+
+test("refreshed(kind): a failed poll resolves only with orError; stop() and a stopped store resolve at once", async () => {
+  const api = countingClient();
+  let fail = true;
+  api.games = async () => {
+    if (fail) throw new Error("down");
+    return [];
+  };
+  const store = createPollingStore({ apiClient: api, intervals: QUIET, backoffOptions: { baseMs: 40, maxMs: 40, jitterRatio: 0 } });
+  await store.refreshed("games"); // not started
+  try {
+    store.start();
+    let strict = false;
+    store.refreshed("games").then(() => {
+      strict = true;
+    });
+    await store.refreshed("games", { orError: true });
+    await tick(5);
+    assert.equal(strict, false, "without orError it waits for a real answer");
+    fail = false;
+    await until(() => strict, "the retry succeeded");
+    fail = true;
+    const pending = store.refreshed("games");
+    store.stop();
+    await pending;
+  } finally {
+    store.stop();
+  }
+});

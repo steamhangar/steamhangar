@@ -50,7 +50,7 @@ function busyAppidsFromJobs(jobs) {
  * @param {object[] | null | undefined} jobs `GET /v1/jobs` snapshot.
  * @returns {{
  *   busy: object[], needsDownload: object[], current: object[], notOnVault: object[],
- *   toolApps: object[],
+ *   toolApps: object[], notOwned: object[], deleting: object[],
  * }}
  */
 export function classifyBulkSelection(games, jobs) {
@@ -68,8 +68,11 @@ export function classifyBulkSelection(games, jobs) {
   // WP NOT-OWNED-1: an app SteamPrefill did not consider (`status:
   // "not_owned"`) is no download target either: a job would end the same way.
   const notOwned = [];
+  // WP DELETE-BG-1a: being deleted right now, no target of anything.
+  const deleting = [];
   for (const g of games) {
-    if (g && g.owned_only === true) notOnVault.push(g);
+    if (g && g.deleting === true) deleting.push(g);
+    else if (g && g.owned_only === true) notOnVault.push(g);
     else if (isToolApp(g)) toolApps.push(g);
     else if (g && isNotOwnedApp(g) && !busyAppids.has(g.appid)) notOwned.push(g);
     else (busyAppids.has(g.appid) ? busy : rest).push(g);
@@ -86,7 +89,7 @@ export function classifyBulkSelection(games, jobs) {
     const kind = dispKind(g, undefined);
     (kind === KIND.CACHED ? current : needsDownload).push(g);
   }
-  return { busy, needsDownload, current, notOnVault, toolApps, notOwned };
+  return { busy, needsDownload, current, notOnVault, toolApps, notOwned, deleting };
 }
 
 /**
@@ -109,7 +112,7 @@ export function classifyBulkSelection(games, jobs) {
  */
 export function classifyBulkDeleteEligibility(games, jobs) {
   const busyAppids = busyAppidsFromJobs(jobs);
-  return games.filter((g) => !busyAppids.has(g.appid) && hasVisibleCacheContent(g));
+  return games.filter((g) => !busyAppids.has(g.appid) && g.deleting !== true && hasVisibleCacheContent(g));
 }
 
 const plural = (n, noun) => `${n} ${noun}${n === 1 ? "" : "s"}`;
@@ -148,9 +151,12 @@ export function buildBulkDownloadPlan(classification, totalPicked) {
   const notOwnedNote = notOwned.length
     ? `${plural(notOwned.length, "game")} not available to prefill (not owned).`
     : "";
+  // WP DELETE-BG-1a: same shape for picked games being deleted.
+  const deleting = classification.deleting || [];
+  const deletingNote = deleting.length ? `${plural(deleting.length, "game")} being deleted.` : "";
   const withNotOnVault = (note) =>
-    [note, notOnVaultNote, toolAppsNote, notOwnedNote].filter(Boolean).join(" ");
-  const notTargets = notOnVault.length + toolApps.length + notOwned.length;
+    [note, notOnVaultNote, toolAppsNote, notOwnedNote, deletingNote].filter(Boolean).join(" ");
+  const notTargets = notOnVault.length + toolApps.length + notOwned.length + deleting.length;
 
   if (needsDownload.length) {
     const skipped = totalPicked - needsDownload.length - notTargets;

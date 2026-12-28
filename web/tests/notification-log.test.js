@@ -32,16 +32,23 @@ test("metaFor: every real event type has literal icon/tx/word metadata", () => {
   assert.deepEqual(metaFor("bypass_suspected"), { icon: "warn", tx: "tx-warn", word: "Warning" });
   assert.deepEqual(metaFor("bypass_resolved"), { icon: "cached", tx: "tx-cached", word: "Resolved" });
   assert.deepEqual(metaFor("update_check_due"), { icon: "stale", tx: "tx-stale", word: "Check due" });
+  // WP DELETE-BG-1a
+  assert.deepEqual(metaFor("delete_finished"), { icon: "cached", tx: "tx-cached", word: "Deleted" });
+  assert.deepEqual(metaFor("delete_partial"), { icon: "warn", tx: "tx-warn", word: "Partly deleted" });
+  assert.deepEqual(metaFor("delete_failed"), { icon: "warn", tx: "tx-warn", word: "Delete failed" });
+  assert.deepEqual(metaFor("delete_bulk_finished"), { icon: "cached", tx: "tx-cached", word: "Deleted" });
+  assert.deepEqual(metaFor("delete_bulk_problems"), { icon: "warn", tx: "tx-warn", word: "Delete failed" });
 });
 
 test("metaFor: an unknown event type falls back honestly instead of throwing", () => {
   assert.deepEqual(metaFor("something_new"), { icon: "none", tx: "tx-none", word: "Notice" });
 });
 
-test("NOTIFICATION_META covers exactly the taxonomy notifications.js emits, plus the standing update_check_due entry", () => {
+test("NOTIFICATION_META covers exactly the taxonomy notifications.js emits, plus the standing update_check_due entry and the background deletes", () => {
   assert.deepEqual(
     Object.keys(NOTIFICATION_META).sort(),
-    ["bypass_resolved", "bypass_suspected", "job_failed", "job_finished", "update_ready", "update_check_due"].sort(),
+    ["bypass_resolved", "bypass_suspected", "job_failed", "job_finished", "update_ready", "update_check_due",
+     "delete_finished", "delete_partial", "delete_failed", "delete_bulk_finished", "delete_bulk_problems"].sort(),
   );
 });
 
@@ -274,4 +281,13 @@ test("WP PILL-TONE-1 (UPDATE-WORD-1): the update entry's text says 'available', 
   const src = readFileSync(new URL("../js/components/notifications.js", import.meta.url), "utf8");
   assert.ok(src.includes('"An update is available to download."'));
   assert.ok(!/update is ready/.test(src), "the retired 'ready' wording is back in notifications.js");
+});
+
+test("navigationTargetFor: a delete of one game leads to that game, a folded entry to the Library (WP DELETE-BG-1a)", () => {
+  for (const type of ["delete_finished", "delete_partial", "delete_failed"]) {
+    assert.deepEqual(navigationTargetFor({ type, appid: 10, name: "A" }), { kind: "detail", appid: 10, name: "A" });
+  }
+  for (const type of ["delete_bulk_finished", "delete_bulk_problems"]) {
+    assert.deepEqual(navigationTargetFor({ type }), { kind: "library" });
+  }
 });

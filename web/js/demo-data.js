@@ -2873,6 +2873,15 @@ function handlePostUpdatesCheck() {
   return { status: "started", enabled: true };
 }
 
+/** How long a demo cache delete takes (WP DELETE-BG-1a). */
+export const DEMO_DELETE_MS = 2500;
+
+/** Delay before `api.js` answers a demo request; 0 for all but the delete
+ * of cached games, whose "Deleting…" state would otherwise never show. */
+export function demoDelayMs(method, path) {
+  return method === "DELETE" && CACHE_APPID_RE.test(path) ? DEMO_DELETE_MS : 0;
+}
+
 /**
  * Handle one request against the demo dataset, mirroring the same
  * (data | throw ApiError) contract api.js's real `request()` offers, so

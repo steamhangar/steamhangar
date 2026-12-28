@@ -4320,3 +4320,30 @@ the table. `about-android-twin.test.js`: the three new notes equal
 - `downloads-state-truth.test.js`: the History retry gap ignores the wall
   clock. `clients-sheet-loading.test.js`: the PCs sheet names the error.
   `job-card-design.test.js`: a narrow pill copies its visible label only.
+
+### WP DELETE-BG-1a (v0.2.0): delete from cache in the background
+
+Confirming a delete closes the dialog at once. `web/js/delete-singleton.js`
+owns the running deletes, the rules are in `web/js/lib/cache-delete.js`. A
+409 no longer re-opens the dialog: the result is an entry under
+Notifications, tapping it opens the game.
+
+- `cache-delete.test.js` (new, pure): single, grouped and bulk runs, one
+  request at a time per run, two runs in parallel, no second delete of a
+  running game, the mark until fresh data arrived, every entry text (partial,
+  409 changed list, 409 active job, no answer), 30 games = one to six
+  entries, toast and announcement, and what the mark changes (word, quick
+  action, group card, bulk bar, structural keys). Demo delay.
+- `delete-bg-wiring.test.js` (new): real sheet, Library and notifications
+  panel with held DELETE answers: "Deleting…" survives a poll, no second
+  action, focus, entry, unread badge, tap, bulk order, failure toast.
+- `store-refresh.test.js`: `store.refreshed()` ignores an answer that was
+  already on its way; `orError`, `stop()`.
+- `library-groups-wiring.test.js`, `group-delete.test.js`: exactly the
+  confirmed members are sent; after a 409 a new confirm lists the new set.
+- `downloads-updates-wiring.test.js`: a game being deleted is not offered.
+  `dialog-wiring.test.js`: `focusFallback`. `notification-log.test.js`: the
+  five delete types.
+
+By hand in demo mode a delete takes 2.5 s (`DEMO_DELETE_MS`): delete a game,
+close the sheet, change the view, then open the bell panel.

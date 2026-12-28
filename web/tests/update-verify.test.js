@@ -259,7 +259,7 @@ test("sheet wiring: the header and the structural key both take dispKind(gameLik
   const header = functionBody(src, "function buildHeader(gameLike, liveJob) {");
   assert.ok(header, "buildHeader() not found");
   // WP UPD-6 review fix: the status row moved into buildDetailStatusRow.
-  assert.match(header, /buildDetailStatusRow\(currentUpdateRow\(\) \|\| gameLike, dispKind\(gameLike, liveJob\)\)/);
+  assert.match(header, /buildDetailStatusRow\(headerRow\(gameLike\), dispKind\(gameLike, liveJob\)\)/);
   const row = functionBody(src, "export function buildDetailStatusRow(row, kind) {");
   assert.ok(row, "buildDetailStatusRow() not found");
   // WP CACHE-COMPLETE-1c: via cardDisplay (completeness after UPD-6).

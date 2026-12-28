@@ -174,6 +174,7 @@ globalThis.fetch = async (url, init = {}) => {
 
 const { renderLibrary } = await import("../js/views/library.js");
 const { store } = await import("../js/store-singleton.js");
+const { cacheDeletes } = await import("../js/delete-singleton.js");
 const { navigateTo } = await import("../js/router.js");
 const { initToast } = await import("../js/components/toast.js");
 initToast();
@@ -270,7 +271,7 @@ test("MUTATION PIN (ADR-0022 §4) -- bulk download of a picked group card target
   assert.deepEqual(server.prefillBodies[0], { appids: [22] });
 });
 
-test("MUTATION PIN (ADR-0022 §4) -- deleting a group card: the server's plan lists every package, DELETE confirms exactly those members, a 409 re-fetches the plan and asks again", async () => {
+test("MUTATION PIN (ADR-0022 §4) -- deleting a group card: the server's plan lists every package, DELETE closes the dialog and sends exactly those members; after a 409 a new confirm lists the new set", async () => {
   server.mode = "new";
   server.games = freshGames();
   server.planMembers = [20, 21, 22];
@@ -292,22 +293,28 @@ test("MUTATION PIN (ADR-0022 §4) -- deleting a group card: the server's plan li
 
   // A package was classified between preview and click: the server says 409.
   server.planMembers = [20, 21, 22, 23];
+  const results = [];
+  const off = cacheDeletes.subscribe("result", (events) => results.push(events));
   yes.dispatchEvent({ type: "click" });
-  await until(() => server.deletes.length === 1, "first DELETE sent");
+  assert.equal(dialog(), undefined, "the dialog is closed at once");
+  await until(() => server.deletes.length === 1 && results.length === 1, "first DELETE answered");
   assert.equal(server.deletes[0], "?with_packages=true&members=20%2C21%2C22");
-  await until(() => members().length === 4, "plan fetched again after the 409");
-  const notice = dialog().querySelector('[data-role="notice"]');
-  assert.match(notice.textContent, /changed since this preview\. Nothing was deleted/);
-  assert.equal(notice.getAttribute("role"), "status", "MUTATION PIN (a11y): the notice is announced");
-  assert.equal(dom.document.activeElement, notice, "MUTATION PIN (a11y): focus moves to the notice, not <body>");
-  assert.equal(dialog().querySelector('[data-role="members"]').parentNode.querySelector(".cflabel").textContent, "Will be deleted (4)");
-  assert.equal(count("GET /v1/cache/20/delete-plan"), 2);
+  assert.deepEqual(results[0].map((e) => [e.type, e.appid]), [["delete_failed", 20]]);
+  assert.match(results[0][0].text, /nothing was deleted\. Open the game/);
+  assert.equal(count("GET /v1/cache/20/delete-plan"), 1, "no dialog comes back on its own");
 
+  // Confirming again fetches the plan anew and sends the new list.
+  await until(() => !cacheDeletes.isDeleting(20), "mark gone");
+  card(s, 20).dispatchEvent({ type: "contextmenu", preventDefault() {} });
+  s.querySelector(".bulkbtns .btn.danger").dispatchEvent({ type: "click" });
+  await until(() => dialog() && members().length === 4, "new plan listed");
+  assert.equal(dialog().querySelector('[data-role="members"]').parentNode.querySelector(".cflabel").textContent, "Will be deleted (4)");
   dialog().querySelector("button.btn.danger").dispatchEvent({ type: "click" });
-  await until(() => server.deletes.length === 2, "second DELETE sent");
+  await until(() => results.length === 2, "second DELETE answered");
   assert.equal(server.deletes[1], "?with_packages=true&members=20%2C21%2C22%2C23");
-  await until(() => !dialog(), "dialog closed after the delete");
-  assert.equal(toastText.textContent, "Freed 2.0 GB");
+  assert.deepEqual(results[1].map((e) => [e.type, e.text]), [["delete_finished", "Freed 2.0 GB."]]);
+  await until(() => !cacheDeletes.isDeleting(20), "mark gone again");
+  off();
 });
 
 test("MUTATION PIN -- a group plan with a member job in flight (blocked_by) leaves Delete disabled and says why", async () => {
@@ -331,7 +338,7 @@ test("MUTATION PIN -- a group plan with a member job in flight (blocked_by) leav
   }
 });
 
-test("mixed bulk delete: the plain games get a heading naming them; after a group's 409 the already deleted plain pick is deselected", async () => {
+test("mixed bulk delete: the plain games get a heading naming them; the selection ends at once and both games are sent", async () => {
   server.mode = "new";
   server.games = freshGames();
   server.planMembers = [20, 21, 22];
@@ -345,11 +352,10 @@ test("mixed bulk delete: the plain games get a heading naming them; after a grou
   const dialog = () => dom.document.body.querySelectorAll(".dialog-backdrop").find((b) => b.classList.contains("on"));
   await until(() => dialog()?.querySelector('[data-role="members"]'), "plans shown");
   assert.equal(dialog().querySelector('[data-role="plain-heading"]').textContent, "Aurora Cascade");
-  server.planMembers = [20, 21, 22, 23];
   dialog().querySelector("button.btn.danger").dispatchEvent({ type: "click" });
-  await until(() => dialog()?.querySelector('[data-role="notice"]'), "re-confirm shown");
-  assert.ok(server.deletes.includes("10"), "the plain game was deleted");
-  assert.equal(s.querySelector(".bulkhead .count b").textContent, "1", "only the group card is still picked");
-  assert.equal(dialog().querySelector('[data-role="plain-heading"]'), null, "the re-confirm lists the group alone");
-  dialog().querySelector("button.btn.ghost").dispatchEvent({ type: "click" });
+  assert.equal(dialog(), undefined);
+  assert.equal(s.querySelector(".bulk").classList.contains("up"), false, "select mode is over");
+  assert.equal(toastText.textContent, "Deleting 2 games…");
+  await until(() => !cacheDeletes.isDeleting(10) && !cacheDeletes.isDeleting(20), "both done");
+  assert.deepEqual(server.deletes, ["10", "?with_packages=true&members=20%2C21%2C22"]);
 });
