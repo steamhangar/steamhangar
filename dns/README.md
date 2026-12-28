@@ -174,7 +174,9 @@ If you're still on Pi-hole v5, or you've deliberately set
 Settings -> Miscellaneous -> `misc.etc_dnsmasq_d`*) to keep using
 config-file drop-ins on v6:
 
-1. Create `/etc/dnsmasq.d/02-gamehangar.conf` on the Pi-hole host:
+1. Create `/etc/dnsmasq.d/02-gamehangar.conf` on the Pi-hole host (the name is
+   an example; if you already have such a file under another name, keep that one
+   and do not create a second):
    ```
    address=/steamcontent.com/10.0.0.50
    local=/steamcontent.com/
