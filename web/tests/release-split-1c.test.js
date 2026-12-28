@@ -59,7 +59,7 @@ const NO_COMPONENTS = { version: null, components: [{ name: "server", version: n
 
 test("describeRelease: product line, then Server/Agent/App with 'unchanged since' for older components", () => {
   const view = describeRelease(RC23);
-  assert.equal(view.productLine, "SteamHangar 0.1.0-rc23");
+  assert.equal(view.productLine, "GameHangar 0.1.0-rc23");
   assert.deepEqual(
     view.rows.map((r) => [r.label, r.text]),
     [
@@ -103,7 +103,7 @@ test("describeRelease: nothing for a missing release or a local build; junk vers
 
 test("wording helpers", () => {
   assert.deepEqual(RELEASE_LABELS, { server: "Server", agent: "Agent", app: "App" });
-  assert.equal(productLine("0.1.0"), "SteamHangar 0.1.0");
+  assert.equal(productLine("0.1.0"), "GameHangar 0.1.0");
   assert.equal(unchangedSinceText("0.1.0-rc22"), "(unchanged since 0.1.0-rc22)");
   assert.equal(releaseValueText("0.1.0-rc22", "0.1.0-rc22"), "0.1.0-rc22 (unchanged since 0.1.0-rc22)");
   assert.equal(releaseValueText("0.1.0-rc23", null), "0.1.0-rc23");
@@ -203,7 +203,7 @@ test("About: the product line and a definition list of the components above the 
   const s = await mountAbout();
   const block = s.querySelector('[data-role="about-release"]');
   assert.ok(block, "release block rendered");
-  assert.equal(s.querySelector('[data-role="about-product"]').textContent, "SteamHangar 0.1.0-rc23");
+  assert.equal(s.querySelector('[data-role="about-product"]').textContent, "GameHangar 0.1.0-rc23");
   assert.equal(block.querySelector("dl").tagName, "DL", "a definition list");
   assert.deepEqual(releaseItems(s), [
     ["server", "Server", "0.1.0-rc22 (unchanged since 0.1.0-rc22)"],

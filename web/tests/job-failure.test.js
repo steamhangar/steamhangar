@@ -99,7 +99,7 @@ test("the login hint names the queue-mode command from deploy/README.md and says
   assert.match(LOGIN_HINT.body, /one-time interactive login on the server/);
   assert.match(LOGIN_HINT.body, /never sees or stores your Steam credentials/);
   assert.equal(LOGIN_HINT.code, LOGIN_COMMAND);
-  assert.match(LOGIN_HINT.codeIntro, /In the folder with SteamHangar's compose\.yaml \(deploy\/ by default\)/);
+  assert.match(LOGIN_HINT.codeIntro, /In the folder with GameHangar's compose\.yaml \(deploy\/ by default\)/);
   assert.match(LOGIN_HINT.after, /subprocess/);
   assert.match(LOGIN_HINT.after, /deploy\/README\.md/);
   assert.equal(LOGIN_HINT.retry, "Then press Retry.");

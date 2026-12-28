@@ -8,7 +8,7 @@
  *
  * Two carriers, both built here:
  *
- *  - Android app: `steamhangar://pair?v=1&url=<base URL>&key=<API key>`.
+ *  - Android app: `gamehangar://pair?v=1&url=<base URL>&key=<API key>`.
  *    THIS STRING IS A CONTRACT with the Android package (built in parallel,
  *    it parses exactly this shape); do not change it without changing both
  *    sides. Pinned literally in web/tests/pair-link.test.js.
@@ -29,7 +29,7 @@
  * Pure: no DOM, no storage, no fetch.
  */
 
-export const PAIR_URI_PREFIX = "steamhangar://pair?v=1";
+export const PAIR_URI_PREFIX = "gamehangar://pair?v=1";
 export const PAIR_FRAGMENT_PARAM = "pair";
 
 /**

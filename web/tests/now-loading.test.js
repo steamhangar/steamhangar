@@ -107,7 +107,7 @@ test("a downloading runner names its job's game and the pill's word", () => {
   const [row] = rowsOf([RUNNER_DL]);
   assert.equal(row.kind, "runner");
   // WP RUNNER-NAME-1: titled by the product, not the server's "Prefill runner".
-  assert.equal(row.name, "SteamHangar");
+  assert.equal(row.name, "GameHangar");
   assert.equal(row.detail, `this server · No Man's Sky · job #200 · ${PILL_DOWNLOADING}`);
   assert.equal(row.speed, "30.0 MB/s");
 });
@@ -199,7 +199,7 @@ test("the live view takes the rows from the live answer only", () => {
   const summary = { ...answer(stale), loading_sources: stale };
   const live = { event_feed: feed, current: current(30 * MIB, 30 * MIB, 0), active_clients: 0, active_window_seconds: 17, loading_sources: [RUNNER_DL] };
   const merged = mergeLive(summary, live);
-  assert.deepEqual(loadingNowModel(merged).rows.map((r) => r.name), ["SteamHangar"]);
+  assert.deepEqual(loadingNowModel(merged).rows.map((r) => r.name), ["GameHangar"]);
   // A live answer without the field (null or missing): no block, never the
   // summary's rows of another window.
   const older = { ...live };
@@ -237,7 +237,7 @@ test("the block is a labelled list, one item per source, hidden when idle", () =
   const items = list.querySelectorAll("li");
   assert.equal(items.length, 2);
   assert.equal(items[0].dataset.kind, "runner");
-  assert.ok(items[0].textContent.includes("SteamHangar"));
+  assert.ok(items[0].textContent.includes("GameHangar"));
   assert.ok(items[0].textContent.includes("this server · "));
   assert.ok(!items[0].textContent.includes("Prefill runner"));
   assert.ok(items[0].textContent.includes("No Man's Sky"));

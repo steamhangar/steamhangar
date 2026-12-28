@@ -1522,7 +1522,7 @@ function buildAboutSection() {
   const legal = el(
     "p",
     "hint about-legal",
-    "SteamHangar is a community project and is not affiliated with Valve Corporation. “Steam” is a trademark of Valve Corporation.",
+    "GameHangar is a community project and is not affiliated with Valve Corporation. “Steam” is a trademark of Valve Corporation.",
   );
   legal.dataset.role = "about-legal";
   panel.append(card, legal);

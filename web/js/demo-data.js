@@ -1238,7 +1238,7 @@ const STEAM_HOST = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9]
  * returns the JSON value GET reports, or throws a 422. */
 const DEMO_SETTING_SPECS = [
   {
-    key: "vault_name", env_var: "VAULT_NAME", applies: "restart-required", default: "", env: "steamhangar-demo",
+    key: "vault_name", env_var: "VAULT_NAME", applies: "restart-required", default: "", env: "gamehangar-demo",
     grammar: "text, at most 64 printable characters",
     parse: (key, raw) => {
       const text = raw.trim();

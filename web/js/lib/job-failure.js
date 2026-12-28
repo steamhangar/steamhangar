@@ -112,7 +112,7 @@ export const HINTS = Object.freeze({
     body:
       "SteamPrefill on the server has no Steam session yet. It needs a one-time interactive login on the server. " +
       "vault-api never sees or stores your Steam credentials.",
-    codeIntro: "In the folder with SteamHangar's compose.yaml (deploy/ by default), run:",
+    codeIntro: "In the folder with GameHangar's compose.yaml (deploy/ by default), run:",
     code: LOGIN_COMMAND,
     after:
       "Enter your account name, password and Steam Guard code, then exit the app selector. " +

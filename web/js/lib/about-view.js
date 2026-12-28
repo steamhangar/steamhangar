@@ -58,7 +58,7 @@
  * WP RELEASE-SPLIT-1c (ADR-0031, ABOUT-VERSION-1 Weg A): the answer also
  * carries `release` (`{version, components: [{name, version}]}`, server,
  * agent, app). {@link describeRelease} turns it into the block above the
- * table: the product version as the main line ("SteamHangar 0.1.0-rc23"),
+ * table: the product version as the main line ("GameHangar 0.1.0-rc23"),
  * then one line per component, "unchanged since <version>" when the
  * component is older than the product. A local build (no component
  * versions) shows no block; the server always sends `release` (no

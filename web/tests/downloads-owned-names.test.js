@@ -252,7 +252,7 @@ test("not_logged_in: login block with the command at the top, raw output in a CL
     assert.equal(hint.querySelector(".failhint-title").textContent, "Steam login missing");
     assert.match(hint.textContent, /one-time interactive login on the server/);
     assert.match(hint.textContent, /never sees or stores your Steam credentials/);
-    assert.match(hint.textContent, /In the folder with SteamHangar's compose\.yaml \(deploy\/ by default\)/);
+    assert.match(hint.textContent, /In the folder with GameHangar's compose\.yaml \(deploy\/ by default\)/);
     assert.match(hint.textContent, /deploy\/README\.md/);
     assert.match(hint.textContent, /Then press Retry\./);
     assert.equal(hint.querySelector("code.cmd").textContent, "docker compose exec -it vault-runner /opt/steamprefill/SteamPrefill select-apps");

@@ -244,7 +244,7 @@ test("MUTATION TARGET: nothing secret in the DOM until Show; every option starts
 test("MUTATION TARGET: phone — Show renders the QR (SVG, role=img) and the exact URI as link and text; Hide removes it", () => {
   openAddDeviceSheet();
   click(showBtn("phone"));
-  const expected = `steamhangar://pair?v=1&url=${encodeURIComponent(ORIGIN)}&key=${encodeURIComponent(KEY)}`;
+  const expected = `gamehangar://pair?v=1&url=${encodeURIComponent(ORIGIN)}&key=${encodeURIComponent(KEY)}`;
   const qr = reveal("phone").querySelector('[data-role="pair-qr"]');
   assert.equal(qr === null, false, "QR present");
   assert.equal(qr.tagName, "SVG");
@@ -279,7 +279,7 @@ test("MUTATION TARGET (MOBILE-1b, Q5): 'Open on this phone' carries no key in th
   assert.equal(btn.getAttribute("href"), null);
   assert.equal(secretInDom(), false, "the button holds no key");
   click(btn);
-  assert.deepEqual(opened, [`steamhangar://pair?v=1&url=${encodeURIComponent(ORIGIN)}&key=${encodeURIComponent(KEY)}`]);
+  assert.deepEqual(opened, [`gamehangar://pair?v=1&url=${encodeURIComponent(ORIGIN)}&key=${encodeURIComponent(KEY)}`]);
   assert.equal(secretInDom(), false, "nothing secret was left in the DOM by the tap");
   assert.equal(reveal("phone").hidden, true, "the QR stays hidden");
   // Demo mode: no key to share, the tap does nothing.
@@ -629,7 +629,7 @@ test("MUTATION TARGET: phone — a baked APK: 'Download app' and its QR point at
   assert.match(appLink().title, /^steamhangar-app-v0\.1\.0-rc10\.apk, 9\.3 MB, from this vault\.$/);
   const qr = q("app-download-qr");
   assert.equal(qr.tagName, "SVG");
-  assert.equal(qr.getAttribute("aria-label"), "QR code to download the SteamHangar app");
+  assert.equal(qr.getAttribute("aria-label"), "QR code to download the GameHangar app");
   assert.equal(qr.children[1].getAttribute("d"), qrPathFor(url), "the QR encodes exactly the download URL");
   // Inside the phone option, ahead of the (still hidden) pairing code.
   const phone = sheet().querySelectorAll("div").find((d) => d.getAttribute("data-option") === "phone");
@@ -1014,7 +1014,7 @@ test("MUTATION TARGET: phone — two QR boxes; the pairing QR is a blurred stand
   assert.equal(maskQr.getAttribute("role"), null, "not announced as an image");
   assert.equal(mask.hidden, false, "blurred stand-in before Show");
   assert.equal(maskQr.children[1].getAttribute("d"), qrPathFor(QR_MASK_TEXT), "it encodes the harmless sentence");
-  assert.doesNotMatch(QR_MASK_TEXT, /steamhangar:\/\/|s3cr3t/);
+  assert.doesNotMatch(QR_MASK_TEXT, /gamehangar:\/\/|s3cr3t/);
   assert.equal(boxes[1].querySelector(".ad-qrside").querySelector('[data-role="show-phone"]') === showBtn("phone"), true, "Show sits beside the code");
   assert.equal(secretInDom(), false);
 

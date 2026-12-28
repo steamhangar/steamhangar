@@ -276,6 +276,7 @@ test("resetDemoData() clears settings overrides and the steam relay key between 
 test("D16b: an env-pinned key reports source env / editable false, and PATCH answers 409 with the server's wording", async () => {
   const out = await demoRequest("GET", "/v1/settings");
   const name = out.settings.find((s) => s.key === "vault_name");
+  assert.equal(name.effective, "gamehangar-demo", "Android twin: demo/DemoState.kt");
   assert.equal(name.source, "env");
   assert.equal(name.editable, false);
   await assert.rejects(

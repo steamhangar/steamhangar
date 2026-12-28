@@ -286,7 +286,7 @@ function limitParts(rateCap) {
 
 /**
  * The runner's share for the mini line, `null` when the server sent none.
- * WP RUNNER-NAME-1: named by the product ("SteamHangar 23.0 GB of it").
+ * WP RUNNER-NAME-1: named by the product ("GameHangar 23.0 GB of it").
  */
 function runnerParts(summary) {
   const runner = summary && summary.prefill_runner;

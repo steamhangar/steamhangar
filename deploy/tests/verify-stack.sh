@@ -1916,7 +1916,7 @@ webroot_code=$(curl -s -o "$work/webroot.html" -w '%{http_code}' --max-time 10 "
 say "    GET / -> http $webroot_code"
 assert_eq "200" "$webroot_code" "GET / returns 200"
 webroot_body=$(cat "$work/webroot.html")
-assert_contains "$webroot_body" "<title>SteamHangar</title>" "GET / body is the real app shell (title tag), not a generic 404 page"
+assert_contains "$webroot_body" "<title>GameHangar</title>" "GET / body is the real app shell (title tag), not a generic 404 page"
 assert_contains "$webroot_body" 'id="app"' "GET / body contains the app shell's root element"
 
 fi

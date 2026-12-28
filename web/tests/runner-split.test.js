@@ -147,7 +147,7 @@ test("the prefill runner mini line stays correct: X of it, Y from the cache", ()
   const line = model.figures.mini.find((m) => m.key === "runner");
   const text = line.parts.map((p) => (typeof p === "string" ? p : p.b)).join("");
   // WP RUNNER-NAME-1: named by the product.
-  assert.equal(text, "SteamHangar 23.0 GB of it, 23.0 GB from the cache");
+  assert.equal(text, "GameHangar 23.0 GB of it, 23.0 GB from the cache");
 });
 
 // ---------------------------------------------------------------------

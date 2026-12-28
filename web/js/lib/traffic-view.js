@@ -479,7 +479,7 @@ export function internetBytes(summary) {
 
 /**
  * WP D15-RUNNER: "of which X by the prefill runner" under "Loaded" (WP
- * RUNNER-NAME-1: "X by SteamHangar", the product's name); `null`
+ * RUNNER-NAME-1: "X by GameHangar", the product's name); `null`
  * when the runner loaded nothing in the range (or the figures are not real
  * numbers).
  * @param {object} summary
