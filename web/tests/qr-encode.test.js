@@ -49,6 +49,12 @@ for (const ref of QR_REFERENCE) {
   });
 }
 
+test("the v6-M reference case fills its symbol exactly (no padding codewords)", () => {
+  const ref = QR_REFERENCE.find((r) => r.version === 6 && r.ecl === "M");
+  assert.ok(ref, "v6-M reference case missing");
+  assert.equal(ref.text.length, byteCapacity(6, ECC_LEVELS.M), "adjust the key value and regenerate the matrix");
+});
+
 test("format bits equal the ISO/IEC 18004 Annex C values", () => {
   // (level, mask) -> 15-bit sequence after the 0x5412 XOR mask.
   assert.equal(formatBits(ECC_LEVELS.M, 0), 0x5412);
