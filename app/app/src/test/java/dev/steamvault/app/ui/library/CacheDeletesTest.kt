@@ -11,6 +11,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -188,6 +189,34 @@ class CacheDeletesTest {
         rig.reads[2].completeExceptionally(IOException("offline"))
         runCurrent()
         assertFalse(rig.deletes.isDeleting(2))
+    }
+
+    @Test
+    fun `MUTATION PIN -- with the server gone the reads get rarer and end, and so does the mark`() = runTest {
+        val readAt = mutableListOf<Long>()
+        val deletes = CacheDeletes(
+            CacheDeleteSource(delete = { deletedOut(it.appid, 1) }, games = { readAt += currentTime; throw IOException("offline") }),
+            processScope(),
+        )
+        deletes.start(listOf(item(1)))
+        advanceUntilIdle() // would not return with endless reads
+        assertEquals(listOf(0L, 1L, 3L, 7L, 15L, 31L).map { it * PollingIntervals.GAMES_MS }, readAt)
+        assertFalse(deletes.hasActive)
+    }
+
+    @Test
+    fun `MUTATION PIN -- connect says when it replaced another server, also after the demo`() = runTest {
+        val source = Rig(this).source
+        val holder = CacheDeletesHolder { processScope() }
+        assertFalse("the first connection", holder.connect("https://a:443", source) {})
+        assertFalse("a rotation", holder.connect("https://a:443", source) {})
+        assertTrue(holder.connect("https://b:443", source) {})
+        holder.connectDemo(source)
+        assertFalse("back from the demo", holder.connect("https://b:443", source) {})
+        holder.connectDemo(source)
+        assertTrue(holder.connect("https://a:443", source) {})
+        holder.disconnect()
+        assertFalse("Disconnect has forgotten it already", holder.connect("https://b:443", source) {})
     }
 
     @Test

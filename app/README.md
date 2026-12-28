@@ -4226,15 +4226,23 @@ result comes as a notification.
 - **App in the background.** No foreground service and no WorkManager: the
   deletes go on as long as Android keeps the process and its network. If
   Android ends the process, the server finishes the delete it already has;
-  the waiting ones and the entries are lost. The dialog says to keep the
-  app open when more than one game is picked.
+  the waiting ones and the entries are lost. Newer Android versions may
+  also freeze a process in the background: the queue then pauses until the
+  app is opened again, and a delete the server has finished meanwhile may
+  be reported as "No answer". The dialog says to keep the app open when
+  more than one game is picked.
+- **Another server.** Connecting to another server removes the old one's
+  results from the tray at once, so a tap cannot open the same appid there.
+- **Server gone after a delete.** The games list is asked for again five
+  times, 15 seconds to 4 minutes apart. Then the "Deleting…" mark ends, and
+  the open screen's next refresh shows the new state.
 - **Late plans (APP-DELETE-STALE-1).** A delete plan, or its error, that
   arrives after its dialog was closed is dropped, in the Library and in the
   sheet.
 
 Tests: `CacheDeleteTest`, `CacheDeletesTest`, `LibraryControllerDeleteTest`,
 `DetailControllerDeleteTest`, `NotificationRoutingTest`,
-`VaultApiClientTest` (timeouts) and the wiring pins in
+`VaultApiClientTest` (timeouts, body read off the caller's thread) and the wiring pins in
 `DeleteBg1bWiringTest`. Not covered by a test: the notification itself and
 what a real device does with the process in the background.
 

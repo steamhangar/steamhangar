@@ -468,16 +468,26 @@ class VaultApiClient(
             .header("X-Api-Key", apiKeyProvider())
             .method(method, body)
             .build()
-        val response = try {
-            withContext(Dispatchers.IO) { client.newCall(request).execute() }
-        } catch (e: IOException) {
-            throw VaultApiError.network(method, label, e)
+        val answer = send(client, request, method, label)
+        if (!answer.successful) throw VaultApiError.forHttpStatus(answer.code, method, label, extractDetail(answer.text))
+        return answer.text
+    }
+
+    private class Answer(val code: Int, val successful: Boolean, val text: String)
+
+    /**
+     * Sends [request] and reads the whole answer, both off the caller's
+     * thread: OkHttp returns once the headers are there, and on Android a
+     * body read that still has to wait for the network throws
+     * `NetworkOnMainThreadException` on the main thread. A connection lost
+     * while the body arrives is a [VaultApiError.Network] like any other.
+     */
+    private suspend fun send(http: OkHttpClient, request: Request, method: String, label: String): Answer = try {
+        withContext(Dispatchers.IO) {
+            http.newCall(request).execute().use { Answer(it.code, it.isSuccessful, it.body?.string().orEmpty()) }
         }
-        response.use { resp ->
-            val text = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) throw VaultApiError.forHttpStatus(resp.code, method, label, extractDetail(text))
-            return text
-        }
+    } catch (e: IOException) {
+        throw VaultApiError.network(method, label, e)
     }
 
     private suspend inline fun <reified T> get(
@@ -517,31 +527,23 @@ class VaultApiClient(
             .header("X-Api-Key", apiKeyProvider())
         val request = applyMethod(requestBuilder).build()
 
-        val response = try {
-            withContext(Dispatchers.IO) { http.newCall(request).execute() }
-        } catch (e: IOException) {
-            throw VaultApiError.network(method, path, e)
+        val answer = send(http, request, method, path)
+        if (!answer.successful) {
+            throw VaultApiError.forHttpStatus(answer.code, method, path, extractDetail(answer.text))
         }
-
-        response.use { resp ->
-            val text = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) {
-                throw VaultApiError.forHttpStatus(resp.code, method, path, extractDetail(text))
-            }
-            if (text.isBlank()) {
-                // No route in this client's surface returns an empty 204
-                // body today; fail with a clear error rather than let
-                // decodeFromString throw a confusing SerializationException
-                // if one ever does.
-                throw VaultApiError.Unknown("$method $path returned an empty body", resp.code)
-            }
-            return try {
-                VaultJson.decodeFromString(text)
-            } catch (e: SerializationException) {
-                throw VaultApiError.Unknown(
-                    "$method $path returned unparsable JSON", resp.code, cause = e,
-                )
-            }
+        if (answer.text.isBlank()) {
+            // No route in this client's surface returns an empty 204
+            // body today; fail with a clear error rather than let
+            // decodeFromString throw a confusing SerializationException
+            // if one ever does.
+            throw VaultApiError.Unknown("$method $path returned an empty body", answer.code)
+        }
+        return try {
+            VaultJson.decodeFromString(answer.text)
+        } catch (e: SerializationException) {
+            throw VaultApiError.Unknown(
+                "$method $path returned unparsable JSON", answer.code, cause = e,
+            )
         }
     }
 

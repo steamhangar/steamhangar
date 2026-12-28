@@ -306,6 +306,11 @@ class MainActivityIntentWiringTest {
         }
         val demo = block("private fun enterDemoMode()", '{')
         assertTrue("the demo deletes stay in the app -- body:\n$demo", demo.contains("PROCESS_DELETES.connectDemo("))
+        assertTrue("no tapped result of the server before in the demo", demo.contains("pendingOpenAppid = null"))
+        val otherServer = refresh.substringAfter("val otherServer = PROCESS_DELETES.connect(", "").substringAfter("if (otherServer) {", "").substringBefore("}")
+        for (needle in listOf("pendingOpenAppid = null", "forgetNotifiedServer(applicationContext)")) {
+            assertTrue("another server must run `$needle` -- body:\n$refresh", otherServer.contains(needle))
+        }
         for (screen in listOf("LibraryDestinationContent", "DownloadsDestinationContent")) {
             val body = block("private fun $screen()", '{')
             assertEquals("$screen passes the owner in demo and real mode -- body:\n$body", 2, body.split("deletes = deletes,").size - 1)
