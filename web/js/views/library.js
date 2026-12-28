@@ -1210,6 +1210,7 @@ async function openDeleteConfirm(ids, notice) {
       Promise.all(ids.map((id) => api.game(id))),
       api.mapping(),
     ]);
+    if (myGen !== deletePlanGeneration) return;
     const activeJobAppids = new Set(
       state.jobs.filter((j) => ACTIVE_JOB_STATUSES.has(j.status)).map((j) => j.appid),
     );
@@ -1217,6 +1218,7 @@ async function openDeleteConfirm(ids, notice) {
     renderDeletePlan(plan, ids, gamesByAppid);
     deleteConfirm.setConfirmEnabled(true);
   } catch (err) {
+    if (myGen !== deletePlanGeneration) return;
     deleteConfirm.showError(errorText(err));
   }
 }
@@ -1298,6 +1300,7 @@ async function confirmDelete() {
   const ids = pendingDeleteIds;
   if (!ids) return;
   const groupPlans = pendingGroupPlans;
+  const myGen = deletePlanGeneration;
   deleteConfirm.setBusy(true);
   // WP TOOL-APPS-2c: a group card is deleted with exactly the members its
   // plan listed; every other pick as before.
@@ -1306,6 +1309,14 @@ async function confirmDelete() {
       groupPlans.has(id) ? api.deleteCacheWithPackages(id, planMemberIds(groupPlans.get(id))) : api.deleteCache(id),
     ),
   );
+  // Escape closes the dialog while the delete runs. If it was opened again
+  // for another selection meanwhile, that dialog and selection are not ours:
+  // only report (WP DELETE-DIALOG-1).
+  if (deleteConfirm.isOpen() && myGen !== deletePlanGeneration) {
+    store.refreshNow();
+    reportDeleteResults(results);
+    return;
+  }
   deleteConfirm.setBusy(false);
   // A group whose package list changed since the preview (409, nothing
   // deleted for it): show its new plan and ask again.
