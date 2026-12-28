@@ -11,8 +11,9 @@
  *      in-flight jobs (`blocked_by`) that would make the delete a 409.
  *   2. `DELETE /v1/cache/{appid}?with_packages=true&members=<the plan's
  *      member ids>` — 409 with `{server_members, confirmed_members}` when the
- *      server's set changed since the preview: nothing was deleted, the
- *      plan is fetched again and confirmed again.
+ *      server's set changed since the preview: nothing was deleted. The
+ *      Notifications entry says so and leads to the game, where a new
+ *      confirm fetches the plan again (WP DELETE-BG-1a).
  *
  * Pure: wording and decisions only. The dialogs (views/library.js,
  * components/game-detail-sheet.js) render through
@@ -24,7 +25,7 @@ export function planMemberIds(plan) {
   return (Array.isArray(plan?.members) ? plan.members : []).map((m) => m.appid);
 }
 
-/** True for the 409 "members differ" answer (fetch the plan again). */
+/** True for the 409 "members differ" answer (nothing was deleted). */
 export function isMembersMismatch(err) {
   const d = err?.detail;
   return err?.status === 409 && !!d && typeof d === "object" && Array.isArray(d.server_members);
@@ -35,8 +36,6 @@ export function isPlanBlocked(plan) {
   return Array.isArray(plan?.blocked_by) && plan.blocked_by.length > 0;
 }
 
-export const MEMBERS_CHANGED_NOTICE =
-  "The list of content packages changed since this preview. Nothing was deleted — check the list below and confirm again.";
 export const BLOCKED_HEADING = "Not possible right now";
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;

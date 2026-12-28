@@ -374,3 +374,22 @@ test("public IP (exit_code + SteamPrefill's 'is resolving to a public IP'): cach
     store.stop();
   }
 });
+
+test("Retry of a game being deleted from the cache queues nothing (WP DELETE-BG-1a)", async () => {
+  const { cacheDeletes } = await import("../js/delete-singleton.js");
+  try {
+    store.start();
+    const s = renderDownloads();
+    await expand(s, 2);
+    const [retry] = retryButtons(row(s, 2));
+    const before = server.prefillBodies.length;
+    const run = cacheDeletes.start([{ appid: 20, name: "Owned Twenty", members: null }]);
+    assert.equal(cacheDeletes.isDeleting(20), true);
+    retry.dispatchEvent(fakeClickEvent());
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(server.prefillBodies.length, before);
+    await run;
+  } finally {
+    store.stop();
+  }
+});

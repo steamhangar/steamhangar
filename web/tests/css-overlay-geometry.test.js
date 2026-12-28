@@ -464,7 +464,7 @@ test("the three real overlay components request the operator-decided variant: de
   const notifJs = readFileSync(path.join(jsDir, "components", "notifications.js"), "utf8");
   const clientsJs = readFileSync(path.join(jsDir, "components", "clients-sheet.js"), "utf8");
 
-  assert.match(detailJs, /createSheetDialog\(\s*\{\s*ariaLabel:\s*"Game detail",\s*variant:\s*"center"\s*\}\s*\)/);
+  assert.match(detailJs, /createSheetDialog\(\s*\{\s*ariaLabel:\s*"Game detail",\s*variant:\s*"center",/);
   assert.match(notifJs, /createSheetDialog\(\s*\{\s*ariaLabel:\s*"Notifications",\s*variant:\s*"drawer"\s*\}\s*\)/);
   assert.match(clientsJs, /createSheetDialog\(\s*\{\s*ariaLabel:\s*"PCs \(agents\)",\s*variant:\s*"drawer"\s*\}\s*\)/);
 });

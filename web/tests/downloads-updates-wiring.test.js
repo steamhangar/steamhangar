@@ -305,3 +305,15 @@ test("offline: the update buttons are disabled with the offline title", async ()
     store.stop();
   }
 });
+
+test("a game being deleted from the cache leaves the list at once and is not part of 'Update all' (WP DELETE-BG-1a)", async () => {
+  reset();
+  server.games = [game(10, "Aurora", { update_available: true }), game(11, "Borealis", { update_available: true })];
+  const { cacheDeletes } = await import("../js/delete-singleton.js");
+  const s = await open();
+  await until(() => rows(s).length === 2, "both listed");
+  const run = cacheDeletes.start([{ appid: 10, name: "Aurora", members: null }]); // the fake server answers 404
+  assert.deepEqual(rowNames(s), ["Borealis"]);
+  await run;
+  await until(() => rows(s).length === 2, "listed again: nothing was deleted");
+});

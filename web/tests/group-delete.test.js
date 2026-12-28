@@ -165,7 +165,7 @@ test("demo: the plain delete without the parameter is unchanged (skips the depot
   }
 });
 
-test("wiring: the detail sheet deletes a game with packages through the plan, confirms its members and re-asks on a 409", async () => {
+test("wiring: the detail sheet deletes a game with packages through the plan, and hands its members to the background delete", async () => {
   const { readFileSync } = await import("node:fs");
   const src = readFileSync(new URL("../js/components/game-detail-sheet.js", import.meta.url), "utf8");
   const fn = (head) => {
@@ -174,16 +174,15 @@ test("wiring: the detail sheet deletes a game with packages through the plan, co
     return src.slice(i, src.indexOf("\n}\n", i));
   };
   assert.match(fn("function openDeleteConfirm() {"), /if \(currentGroup\(\)\) \{\s*openGroupDeleteConfirm\(\);\s*return;/);
-  const open = fn("async function openGroupDeleteConfirm(notice) {");
+  const open = fn("async function openGroupDeleteConfirm() {");
   assert.match(open, /await api\.deletePlan\(appid\)/);
   assert.match(open, /deleteConfirm\.setConfirmEnabled\(!isPlanBlocked\(plan\)\);/);
-  const confirm = fn("async function confirmGroupDelete(appid, plan) {");
-  assert.match(confirm, /api\.deleteCacheWithPackages\(appid, planMemberIds\(plan\)\)/);
-  assert.match(confirm, /if \(isMembersMismatch\(err\)\) \{[\s\S]*openGroupDeleteConfirm\(MEMBERS_CHANGED_NOTICE\)/);
+  const confirm = fn("function confirmDelete() {");
+  assert.match(confirm, /members: pendingGroupPlan \? planMemberIds\(pendingGroupPlan\) : null/);
+  assert.match(confirm, /closeDeleteConfirm\(\);\s*cacheDeletes\.start\(\[item\]\);/);
 });
 
-test("review fixes: 'Will be deleted (N)' heading, unusable entries shown, the notice is a focusable status", async () => {
-  const { buildNotice } = await import("../js/components/group-delete-plan.js");
+test("review fixes: 'Will be deleted (N)' heading, unusable entries shown", async () => {
   const block = buildGroupDeletePlan({ ...PLAN, unusable: [{ depotid: 0, error: "bad id 'x'" }] }, nameFor);
   assert.equal(block.node.querySelector(".cflabel").textContent, "Will be deleted (3)");
   assert.equal(
@@ -191,15 +190,4 @@ test("review fixes: 'Will be deleted (N)' heading, unusable entries shown, the n
     "1 unreadable depot entry — the delete will report it as failed.",
   );
   assert.equal(buildGroupDeletePlan(PLAN, nameFor).node.querySelector('[data-role="unusable"]'), null);
-  const n = buildNotice("changed");
-  assert.equal(n.getAttribute("role"), "status");
-  assert.equal(n.tabIndex, -1);
-});
-
-test("wiring (a11y): the detail sheet keeps focus in the dialog on a 409 and focuses the notice after the new plan", async () => {
-  const { readFileSync } = await import("node:fs");
-  const src = readFileSync(new URL("../js/components/game-detail-sheet.js", import.meta.url), "utf8");
-  const body = (head) => src.slice(src.indexOf(head), src.indexOf("\n}\n", src.indexOf(head)));
-  assert.match(body("async function confirmGroupDelete(appid, plan) {"), /if \(isMembersMismatch\(err\)\) \{\s*\/\/[^\n]*\n\s*deleteConfirm\.focusKeep\(\);/);
-  assert.match(body("async function openGroupDeleteConfirm(notice) {"), /const noticeEl = notice \? buildNotice\(notice\) : null;[\s\S]*if \(noticeEl\) noticeEl\.focus\(\);/);
 });

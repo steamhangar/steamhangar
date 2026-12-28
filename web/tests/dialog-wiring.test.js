@@ -66,6 +66,22 @@ test("a sheet opened via createSheetDialog closes when the view changes", () => 
   );
 });
 
+test("focusFallback takes the focus only when the invoker has left the document (WP DELETE-BG-1a)", () => {
+  const fallback = dom.document.createElement("button");
+  const dialog = createSheetDialog({ ariaLabel: "Fallback", focusFallback: () => fallback });
+  const invoker = dom.document.createElement("button");
+  dom.document.body.appendChild(invoker);
+  invoker.focus();
+  dialog.open();
+  dialog.close();
+  assert.equal(dom.document.activeElement === invoker, true);
+  dialog.open();
+  invoker.remove();
+  invoker.isConnected = false; // fake-dom.js does not track it
+  dialog.close();
+  assert.equal(dom.document.activeElement === fallback, true);
+});
+
 test("closing on navigation also returns focus to the sheet's invoker, same as an explicit close()", () => {
   const dialog = createSheetDialog({ ariaLabel: "Test sheet 2" });
   onViewChange(() => dialog.close());

@@ -76,7 +76,7 @@ test("open(): title, calculating text, Delete disabled, Keep focused, #app inert
   assert.equal(dom.appRoot.hasAttribute("inert"), false);
 });
 
-test("re-opening while open (the 409 re-confirm) resets the content without a second modal push or a new invoker", () => {
+test("re-opening while open resets the content without a second modal push or a new invoker", () => {
   const { dc } = make();
   const invoker = dom.document.createElement("button");
   dom.document.activeElement = invoker;
@@ -90,18 +90,12 @@ test("re-opening while open (the 409 re-confirm) resets the content without a se
   assert.equal(dom.document.activeElement, invoker);
 });
 
-test("Keep closes; Delete calls onConfirm; the two buttons follow setBusy", () => {
+test("Keep closes; Delete calls onConfirm", () => {
   const { dc, calls, keep, del } = make();
   dc.open();
   dc.setConfirmEnabled(true);
   del.dispatchEvent({ type: "click" });
   assert.equal(calls.confirm, 1);
-  dc.setBusy(true);
-  assert.equal(del.disabled, true);
-  assert.equal(keep.disabled, true);
-  dc.setBusy(false);
-  assert.equal(del.disabled, false);
-  assert.equal(keep.disabled, false);
   keep.dispatchEvent({ type: "click" });
   assert.equal(dc.isOpen(), false);
   assert.equal(calls.close, 1);

@@ -106,7 +106,9 @@ test("MUTATION TARGET -- 'Update now' button: label, primary, carries its app id
   }));
 
 test("MUTATION TARGET -- wiring: the header uses buildDetailStatusRow with the group-aware row", () => {
-  assert.match(body("function buildHeader(gameLike, liveJob) {"), /buildDetailStatusRow\(currentUpdateRow\(\) \|\| gameLike, dispKind\(gameLike, liveJob\)\)/);
+  assert.match(body("function buildHeader(gameLike, liveJob) {"), /buildDetailStatusRow\(headerRow\(gameLike\), dispKind\(gameLike, liveJob\)\)/);
+  // WP DELETE-BG-1a: the same row, marked while a delete runs.
+  assert.match(body("function headerRow(gameLike) {"), /const row = currentUpdateRow\(\) \|\| gameLike;/);
 });
 
 test("MUTATION TARGET -- wiring: render() offers 'Update now' when there is no job and no download action", () => {

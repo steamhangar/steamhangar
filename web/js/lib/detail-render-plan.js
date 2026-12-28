@@ -62,7 +62,7 @@
  * @returns {string} an opaque, comparable signature — equal in and equal
  *   out is the only contract; never parse this string.
  */
-export function buildDetailStructuralKey({ dispKind, trackedJobStatus, depotTags, installedBadge, packages, updates, completeness }) {
+export function buildDetailStructuralKey({ dispKind, trackedJobStatus, depotTags, installedBadge, packages, updates, completeness, deleting }) {
   const key = {
     k: dispKind,
     j: trackedJobStatus ?? null,
@@ -81,5 +81,8 @@ export function buildDetailStructuralKey({ dispKind, trackedJobStatus, depotTags
   // completeness block's shape (Verify targets, damaged note, group line),
   // only when the block shows, so every other game's key is unchanged.
   if (typeof completeness === "string" && completeness) key.c = completeness;
+  // WP DELETE-BG-1a: while a delete runs the sheet offers no actions; only
+  // then part of the key.
+  if (deleting === true) key.x = 1;
   return JSON.stringify(key);
 }

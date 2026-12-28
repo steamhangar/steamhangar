@@ -471,6 +471,7 @@ export function dispKind(game, liveJob) {
  */
 export function statusAction(game, liveJob, selecting) {
   if (selecting) return null;
+  if (game && game.deleting === true) return null; // WP DELETE-BG-1a
   // WP WEB-FEAT-1 (user decision): an owned game the vault does not know
   // (`owned_only`, synthesized by lib/owned-library.js) gets its download
   // action in the detail sheet only, never as a card quick action. The

@@ -16,6 +16,8 @@
  * channel already hands it (`web/js/notifications.js`'s differ, run inside
  * `store.js`). Session-only, in-memory: see `lib/notification-log.js`'s
  * module header for why this WP does not persist it to localStorage.
+ * The second source is `delete-singleton.js` (WP DELETE-BG-1a): the results
+ * of background deletes, as ready-made events.
  *
  * DOM-building component, not unit-tested directly (see
  * `components/sheet-dialog.js`'s header for the general reasoning); every
@@ -28,6 +30,9 @@ import { navigateTo, onViewChange } from "../router.js";
 import { createStatusIcon } from "./status-icon.js";
 import { createSheetDialog } from "./sheet-dialog.js";
 import { openClientsSheet } from "./clients-sheet.js";
+import { showToast } from "./toast.js";
+import { cacheDeletes } from "../delete-singleton.js";
+import { deleteAnnouncement } from "../lib/cache-delete.js";
 import { highlightJob } from "../views/downloads.js";
 import { openDetail } from "./game-detail-sheet.js";
 import { formatTimestamp } from "../lib/format.js";
@@ -69,6 +74,9 @@ function writeSeen(seen) {
     // persistence is a convenience; the in-memory list still works
   }
 }
+
+/** A failed delete is read, not just noticed (default toast: 2.6 s). */
+const DELETE_PROBLEM_TOAST_MS = 6000;
 
 const state = {
   log: [], // newest-first; starts empty on purpose, see notification-log.js
@@ -139,6 +147,16 @@ function titleFor(entry) {
       return `Client ${entry.clientId}`;
     case "update_check_due":
       return updateCheckDueWording(entry.items, gameNameFor, updateCheckHint()).title;
+    case "delete_finished":
+    case "delete_partial":
+    case "delete_failed":
+    case "delete_no_answer":
+    case "delete_kept":
+      return entry.name || gameNameFor(entry.appid);
+    case "delete_bulk_finished":
+    case "delete_bulk_kept":
+    case "delete_bulk_problems":
+      return entry.title;
     default:
       return "Notice";
   }
@@ -158,6 +176,15 @@ function textFor(entry) {
       return "Downloads from this client are reaching the cache again.";
     case "update_check_due":
       return updateCheckDueWording(entry.items, gameNameFor, updateCheckHint()).text;
+    case "delete_finished":
+    case "delete_partial":
+    case "delete_failed":
+    case "delete_no_answer":
+    case "delete_kept":
+    case "delete_bulk_finished":
+    case "delete_bulk_kept":
+    case "delete_bulk_problems":
+      return entry.text;
     default:
       return "";
   }
@@ -226,7 +253,7 @@ function renderList() {
     const empty = document.createElement("p");
     empty.className = "hint";
     empty.textContent =
-      "Nothing to report. Downloads, updates, overdue update checks and bypass warnings show up here.";
+      "Nothing to report. Downloads, deletes, updates, overdue update checks and bypass warnings show up here.";
     list.replaceChildren(empty);
     return;
   }
@@ -294,7 +321,7 @@ bell.addEventListener("click", () => {
 
 onViewChange(() => dialog.close()); // navigation dismisses transient surfaces (mockup rule)
 
-store.subscribe("notifications", (events) => {
+function appendEvents(events) {
   const { log, nextId } = appendNotifications(state.log, events, {
     at: new Date().toISOString(),
     startId: state.nextId,
@@ -303,6 +330,25 @@ store.subscribe("notifications", (events) => {
   state.nextId = nextId;
   updateBadge();
   if (dialog.isOpen()) renderList();
+}
+
+store.subscribe("notifications", appendEvents);
+
+// WP DELETE-BG-1a: a finished background delete. The entry and the unread
+// badge are the result; a problem also gets a warning toast, a success only
+// a polite line for screen readers (nothing visible to dismiss).
+const announcer = document.createElement("div");
+announcer.className = "sr-only";
+announcer.setAttribute("role", "status");
+announcer.setAttribute("aria-live", "polite");
+announcer.dataset.role = "delete-announcer";
+document.body.appendChild(announcer);
+
+cacheDeletes.subscribe("result", (events) => {
+  appendEvents(events);
+  const { toast, announce } = deleteAnnouncement(events);
+  if (toast) showToast(toast, { warn: true, duration: DELETE_PROBLEM_TOAST_MS });
+  if (announce) announcer.textContent = announce;
 });
 
 // WP WEB-FEAT-SUGGEST-2: the "update check due" entry (the Phase 4h

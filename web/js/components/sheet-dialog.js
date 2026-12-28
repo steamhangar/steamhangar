@@ -90,13 +90,16 @@ function transitionMs(el) {
  * sheet is hidden and before focus returns. The "Add a device" sheet uses it
  * to drop the revealed pairing secrets from the DOM.
  *
- * @param {{ariaLabel: string, variant?: "center"|"drawer", onClose?: () => void}} options
+ * `focusFallback` (WP DELETE-BG-1a, optional): the element that takes focus
+ * on close when the one that opened the sheet has left the document.
+ *
+ * @param {{ariaLabel: string, variant?: "center"|"drawer", onClose?: () => void, focusFallback?: () => HTMLElement | null}} options
  * @returns {{
  *   backdrop: HTMLElement, sheet: HTMLElement, body: HTMLElement,
  *   open: () => void, close: () => void, isOpen: () => boolean,
  * }}
  */
-export function createSheetDialog({ ariaLabel, variant, onClose }) {
+export function createSheetDialog({ ariaLabel, variant, onClose, focusFallback }) {
   const backdrop = document.createElement("div");
   backdrop.className = variant ? `sheet-backdrop sheet-backdrop--${variant}` : "sheet-backdrop";
 
@@ -188,7 +191,9 @@ export function createSheetDialog({ ariaLabel, variant, onClose }) {
     }
     popModal(backdrop);
     if (typeof onClose === "function") onClose();
-    if (invokerEl && typeof invokerEl.focus === "function") invokerEl.focus();
+    // A re-render may have replaced the invoker while the sheet was open.
+    const target = invokerEl && invokerEl.isConnected === false && focusFallback ? focusFallback() : invokerEl;
+    if (target && typeof target.focus === "function") target.focus();
     invokerEl = null;
   }
 
