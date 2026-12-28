@@ -546,10 +546,10 @@ surface in `app/README.md`) — it is out of scope for this package's
 The app is opened by links with a scheme of its own (`VIEW` intent filters
 in `app/app/src/main/AndroidManifest.xml`). **Android does not check who
 owns such a scheme:** any installed app can declare the same one. Verified
-links exist only for `https` addresses on a public domain, which a LAN
-server does not have. When several apps match, Android normally asks which
-one to use. Each app chooses the name it shows there, and that name is fixed
-when the app is built.
+links exist only for `https` addresses on a public domain that is fixed when
+the app is built, so neither a LAN server nor a domain of your own can be one.
+When several apps match, Android normally asks which one to use. Each app
+chooses the name it shows there, so a foreign one can use any name.
 
 | Link | What it carries | Read by |
 |---|---|---|
