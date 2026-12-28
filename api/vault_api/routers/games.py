@@ -33,6 +33,7 @@ from vault_api.config import Settings
 from vault_api.deps import DbOpener, db_opener, get_cache_root, get_size_cache
 from vault_api.response_models import SteamGameWithParentOut
 from vault_api.sizes import SizeCache, app_size_bytes
+from vault_api.validation import GameRef
 
 router = APIRouter(dependencies=[Depends(require_api_key)], tags=["games"])
 
@@ -787,7 +788,7 @@ def _sorted_games(
 @router.get("/v1/games/{appid}", response_model=GameDetail)
 def get_game(
     request: Request,
-    appid: int,
+    appid: GameRef,
     open_db: DbOpener = Depends(db_opener),
     size_cache: SizeCache = Depends(get_size_cache),
     cache_root: str = Depends(get_cache_root),
@@ -797,6 +798,7 @@ def get_game(
     404 if the appid has no row in ``apps`` (plan §4: apps are created by
     a mapping upsert, either from a prefill run or the manual fallback —
     an appid with no mapping activity yet simply doesn't exist here).
+    The path takes ``steam:570`` or ``570``; anything else is a 422.
     """
     # See list_games' identical comment (WP AG-1 review round 1, B1).
     scheduler_obj = request.app.state.scheduler

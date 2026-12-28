@@ -98,7 +98,7 @@ test("MUTATION TARGET V4 -- the sheet's group line renders the note", async () =
 test("MUTATION TARGET V5 -- server models and demo rows carry the two fields", async () => {
   const src = readFileSync(new URL("../../api/vault_api/routers/games.py", import.meta.url), "utf8");
   for (const model of ["GameSummary", "GameDetail"]) {
-    const m = new RegExp(`class ${model}\\(\\w+\\):([\\s\\S]*?)(?=\\n\\S)`).exec(src);
+    const m = new RegExp(`class ${model}\\((?:BaseModel|SteamGameOut|SteamGameWithParentOut)\\):([\\s\\S]*?)(?=\\n\\S)`).exec(src);
     assert.ok(m, `class ${model} not found`);
     for (const f of ["group_cache_unmeasured_depots", "group_cache_unmeasured_bytes"]) {
       assert.match(m[1], new RegExp(`^ {4}${f}: int = 0$`, "m"), `${model}.${f}`);
