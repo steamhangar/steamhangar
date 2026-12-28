@@ -2,15 +2,17 @@
 
 ## Supported versions
 
-SteamHangar has no tagged releases yet (see `docs/PROJECT_PLAN.md` §7 Phase 5 —
-publishing to a registry with version tags is still gated on the user's
-go-ahead, `docs/PROJECT_PLAN.md` §11, WP 5.5). Until the first tagged release,
-security reports are accepted against the current state of the `main`
-branch, and fixes land there. Once tagged releases exist, only the most
-recent tag will receive security fixes — this is a single-maintainer
-project (see
-`docs/PROJECT_PLAN.md` §9 "Risks & Open Questions") and cannot commit to
-backporting.
+| Version | Fixes |
+|---|---|
+| The latest release (not a release candidate) | security fixes |
+| v0.1.x | bug fixes only, no new features |
+| Older tags, including every `v0.1.0-rc*` | none; please update |
+
+A security fix ships as a new release, not as a patch for older tags: this is
+a single-maintainer project (`docs/PROJECT_PLAN.md` §9 "Risks & Open
+Questions") and cannot commit to backporting. Once a newer minor version is
+released, that one is the latest release and v0.1.x gets no further fixes.
+Reports against the current state of the `main` branch are welcome too.
 
 ## Reporting a vulnerability
 

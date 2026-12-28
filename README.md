@@ -129,9 +129,9 @@ flowchart LR
 | **vault-api** | FastAPI + SQLite control plane: depot→app mapping, per-game size/deletion, scheduler, manifest-based garbage collection, settings, webhooks. Hands prefill work off to vault-runner rather than running it itself, and — see "Your keys, and where they stop" below — has no direct route to the internet. |
 | **vault-runner** | Claims prefill jobs handed off by vault-api and actually runs [SteamPrefill](https://github.com/tpill90/steam-lancache-prefill) against the real Steam CDN. Splitting this out of vault-api is what makes the egress lock on vault-api possible: this is the one component that genuinely needs an ordinary route to the internet. |
 | **vault-proxy** | The egress lock: a filtering proxy that any outbound call from vault-api's container must pass through, refusing anything not on an allow-list. |
-| **vault-agent** | Small Go binary on each gaming PC/Steam Deck. Reports installed app IDs to vault-api — the reporting path is read-only, no control logic on the device. It also has an *opt-in* hosts-file mode that, only when explicitly invoked, writes a managed block into the local hosts file. |
+| **vault-agent** | Small Go binary on each gaming PC/Steam Deck. Reports installed app IDs and unfinished Steam downloads to vault-api — the reporting path is read-only, no control logic on the device. It also has an *opt-in* hosts-file mode that, only when explicitly invoked, writes a managed block into the local hosts file. |
 | **Web UI** | Browser single-page application (SPA) served directly by vault-api — no separate deploy step, works over the LAN or a VPN like Tailscale as soon as vault-api is reachable. Shipped with a CI-gated test suite (see [`web/tests/README.md`](web/tests/README.md); the CI run shows the count). |
-| **Android app** | Kotlin/Compose app — the remote control for the hangar from "Wanting a game while you're away from home" above. Shipped with a CI-gated test suite (see [`app/README.md`](app/README.md); the CI run shows the count) that has run so far only on the Java virtual machine (JVM) rather than a real device or emulator — see [Roadmap](#roadmap). |
+| **Android app** | Kotlin/Compose app — the remote control for the hangar from "Wanting a game while you're away from home" above. Shipped with a CI-gated test suite (see [`app/README.md`](app/README.md); the CI run shows the count) that runs on the Java virtual machine (JVM). The signed app is in use on a real phone, but there are no automated tests on a device or emulator — see [Roadmap](#roadmap). |
 
 Full architecture details, the cache storage layout, and the API surface are
 in [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) (§2–6). Design decisions
@@ -142,18 +142,27 @@ that shaped the components above are recorded as ADRs in
 
 Prerequisites:
 
+- An x86-64 (amd64) host: the vault-api image is not published for ARM
 - Docker Engine with Compose v2 (`docker compose`, not `docker-compose`)
 - A LAN DNS server you can add a rewrite to (AdGuard Home, Pi-hole, dnsmasq,
   Unbound — or use the bundled `vault-dns` container if you have none)
 - Outbound internet access (the cache fetches from the Steam CDN on a miss)
 
 ```bash
-git clone https://github.com/steamhangar/steamhangar steamhangar
+git clone --branch v0.1.0 https://github.com/steamhangar/steamhangar steamhangar
 cd steamhangar/deploy
 cp .env.example .env
 $EDITOR .env                      # set VAULT_API_KEY — the one mandatory value
-docker compose up -d --build
+docker compose pull               # the published images from ghcr.io
+docker compose up -d
 ```
+
+This runs release `0.1.0`: the image tag comes from the checkout unless you
+set `VAULT_IMAGE_TAG` in `.env`. All releases, with their notes and image
+digests, are on the
+[Releases page](https://github.com/steamhangar/steamhangar/releases). To
+build the images from the checkout instead, or to upgrade later, see
+[`deploy/README.md`](deploy/README.md#quickstart).
 
 Check the stack came up (export the key you just set so the curls below can use it):
 
@@ -270,17 +279,17 @@ holiday, and find it ready when you get back.
   there.
 - **Getting it.** There is no Play Store listing. Tagged releases publish a
   signed Android application package (APK) to the project's GitHub
-  Releases — see [`app/README.md`](app/README.md) for exactly how. Until
-  the first tag is actually pushed, there is nothing there yet to download;
-  build it yourself from source in the meantime, using that same README's
-  release-signing section.
+  Releases: take `steamhangar-app-v<version>.apk` from the
+  [latest release](https://github.com/steamhangar/steamhangar/releases/latest).
+  Its version can be older than the release if the app did not change. To
+  build it yourself, see the release-signing section of
+  [`app/README.md`](app/README.md).
 - **Looking at it without a vault.** The app has a demo mode, reached
   through the skip link on the onboarding screen: screenshot-grade fixtures
   with no account, no vault and no network, marked by a "DEMO MODE" banner
   on every surface (see [`app/README.md`](app/README.md), "Demo mode"). What
-  is still missing are in-repo screenshots taken on a real device against a
-  real vault — the demo has so far only been exercised on the JVM and in
-  review, not photographed on hardware.
+  is still missing are in-repo screenshots of the app taken on a real
+  device.
 
 <!--
 Uncomment once the two files below exist in docs/img/:
@@ -416,8 +425,8 @@ operator can opt back out). Between sweeps, a third-party manifest oracle
 out) checks every cached game for updates in the background, independent of
 the schedule window, by sending its app id to `api.steamcmd.net` (metadata
 only, no download); `GET /v1/games` carries the resulting
-`update_available` flag — the web and Android badges for it are the next
-packages. Garbage collection (**GC**: clearing out
+`update_available` flag, which web and app show as "Update available".
+Garbage collection (**GC**: clearing out
 the chunks a game update leaves behind that no cached version of the game
 needs any more) reclaims that orphaned space via
 `POST /v1/cache/{appid}/gc`, diffing cached chunks against the current
@@ -444,11 +453,15 @@ costs ([ADR-0004](docs/adr/0004-steam-credentials-never-touch-steamvault.md)).
 
 ## Status
 
-Backend and both frontends are shipped and tested. What's left is
-publication and community announcement — see [Roadmap](#roadmap) below. See
-[`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) §7 for the authoritative,
-continuously updated checklist that this table and the roadmap are drawn
-from.
+**v0.1.0 is the first stable release.** Container images, the signed Android
+app and the vault-agent files are published with every
+[release](https://github.com/steamhangar/steamhangar/releases); v0.1.x gets
+bug fixes only. The code is covered by automated tests and the release runs
+on the maintainer's home server, which is one setup, not many: what has not
+been tested is listed under [Roadmap](#roadmap) below and in the
+[release notes](docs/release-notes/v0.1.0.md#known-limitations).
+[`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) §7, §11 and §12 hold the
+detailed checklists.
 
 | Phase | What it covers | Status |
 |---|---|---|
@@ -457,14 +470,19 @@ from.
 | 2 — vault-agent | Windows + Linux/SteamOS PC listener, hosts-file mode, task/service packaging | Done |
 | 3 — Scheduler & update logic | Staleness detection, manifest-based garbage collection, job pause/cancel, per-client bypass detection, webhooks | Done |
 | 4a — Web UI | Browser single-page application served by vault-api | Done — CI-gated test suite |
-| 4b — Android app | Kotlin/Compose app with system-VPN and public-domain connectivity profiles | Done — CI-gated JVM test suite (no device run yet; see Roadmap) |
-| 5 — Community release | README, license, continuous integration, security policy & threat model | Nearly done — publication and announcement remain |
+| 4b — Android app | Kotlin/Compose app with system-VPN and public-domain connectivity profiles | Done — CI-gated JVM test suite, in use on a real phone (no automated device tests; see Roadmap) |
+| 5 — Community release | README, license, continuous integration, security policy & threat model | Done — images, app and agent are published; the public announcement comes later |
 
 ## Roadmap
 
-What's genuinely still open, mined from `docs/PROJECT_PLAN.md` §7 rather
-than guessed — nothing here is implemented yet, and nothing above claims
-otherwise:
+The next versions are planned in [`docs/planning/`](docs/planning/README.md):
+first a rename to GameHangar, then privacy settings, one key per device with
+an agent installer, storage limits, Steam login by QR code, several Steam
+accounts and more flexible schedules. Order and content can change, and there
+are no dates.
+
+Still open today; nothing in this list is done, and not all of it is planned
+for a version:
 
 - **An embedded Tailscale client inside the Android app itself (`tsnet`).**
   The app already reaches a vault over a regular Tailscale app installed
@@ -472,9 +490,9 @@ otherwise:
   covers this); folding Tailscale's own userspace client directly into the
   app, so that separate app is no longer needed, is designed as an
   additive profile but not built.
-- **Instrumented Android tests.** The whole Android suite runs on the JVM;
-  none of it has run yet against a real device or emulator, including the
-  release-signing path.
+- **Android tests on a device.** The signed app is in use on a real phone,
+  but the automated suite runs only on the JVM: no instrumented tests, no
+  emulator run, and no check with a screen reader (TalkBack).
 - **The web UI's own still-open validation list:** real screen-reader
   testing, how cover art actually renders on a phone browser, and
   performance at a much larger library size than has been tested so far —
@@ -498,10 +516,9 @@ otherwise:
   for everything, structured log export for external log-aggregation
   tools, and per-target payload scoping so a shared notification channel
   doesn't have to see every device's IP address.
-- **Publication and announcement.** A pre-release security review (waiting
-  on an application code freeze), publishing container images, and the
-  actual announcement — framed as a complement or alternative, never a
-  "LanCache killer" — still need to happen, in that order.
+- **Announcement.** The project is published but not announced yet. That is
+  planned for a later version — framed as a complement or alternative, never
+  a "LanCache killer".
 
 ## More documentation
 
