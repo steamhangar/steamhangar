@@ -279,6 +279,10 @@ schedules) is replaced.
 - **Exit:** release gate; upgrade from 0.1.x tested and done on the operator's
   stack.
 
+- **API-422-ECHO-1 (api, S, older bug, found by LP-3; 0.2.0 or later):** a body
+  entry `NaN` or a lone surrogate (`"\ud800"`) answers 500 instead of 422, for
+  `appids` too. Probable cause, not traced: the default 422 answer echoes the
+  input and cannot encode it. Fix: one app-wide validation error handler.
 - **DELETE-BG-1 (operator wish 2026-12-28; not in v0.1.0, which is frozen):**
   "Delete from cache" must not keep the user waiting until the files are gone.
   Today `DELETE /v1/cache/{appid}` answers only when everything is removed, and

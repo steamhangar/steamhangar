@@ -273,3 +273,8 @@ at the end, under a dated heading, one entry each with the WP that proved it.
   backward. Read the swept total and the swept rows it subtracts in one
   SQLite read transaction; state the remaining shortfall honestly ("until
   the next sweep", never "one poll") (APP-DL-STATS-1b).
+
+- **A validator in `Annotated` is lost with `= Path(...)` (LP-3, 2026-12-28).**
+  `appid: GameRef = Path(...)`, with `GameRef` an `Annotated` type that carries a
+  validator, silently drops the validator: the route reads a plain `int`.
+  Write the bare `appid: GameRef` and test the route over HTTP, not the type.
