@@ -298,6 +298,14 @@ schedules) is replaced.
   the mapping; an entry nested 5000 levels deep in a refused body (900 levels
   give the 422). Measured by status code only; likely causes: overflow and
   encoding at the database, recursion while the answer is built.
+  One case lasts longer (review of LP-4, from reading): `POST
+  /v1/agent/installed` stores an id beyond 64 bits, and the nightly sweep then
+  stops at it (`scheduler.py`, `enqueue_prefill`, no try around the loop), so
+  every target after it is skipped as long as the report counts. The own agent
+  cannot send such a number. Fix: skip bad ids in the sweep, or limit them on
+  receipt (changes the contract). For the record: two api processes upgrading
+  the same file at once is unsupported; the loser exits with "duplicate column
+  name", a restart repairs it, no data risk (forced 60 times).
 - **API-OPENAPI-ID-1 (api, S, nit from LP-3):** the schema types game ids in
   paths and `game_ids` as `integer`; add the string schema and descriptions.
   Not served today (`openapi_url=None`).
