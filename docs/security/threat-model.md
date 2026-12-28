@@ -29,7 +29,10 @@ symbol or section anchor (a function, map, block, setting or heading name,
 often with a short verbatim quote), each re-checked against the tree at
 `f70c031`, so a later insertion into the cited file cannot silently stale
 it. If an anchor no longer greps, the claim it supports needs
-re-verifying.
+re-verifying. **WP RN2-15 (2026-12-28) added what the rename to GameHangar
+(`docs/adr/0033-rename-gamehangar.md`) changes:** the second public sign-in
+page (§7), the links that open the Android app (§3) and the old GitHub
+organisation name (§8).
 
 This document describes the security posture of GameHangar *as shipped*, not
 as designed or aspired to. Every claim about behaviour below is followed by
@@ -290,11 +293,14 @@ ADR that describes it:
   ~110 KB. The router dependency stays as defence in depth.
   See §7 for exactly what that
   key does and does not protect.
-- **Reach the web UI's static files without a key** (`index.html`,
-  `.js`, `.css` — `api/vault_api/webui.py`), because the UI shell itself
+- **Reach the web UI's static files without a key** (`index.html` and the
+  `/css`, `/js` and `/img` folders, `/img` holding the two logo files —
+  `api/vault_api/webui.py::mount_web_ui`), because the UI shell itself
   isn't API data; but every API call the UI's JavaScript then makes still
   needs the key, which the UI stores in the browser's own `localStorage`
   (see §7).
+- **Reach the two Steam sign-in return pages and the release files under
+  `/dist/` without a key.** §7 says what each of them gives away.
 
 ### What a foreign web page or mail can do through a LAN browser
 
@@ -532,6 +538,76 @@ threat model did not re-verify the Android OpenID implementation itself
 (the on-device replay-residual finding at WP 4b.3/4b.7 already covers that
 surface in `app/README.md`) — it is out of scope for this package's
 `api/`/`core/`/docs footprint.
+
+### Links that open the Android app
+
+The app is opened by links with a scheme of its own (`VIEW` intent filters
+in `app/app/src/main/AndroidManifest.xml`). **Android does not check who
+owns such a scheme:** any installed app can declare the same one. Verified
+links exist only for `https` addresses on a public domain, which a LAN
+server does not have. When several apps match, Android normally asks which
+one to use, and each app chooses the name it shows there.
+
+| Link | What it carries | Read by |
+|---|---|---|
+| `gamehangar://pair` | server address and `VAULT_API_KEY` | the app since 0.2.0 |
+| `steamhangar://pair` | the same | the 0.1.x app, and the app since 0.2.0 until 1.0.0 |
+| `gamehangar://auth/openid-return` | Steam's sign-in answer | reserved for the app since 0.2.0 |
+| `steamvault://auth/openid-return` | Steam's sign-in answer | the 0.1.x app |
+
+At the commit of this section the app still uses the last line for its
+sign-in. It moves to the line above together with its new application id
+(ADR-0033, "Android app"), before 0.2.0 is released.
+
+**What another app gets that claims a pairing link.** If the user picks it,
+it receives the whole link, and with it the API key, which is full access to
+vault-api (§7). This is the most valuable thing any of these links carries.
+Nothing in the app or the server can prevent it. What limits it:
+
+- The web UI shows only `gamehangar://pair`
+  (`web/js/lib/pair-link.js::PAIR_URI_PREFIX`), and the 0.1.x app does not
+  read that. So for a code from a 0.2.0 server only one app should answer,
+  and **a question which app to use is a warning sign.** Install the app
+  before scanning a code: without it, another app that claims the link opens
+  without a question.
+- A code from a 0.1.x server is different: with the old and the new app on
+  one phone, Android rightly asks. A third entry is easy to miss there.
+  Removing the old app after the change ends this.
+- Address and key can be typed into the app instead of scanning a code.
+- If a code was opened in the wrong app, or by anyone else, change
+  `VAULT_API_KEY`.
+
+**What someone gets who sends a pairing link to the app.** Any web page or
+installed app can do that, for example with the address of a server of its
+own. Both schemes go through the same checks (`PairingLink.parse`), nothing
+is stored before the user presses Pair in a dialog that names the server
+(`PairingController`, with a short delay against accidental taps), and the
+new server must answer correctly first.
+
+**What another app gets that claims a sign-in link.** The answer contains
+the user's public SteamID64 and the app's one-time `state`, no password and
+no key. The other app could keep the SteamID64, or drop the answer so that
+the sign-in does not finish. The reverse, sending the app an answer from
+another account, fails: the app accepts only the `state` of the attempt it
+started, once (`PendingLoginState.consume`), and asks Steam whether the
+answer is genuine (`SteamOpenIdClient.checkAuthentication`). An app that
+received the real answer knows that `state`, though, and could use it to
+sign the app in with another Steam account. The damage is small: the app
+then shows the wrong account and its public library, until the user signs
+out.
+
+**One link per app.** Two sign-in pages exist so that a phone with both apps
+never hands the answer to the wrong one: each page opens one fixed link, and
+each app is to register only its own (ADR-0033). The app since 0.2.0 must
+therefore not register the old sign-in link.
+
+**Values besides links.** `MainActivity` is exported, so any app can also
+start it with the extra values the app's own notifications use
+(`NotificationRouting`): switch to a screen, open the PCs sheet, or open the
+sheet of a game (`EXTRA_OPEN_APPID`). The last one works only for a game the
+server already lists (`LibraryScreen`), opens the sheet as a tap would, and
+never deletes anything: a delete still needs the user's confirmation in the
+sheet.
 
 ### The web UI's Steam Web API relay — a second, narrower credential
 
@@ -1310,10 +1386,33 @@ WARNING above is for. Signing covers with a key derived from, but not equal
 to, `VAULT_API_KEY` would not help against guessing (the attacker guesses
 the root key either way); a separate random signing secret would, and stays
 an option if the warning proves insufficient.
-Outside `/v1`, besides the web UI's static files, `GET /auth/steam/app-return`
-(WP D11, ADR-0004 addendum 5) is public: it reads no key, no database and no
-network, and only echoes a validated query behind the fixed
-`steamvault://auth/openid-return?` deep link for the Android app.
+Outside `/v1`, besides the web UI's static files, two pages are public
+(`GET`/`HEAD`, `api/vault_api/routers/app_return.py`). Steam sends the
+browser there after a sign-in in the Android app, and the page hands Steam's
+answer on to the app (WP D11, ADR-0004 addendum 5; the second page: WP
+RN2-2, ADR-0033):
+
+- `/auth/steam/app-return` opens `steamvault://auth/openid-return`, for the
+  0.1.x app. It is to be removed before 1.0.0.
+- `/auth/steam/app-return/gamehangar` opens
+  `gamehangar://auth/openid-return`, for the app since 0.2.0.
+
+The two differ in that link and in the app name they show, nothing else.
+They read no key, no database and no network. The path alone decides the
+link (`APP_LINK`, `GAMEHANGAR_APP_LINK`); no part of the target comes from
+the request, so neither page is an open redirect. Only the query is passed
+on, and only if it is at most 8 KiB, uses the characters of a
+percent-encoded query and names `openid.mode` (`deep_link_for`); it is
+HTML-escaped where it is written. Anything else gets a `400` page without a
+link. The answers carry `Cache-Control: no-store` and the headers every
+response has (`webui.py::install_security_headers`: a CSP without inline
+scripts, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`).
+A foreign page can send a browser there with a made-up answer. It gains
+nothing, because it could open the app's link directly; the app does the
+checking (§3, "Links that open the Android app"). What does stay behind is
+the request line with the user's SteamID64: in uvicorn's access log, in the
+browser's history, and on the LAN in clear text when vault-api is used over
+plain HTTP.
 Since WP DIST-1a, `GET`/`HEAD /dist/<name>` is public too: the release
 files baked into the vault-api image (signed APK, vault-agent binaries,
 task scripts, systemd units, `SHA256SUMS`), served so an unpaired phone or
@@ -1492,6 +1591,48 @@ time on whatever registry ends up hosting it, once WP 5.5 publishes one).
 No registry is published yet (`SECURITY.md` "Supported versions"), so this
 is a gap to close before or shortly after that happens, not a live one
 today.
+
+### The old organisation name on GitHub
+
+With 0.2.0 the project's GitHub organisation gets a new name (ADR-0033,
+"GitHub"). GitHub then forwards web and git links from the old address, but
+not image pulls and not API calls, and **the old name `steamhangar` can be
+registered again by anyone.** Installs of 0.1.x still point to it:
+
+- the image lines of `deploy/compose.yaml`, and digest pins a user copied
+  from a release;
+- the download links for the APK and the agent, which a 0.1.x server shows
+  when the files are not in its own image
+  (`api/vault_api/dist.py::RELEASE_DOWNLOAD_BASE`, the constant of the same
+  name in `web/js/lib/agent-install.js`);
+- git remotes of existing clones, and links in documents, systemd units,
+  image labels and the issue templates.
+
+Whoever holds the name could publish images there that a 0.1.x server
+accepts on its next pull. Such an image would run with that server's data:
+the API key, the Steam session, the relay key and the cache. A repository of
+the old name would also end GitHub's forwarding, so download links would lead
+to files of the new owner.
+
+What protects users:
+
+- **The maintainer registers the old name again as part of the rename**, as
+  an empty organisation, and never puts a repository or an image into it. An
+  old pull then fails instead of fetching something foreign. This is a
+  promise of the maintainer, not something the software can enforce.
+- Nothing updates itself: an installed image keeps running, and Compose
+  pulls only when told to or when an image is missing.
+- An image pinned by digest cannot be replaced by another one; a pull from
+  the old address only fails.
+- Android refuses an update of an installed app that is signed with another
+  key. The new app is a separate app, so this does not cover its first
+  install: take the APK from your own server (`/dist/`), or compare its
+  certificate with `app/signing-cert.sha256`.
+
+What does not protect: `SHA256SUMS` comes from the same place as the files it
+lists, and Compose checks no signature. After the change, take
+`deploy/compose.yaml` from the 0.2.0 release, update pins and git remotes to
+the new address, and do not trust anything published under the old name.
 
 ---
 

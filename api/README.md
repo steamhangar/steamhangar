@@ -7217,7 +7217,8 @@ without the key nobody can build one. Consequences, stated plainly:
   `tests/test_security.py` lists the route as the one signature-authenticated
   exception.
 
-This is now factually the *only* unauthenticated surface: FastAPI's
+Inside `/v1`, `/v1/health` is the *only* route without any credential (what
+is public outside `/v1` is listed above). FastAPI's
 auto-generated docs (`/docs`, `/redoc`) and schema (`/openapi.json`) are
 disabled (`FastAPI(..., openapi_url=None)` in `main.py`) rather than left
 open, since they would otherwise expose the full route/schema map without
