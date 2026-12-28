@@ -1552,9 +1552,9 @@ directory holds only the event log, give it back to root on the host
 
 **Database schema.** vault-api creates and upgrades its schema itself at
 startup (`init_db`, `api/README.md` "Database schema"). Every change so far is
-additive and applied with `CREATE … IF NOT EXISTS`, so a newer image simply
-brings the existing `vault.db` up to date and records the new
-`schema_version`. There is nothing to run by hand.
+additive: new tables and indexes with `CREATE … IF NOT EXISTS`, new columns
+with `ALTER TABLE … ADD COLUMN`. A newer image simply brings the existing
+`vault.db` up to date and records the new `schema_version`. There is nothing to run by hand.
 
 **Rolling back is the direction that bites.** If a database has been upgraded
 to `schema_version` N and you then start an *older* image that only knows
