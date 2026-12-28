@@ -555,8 +555,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(dist_router.index_router)
     # WP 4a.1. Registered last, by convention (webui.mount_web_ui's own
     # docstring): every route it adds is an exact path or a narrow real
-    # asset-subtree prefix (/, /index.html, the SPA view paths, /css, /js —
-    # see the WP 4a.1 review fix in webui.py for why this is no longer a
+    # asset-subtree prefix (/, /index.html, the SPA view paths, /css, /js,
+    # /img — see the WP 4a.1 review fix in webui.py for why this is no longer a
     # catch-all Mount("/")), so it cannot shadow a /v1/* route regardless of
     # order; kept last anyway as a guard against a future collision, and
     # tests/test_webui.py pins the order explicitly. A missing web/

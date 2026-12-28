@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 import re
+from urllib.parse import unquote
 
 import pytest
 from fastapi.testclient import TestClient
@@ -242,16 +243,23 @@ def test_docs_and_openapi_stay_disabled_with_web_ui_mounted(client: TestClient) 
     [
         "/../api/vault_api/config.py",
         "/../../api/vault_api/config.py",
-        "/css/../../vault_api/config.py",
-        "/js/../../vault_api/config.py",
-        "/css/%2e%2e/%2e%2e/vault_api/config.py",
-        "/js/%2e%2e%2f%2e%2e%2fvault_api%2fconfig.py",
+        "/css/../../api/vault_api/config.py",
+        "/js/../../api/vault_api/config.py",
+        # The client resolves the literal `..` above itself; only the encoded
+        # forms reach StaticFiles. Their targets exist (checked in the test).
+        "/css/%2e%2e/%2e%2e/api/vault_api/config.py",
+        "/js/%2e%2e/%2e%2e/api/vault_api/config.py",
+        "/js/%2e%2e%2f%2e%2e%2fapi%2fvault_api%2fconfig.py",
+        "/img/%2e%2e/%2e%2e/api/vault_api/config.py",
+        "/img/%2e%2e/index.html",
         "/.git/config",
         "/css/.git/config",
-        "/img/%2e%2e/%2e%2e/vault_api/config.py",
     ],
 )
 def test_path_traversal_attempts_return_404(client: TestClient, path: str) -> None:
+    if "%2e" in path:
+        # A 404 for a file that is not there would prove nothing.
+        assert os.path.isfile(REPO_WEB_DIR + unquote(path)), path
     response = client.get(path, headers=AUTH)
     assert response.status_code == 404, path
     assert "VAULT_API_KEY" not in response.text

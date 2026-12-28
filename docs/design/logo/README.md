@@ -103,7 +103,8 @@ Proposal 1 is built in. No code changes for another pick, only these files:
 | Repo README | the two paths in the header of `README.md` | `header-light.svg`, `header-dark.svg` |
 
 The Android files are in `app/app/src/main/res/drawable/`. Work out a new scale
-and translate for the launcher group (safe circle: radius 33 around 54,54) and
+and translate for the launcher group (safe circle: radius 33 around 54,54),
+write them into the Android section above (a test compares them) and
 add `android:fillType="evenOdd"` where the SVG has `fill-rule="evenodd"`.
 `api/tests/test_rn2_8_logo.py` fails while the places show different proposals.
 Then record the web goldens again; no app golden shows the logo.
