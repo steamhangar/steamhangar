@@ -54,7 +54,7 @@ password IS typed once on the server, into SteamPrefill's own prompt, with
 Steam Guard confirmed by app approval or code (ADR-0004 addendum 4,
 2026-10-03). It never passes through GameHangar code.
 
-**After the rename to GameHangar (0.2.0).** Three things to know, with the
+**The rename to GameHangar (0.2.0).** Three things to know, with the
 details in the threat model:
 
 - *Two public sign-in pages.* `GET /auth/steam/app-return` (for the 0.1.x
@@ -71,7 +71,8 @@ details in the threat model:
 - *The old organisation name.* `steamhangar` on GitHub is no longer this
   project after the rename. The maintainer keeps the name as an empty
   organisation. Do not trust an image, a repository or a download that
-  appears there, and please report it (§8).
+  appears there, and please report it (§8). Links that GitHub forwards to the
+  new address are fine.
 
 Please include:
 

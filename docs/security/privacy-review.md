@@ -71,7 +71,8 @@ The auth boundary is one shared key. `require_api_key`
 (`api/vault_api/auth.py`) guards every router except three public surfaces:
 `GET /v1/health` (fixed body, `routers/health.py`), `GET /v1/covers/{appid}/{sig}`
 (HMAC keyed with the API key; not enumerable, `routers/covers.py`) and the
-non-`/v1` `/dist/*`, web static files (`/css`, `/js`, `/img`) and the two sign-in pages
+non-`/v1` `/dist/*`, web static files (`index.html`, `/css`, `/js`, `/img`)
+and the two sign-in pages
 `/auth/steam/app-return` and `/auth/steam/app-return/gamehangar`
 (`routers/dist.py`, `routers/app_return.py`). The key is also the admin key
 (delete cache, PATCH settings, set the relay key); there is no per-person scope

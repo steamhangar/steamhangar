@@ -267,7 +267,7 @@ ADR that describes it:
     The SNI is the only content-related field; URLs and payloads are
     encrypted and never seen.
 - **Reach vault-api if it can guess or capture the API key** — but not
-  without one. Every router except health is constructed as
+  without one. Every router with API data is constructed as
   `APIRouter(dependencies=[Depends(require_api_key)])`
   (the module-level `router = APIRouter(...)` in each of
   `api/vault_api/routers/games.py`, `cache.py`, `jobs.py`, `mapping.py`,
@@ -275,9 +275,10 @@ ADR that describes it:
   `oracle.py` and `steam.py` — all verified individually), and
   `main.py` registers every one of those routers (the
   `app.include_router(...)` calls in `api/vault_api/main.py::create_app`;
-  `routers/health.py` is the one router built without the dependency and
-  without any credential; `routers/covers.py` (WP D10) is the second router
-  without the dependency, authenticated instead by an HMAC of the key in
+  inside `/v1`, `routers/health.py` is the one router built without the
+  dependency and without any credential; `routers/covers.py` (WP D10) is the
+  second router without the dependency, authenticated instead by an HMAC of
+  the key in
   its path, see §7 "How authentication actually works", the paragraph on
   `GET /v1/covers/{appid}/{signature}`).
   Since WP SEC-FIX-4 (S-3) the key is also checked BEFORE routing: FastAPI
@@ -286,7 +287,8 @@ ADR that describes it:
   RSS and malformed keyless JSON answered `422` (a pre-auth parser oracle)
   instead of `401`. `api/vault_api/body_guard.py::PreAuthBodyGuard`, a
   pure-ASGI middleware, now answers `401` for every `/v1` path except
-  exactly `/v1/health` without reading a body byte (same constant-time
+  exactly `/v1/health` and the signed cover path without reading a body byte
+  (same constant-time
   comparison, `auth.py::api_key_matches`), and caps every body at 1 MiB
   (`413` on a larger `Content-Length`, or once a chunked body passes the
   cap). The largest legitimate body, a 10 000-appid agent report, is
@@ -546,7 +548,8 @@ in `app/app/src/main/AndroidManifest.xml`). **Android does not check who
 owns such a scheme:** any installed app can declare the same one. Verified
 links exist only for `https` addresses on a public domain, which a LAN
 server does not have. When several apps match, Android normally asks which
-one to use, and each app chooses the name it shows there.
+one to use. Each app chooses the name it shows there, and that name is fixed
+when the app is built.
 
 | Link | What it carries | Read by |
 |---|---|---|
@@ -569,7 +572,8 @@ Nothing in the app or the server can prevent it. What limits it:
   read that. So for a code from a 0.2.0 server only one app should answer,
   and **a question which app to use is a warning sign.** Install the app
   before scanning a code: without it, another app that claims the link opens
-  without a question.
+  without a question. No question is not a proof: Android does not ask if an
+  app was set as the default for such links.
 - A code from a 0.1.x server is different: with the old and the new app on
   one phone, Android rightly asks. A third entry is easy to miss there.
   Removing the old app after the change ends this.
@@ -581,12 +585,19 @@ Nothing in the app or the server can prevent it. What limits it:
 installed app can do that, for example with the address of a server of its
 own. Both schemes go through the same checks (`PairingLink.parse`), nothing
 is stored before the user presses Pair in a dialog that names the server
-(`PairingController`, with a short delay against accidental taps), and the
-new server must answer correctly first.
+(`PairingController`, with a short delay against accidental taps). The app
+also checks that the server answers, but a hostile server can do that too,
+so the name in the dialog is what counts. Whoever presses Pair there uses
+the app with the foreign server, which sees what the app asks for, including
+the SteamID64 if you are signed in to Steam. The key of your own server is
+not sent to it (`MainActivity.verifyAndApplyPairing` uses only the address
+and key from the link).
 
 **What another app gets that claims a sign-in link.** The answer contains
-the user's public SteamID64 and the app's one-time `state`, no password and
-no key. The other app could keep the SteamID64, or drop the answer so that
+the user's public SteamID64, the address of your server (in
+`openid.return_to`) and the app's one-time `state`, no password and no key.
+The other app could keep the SteamID64 and the address, or drop the answer so
+that
 the sign-in does not finish. The reverse, sending the app an answer from
 another account, fails: the app accepts only the `state` of the attempt it
 started, once (`PendingLoginState.consume`), and asks Steam whether the
@@ -1358,10 +1369,10 @@ startup WARNING for a key shorter than 24 characters
 (`config.MIN_RECOMMENDED_API_KEY_LENGTH`, logged by
 `main.log_api_key_strength`; the key itself is never logged). It warns
 rather than refuses because existing installs and the test suites use
-shorter keys. Every
-router except `health` requires it (§1, verified router-by-router); `GET
-/v1/health` is the sole, deliberate exception, returning a fixed
-`{"status": "ok"}` body with no data (`api/vault_api/routers/health.py`).
+shorter keys. Inside `/v1`, every route except `GET /v1/health` requires it
+(covers in derived form, below; §1, verified router-by-router). That one
+deliberate exception returns a fixed `{"status": "ok"}` body with no data
+(`api/vault_api/routers/health.py`).
 **One route takes the key in derived form (WP D10):** `GET
 /v1/covers/{appid}/{signature}` has no `X-Api-Key` header check because
 an `<img>` cannot send one; its path carries the first 128 bits of
@@ -1411,7 +1422,8 @@ A foreign page can send a browser there with a made-up answer. It gains
 nothing, because it could open the app's link directly; the app does the
 checking (§3, "Links that open the Android app"). What does stay behind is
 the request line with the user's SteamID64: in uvicorn's access log, in the
-browser's history, and on the LAN in clear text when vault-api is used over
+log of a reverse proxy in front of vault-api, in the browser's history, and on
+the LAN in clear text when vault-api is used over
 plain HTTP.
 Since WP DIST-1a, `GET`/`HEAD /dist/<name>` is public too: the release
 files baked into the vault-api image (signed APK, vault-agent binaries,
@@ -1587,15 +1599,14 @@ This is a materially different risk than the base-image pins above (those
 guard against a third party's registry serving different bytes under an old
 tag; this one is about `steamhangar/vault-api:0.1.0` — or whatever tag a
 future release publishes — potentially resolving to different bytes over
-time on whatever registry ends up hosting it, once WP 5.5 publishes one).
-No registry is published yet (`SECURITY.md` "Supported versions"), so this
-is a gap to close before or shortly after that happens, not a live one
-today.
+time). Images are published on ghcr.io, so this gap is live. Pinning the
+digest from the release notes ("Verify this release") closes it.
 
 ### The old organisation name on GitHub
 
-With 0.2.0 the project's GitHub organisation gets a new name (ADR-0033,
-"GitHub"). GitHub then forwards web and git links from the old address, but
+Between the 0.1.0 and the 0.2.0 release the project's GitHub organisation
+gets a new name (ADR-0033, "GitHub"). GitHub then forwards web and git links
+from the old address, but
 not image pulls and not API calls, and **the old name `steamhangar` can be
 registered again by anyone.** Installs of 0.1.x still point to it:
 

@@ -309,10 +309,11 @@ Steam-only, prefill-first design can solve better:
 | PATCH | /v1/settings | Partial update of the runtime-editable keys, same grammar as startup; `403` under `VAULT_SETTINGS_READONLY` |
 | GET | /v1/about | Version, commit and status of vault-api (web UI), vault-core, vault-runner, SteamPrefill, vault-proxy and vault-dns (WP VER-2; vault-core from a file on the cache volume, the proxy's status and version from one probe whose refusal page names the version (WP PROXY-VERSION-1), vault-dns never probed) |
 | GET | /v1/covers/{appid}/{signature} | Cover image vault-api stored for a tracked app, ETag + long `Cache-Control` (WP D10 COVER-CACHE-1). No `X-Api-Key` header: the signature in the path is an HMAC of the API key, handed out only by the authenticated `GET /v1/games` (`cover_cached_url`) |
-| GET | /v1/health | Liveness (for external monitoring) — the one unauthenticated route, besides the web UI's static files |
+| GET | /v1/health | Liveness (for external monitoring) — the one unauthenticated route, besides the web UI's static files, the two Steam sign-in pages and `/dist/<name>` |
 
-Auth: static API key in a header (v1) on every route except `/v1/health`
-and the web UI's static files (threat model §1/§7). One route takes the key
+Auth: static API key in a header (v1) on every route except `/v1/health`,
+the web UI's static files, the two Steam sign-in pages and `/dist/<name>`
+(threat model §1/§7). One route takes the key
 in derived form instead of the header: `GET /v1/covers/{appid}/{signature}`,
 whose path carries an HMAC of the key because an `<img>` cannot send a
 header (WP D10, api/README.md "Auth"). Since everything is
