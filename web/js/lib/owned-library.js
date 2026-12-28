@@ -20,7 +20,7 @@
  *     `views/library.js` calls `load()` from exactly those two places).
  *
  * Merge rule (`mergeOwnedLibrary`, same semantics as the Android sibling's
- * `LibraryMerge.kt`): union by appid, vault rows first and unchanged in
+ * `LibraryMerge.kt`): union by game_id, vault rows first and unchanged in
  * every cache-state field (the vault is the authority on what is cached),
  * then one synthesized row per owned appid the vault does not know. The
  * synthesized row is a plain `GameSummary`-shaped object (`status: "idle"`,
@@ -37,7 +37,7 @@
  *
  * Header counts (`librarySubtitle`):
  *   - SteamID set and the owned list loaded: "N owned · M on the cache".
- *     N is the number of distinct owned appids. M is every game the grid
+ *     N is the number of distinct owned game ids. M is every game the grid
  *     shows as cached, i.e. the "Cached" chip's count. Chosen over "cached
  *     among the owned games" because "on the cache" describes the cache,
  *     and the grid also shows cached vault games the Steam list does not
@@ -54,6 +54,7 @@
 
 import { dispKind, isToolApp, KIND } from "./game-status.js";
 import { UNKNOWN_APP_NAME } from "./app-names.js";
+import { steamGameId } from "./game-id.js";
 import { buildSettingsPatch } from "./settings-diff.js";
 import { validSteamId64 } from "./steamid.js";
 
@@ -107,6 +108,7 @@ export function ownedOnlyRow(owned) {
   const name = typeof owned.name === "string" && owned.name.trim() ? owned.name : null;
   return {
     appid: owned.appid,
+    game_id: steamGameId(owned.appid),
     name,
     status: "idle",
     last_prefill_at: null,
@@ -124,7 +126,7 @@ function validOwnedEntries(ownedGames) {
   return ownedGames.filter((g) => g && Number.isInteger(g.appid) && g.appid > 0);
 }
 
-/** Number of DISTINCT owned appids (the relay list is de-duplicated
+/** Number of DISTINCT owned game ids (the relay list is de-duplicated
  * defensively, same as the merge). */
 export function countOwned(ownedGames) {
   return new Set(validOwnedEntries(ownedGames).map((g) => g.appid)).size;
@@ -136,14 +138,15 @@ export function hasText(name) {
 }
 
 /**
- * appid -> name from the owned list (first non-blank name per appid wins).
+ * game_id -> name from the owned list (first non-blank name per game_id wins).
  * @param {object[] | null | undefined} ownedGames relay `games`
- * @returns {Map<number, string>}
+ * @returns {Map<string, string>} keyed by game_id
  */
-export function ownedNamesByAppid(ownedGames) {
+export function ownedNamesByGameId(ownedGames) {
   const names = new Map();
   for (const g of validOwnedEntries(ownedGames)) {
-    if (!names.has(g.appid) && hasText(g.name)) names.set(g.appid, g.name);
+    const gameId = steamGameId(g.appid);
+    if (!names.has(gameId) && hasText(g.name)) names.set(gameId, g.name);
   }
   return names;
 }
@@ -155,12 +158,12 @@ export function ownedNamesByAppid(ownedGames) {
  * with `name = NULL` (api/vault_api/jobs.py), and only a depot mapping
  * names it. A job for an owned-only game therefore has a vault row with no
  * name, and the job itself carries none (`JobSummary` has no name field).
- * @param {number} appid
+ * @param {string} gameId
  * @param {unknown} vaultName
  * @param {unknown} [ownedName]
  * @returns {string}
  */
-export function appTitle(appid, vaultName, ownedName) {
+export function appTitle(gameId, vaultName, ownedName) {
   if (hasText(vaultName)) return vaultName.trim();
   if (hasText(ownedName)) return ownedName.trim();
   return UNKNOWN_APP_NAME;
@@ -171,12 +174,12 @@ export function appTitle(appid, vaultName, ownedName) {
  * vault name, else the Steam tool app's name the server sends on that row
  * (`tool_app_name`; `JobSummary` itself carries no flag), else
  * `App <id>`. No client-side tool list: without the row there is no name.
- * @param {number} appid
+ * @param {string} gameId
  * @param {object | undefined} game
  * @returns {string}
  */
-export function vaultRowTitle(appid, game) {
-  return appTitle(appid, game?.name, isToolApp(game) ? game.tool_app_name : undefined);
+export function vaultRowTitle(gameId, game) {
+  return appTitle(gameId, game?.name, isToolApp(game) ? game.tool_app_name : undefined);
 }
 
 /**
@@ -191,10 +194,10 @@ export function vaultRowTitle(appid, game) {
  */
 export function fillMissingNames(vaultGames, ownedGames) {
   const vault = Array.isArray(vaultGames) ? vaultGames : [];
-  const names = ownedNamesByAppid(ownedGames);
+  const names = ownedNamesByGameId(ownedGames);
   if (names.size === 0) return vault;
   return vault.map((g) => {
-    const ownedName = g && !hasText(g.name) ? names.get(g.appid) : undefined;
+    const ownedName = g && !hasText(g.name) ? names.get(g.game_id) : undefined;
     return ownedName ? { ...g, name: ownedName } : g;
   });
 }
@@ -212,10 +215,11 @@ export function mergeOwnedLibrary(vaultGames, ownedGames) {
 
   // A copy: fillMissingNames hands back its input when it fills nothing.
   const merged = fillMissingNames(vault, owned).slice();
-  const known = new Set(vault.map((g) => g.appid));
+  const known = new Set(vault.map((g) => g.game_id));
   for (const g of owned) {
-    if (known.has(g.appid)) continue;
-    known.add(g.appid);
+    const gameId = steamGameId(g.appid);
+    if (known.has(gameId)) continue;
+    known.add(gameId);
     merged.push(ownedOnlyRow(g));
   }
   return merged;
@@ -237,10 +241,11 @@ export function withOwnedPlaytime(rows, ownedGames) {
   const playtime = new Map();
   for (const g of validOwnedEntries(ownedGames)) {
     const v = g.playtime_forever;
-    if (typeof v === "number" && Number.isFinite(v) && v >= 0 && !playtime.has(g.appid)) playtime.set(g.appid, v);
+    const gameId = steamGameId(g.appid);
+    if (typeof v === "number" && Number.isFinite(v) && v >= 0 && !playtime.has(gameId)) playtime.set(gameId, v);
   }
   if (playtime.size === 0) return list;
-  return list.map((g) => (g && playtime.has(g.appid) ? { ...g, owned_playtime_forever: playtime.get(g.appid) } : g));
+  return list.map((g) => (g && playtime.has(g.game_id) ? { ...g, owned_playtime_forever: playtime.get(g.game_id) } : g));
 }
 
 /**
@@ -258,10 +263,11 @@ export function withOwnedLastPlayed(rows, ownedGames) {
   const played = new Map();
   for (const g of validOwnedEntries(ownedGames)) {
     const v = g.rtime_last_played;
-    if (typeof v === "number" && Number.isFinite(v) && v >= 0 && !played.has(g.appid)) played.set(g.appid, v);
+    const gameId = steamGameId(g.appid);
+    if (typeof v === "number" && Number.isFinite(v) && v >= 0 && !played.has(gameId)) played.set(gameId, v);
   }
   if (played.size === 0) return list;
-  return list.map((g) => (g && played.has(g.appid) ? { ...g, owned_last_played: played.get(g.appid) } : g));
+  return list.map((g) => (g && played.has(g.game_id) ? { ...g, owned_last_played: played.get(g.game_id) } : g));
 }
 
 const plural = (n, noun) => `${n} ${noun}${n === 1 ? "" : "s"}`;
@@ -269,14 +275,14 @@ const plural = (n, noun) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 /**
  * @param {{
  *   games: object[],
- *   liveJobsByAppid?: Map<number, object>,
+ *   liveJobsByGameId?: Map<string, object>,
  *   owned: {status: string, games: object[]},
  * }} ctx `games` is the MERGED list the grid shows.
  * @returns {string}
  */
-export function librarySubtitle({ games, liveJobsByAppid, owned }) {
+export function librarySubtitle({ games, liveJobsByGameId, owned }) {
   const list = Array.isArray(games) ? games : [];
-  const cachedCount = list.filter((g) => dispKind(g, liveJobsByAppid?.get(g.appid)) === KIND.CACHED).length;
+  const cachedCount = list.filter((g) => dispKind(g, liveJobsByGameId?.get(g.game_id)) === KIND.CACHED).length;
   const ownedCount = owned && owned.status === OWNED_STATUS.READY ? countOwned(owned.games) : 0;
   if (ownedCount > 0) {
     return `${ownedCount} owned · ${cachedCount} on the cache`;

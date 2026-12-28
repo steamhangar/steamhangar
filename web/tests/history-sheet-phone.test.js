@@ -37,7 +37,7 @@ dom.document.getElementById = (id) => shell[id] || origGetById(id);
 
 const T = "2026-10-14T08:00:00Z";
 const game = (appid, name, over = {}) => ({
-  appid,
+  appid, game_id: `steam:${appid}`,
   name,
   status: "done",
   last_prefill_at: T,
@@ -86,10 +86,10 @@ globalThis.fetch = async (url, init = {}) => {
     const body = init.body === undefined ? undefined : JSON.parse(init.body);
     server.posts.push({ path: p, body });
     if (server.gated) await new Promise((r) => server.held.push(r));
-    const refs = (body?.appids || []).map((appid) => {
+    const refs = (body?.game_ids || []).map((id) => Number(id.slice(6))).map((appid) => {
       const id = server.nextJobId++;
-      server.jobs = [{ id, appid, type: "prefill", status: "queued", stop_request: null, created_at: T }, ...server.jobs];
-      return { appid, job_id: id, status: "queued", deduplicated: false };
+      server.jobs = [{ id, appid, game_id: `steam:${appid}`, type: "prefill", status: "queued", stop_request: null, created_at: T }, ...server.jobs];
+      return { appid, game_id: `steam:${appid}`, job_id: id, status: "queued", deduplicated: false };
     });
     return respond(202, refs);
   }
@@ -128,7 +128,7 @@ const heading = (s) => box(s).querySelector("h4.sec").textContent;
 const note = (s) => box(s).querySelector(".dl-updates-note");
 const rows = (s) => box(s).querySelectorAll(".urow");
 const rowNames = (s) => rows(s).map((r) => r.querySelector(".nm").textContent);
-const nowBtn = (s, appid) => box(s).querySelector(`.urow[data-update-appid="${appid}"] [data-role="update-now"]`);
+const nowBtn = (s, appid) => box(s).querySelector(`.urow[data-update-game-id="steam:${appid}"] [data-role="update-now"]`);
 const allBtn = (s) => box(s).querySelector('[data-role="update-all"]');
 const toastText = () => shell["toast-text"].textContent;
 
@@ -146,7 +146,7 @@ function reset() {
   server.games = [];
   server.jobs = [];
 }
-const job = (id, appid, status, over = {}) => ({ id, appid, type: "prefill", status, stop_request: null, created_at: T, ...over });
+const job = (id, appid, status, over = {}) => ({ id, appid, game_id: `steam:${appid}`, type: "prefill", status, stop_request: null, created_at: T, ...over });
 
 const failed = () => job(900, 10, "error", { finished_at: T, error: "SteamPrefill exited 1" });
 const histSheet = () => dom.document.body.querySelectorAll(".sheet-backdrop").find((b) => b.querySelector('[data-role="history-sheet-panel"]'));

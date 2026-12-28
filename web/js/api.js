@@ -224,6 +224,22 @@ const untimed = {
   request: (method, path, opts = {}) => request(method, path, { ...opts, timeoutMs: NO_TIMEOUT }),
 };
 
+/** WP LP-5: shown when the server's games have no `game_id`. */
+export const NO_GAME_ID_TEXT = "The server runs another version than this page. Reload the page.";
+
+/**
+ * Every row must have the `game_id` it is keyed by (ADR-0034). The server
+ * ships this web, so one without it means a tab left open across a rollback
+ * to 0.1.x. Failing the poll keeps the last good list, the selection and the
+ * stored ids; keying rows by `undefined` would merge them into one.
+ */
+function requireGameIds(rows) {
+  if (Array.isArray(rows) && rows.some((g) => typeof g?.game_id !== "string")) {
+    throw new ApiError(ERROR_KINDS.UNKNOWN, NO_GAME_ID_TEXT);
+  }
+  return rows;
+}
+
 /**
  * Typed convenience wrappers over the endpoints the polling store and the
  * views built on top of it (4a.3/4a.5) need. Field names are passed
@@ -290,8 +306,8 @@ const untimed = {
  * `web/js/lib/schedule-presentation.js`'s header for why.
  */
 export const api = {
-  games: () => request("GET", "/v1/games", { timeoutMs: LONG_REQUEST_TIMEOUT_MS }),
-  game: (appid) => request("GET", `/v1/games/${appid}`, { timeoutMs: LONG_REQUEST_TIMEOUT_MS }),
+  games: () => request("GET", "/v1/games", { timeoutMs: LONG_REQUEST_TIMEOUT_MS }).then(requireGameIds),
+  game: (gameId) => request("GET", `/v1/games/${encodeURIComponent(gameId)}`, { timeoutMs: LONG_REQUEST_TIMEOUT_MS }),
   mapping: () => request("GET", "/v1/mapping"),
   /** WP D19-1b: expected depots of a never-cached game (state "off" unless the
    * oracle and the depot-preview switches are both on). */
@@ -302,32 +318,34 @@ export const api = {
   // age (WP D15b); omitted, the call is unchanged (the store's poll).
   jobs: (limit = 20, { range, since } = {}) => request("GET", "/v1/jobs", { params: { limit, range, since } }),
   job: (id) => request("GET", `/v1/jobs/${id}`),
-  prefill: (appids) => request("POST", "/v1/prefill", { body: { appids } }),
+  prefill: (gameIds) => request("POST", "/v1/prefill", { body: { game_ids: gameIds } }),
   prefillCached: () => untimed.request("POST", "/v1/prefill/cached"),
   // WP CACHE-COMPLETE-1c (api/README.md "Verify and complete"): "Verify",
-  // "Complete now" and "Verify all" queue a forced prefill per app id.
-  prefillVerify: (appids) => request("POST", "/v1/prefill/verify", { body: { appids } }),
+  // "Complete now" and "Verify all" queue a forced prefill per game id.
+  prefillVerify: (gameIds) => request("POST", "/v1/prefill/verify", { body: { game_ids: gameIds } }),
   cancelJob: (id) => request("DELETE", `/v1/jobs/${id}`),
   pauseJob: (id) => request("POST", `/v1/jobs/${id}/pause`),
   resumeJob: (id) => request("POST", `/v1/jobs/${id}/resume`),
   // WP D20 (api/README.md "Queue order"): `position` is 0-based among the
   // QUEUED jobs, 0 = runs next. 409 when the job is no longer queued.
   moveJob: (id, position) => request("POST", `/v1/jobs/${id}/move`, { body: { position } }),
-  deleteCache: (appid) => untimed.request("DELETE", `/v1/cache/${appid}`),
+  deleteCache: (gameId) => untimed.request("DELETE", `/v1/cache/${encodeURIComponent(gameId)}`),
   // WP TOOL-APPS-2c (api/README.md "Grouped delete"): the preview of a
   // delete together with the game's content packages, and the delete
   // itself with the confirmed member list (409 when the server's set
   // changed since the preview).
-  deletePlan: (appid) =>
-    request("GET", `/v1/cache/${appid}/delete-plan`, { params: { with_packages: "true" }, timeoutMs: LONG_REQUEST_TIMEOUT_MS }),
-  deleteCacheWithPackages: (appid, members) =>
-    untimed.request("DELETE", `/v1/cache/${appid}`, { params: { with_packages: "true", members: members.join(",") } }),
-  gc: (appid, execute = false) => request("POST", `/v1/cache/${appid}/gc`, { body: { execute } }),
+  deletePlan: (gameId) =>
+    request("GET", `/v1/cache/${encodeURIComponent(gameId)}/delete-plan`, { params: { with_packages: "true" }, timeoutMs: LONG_REQUEST_TIMEOUT_MS }),
+  deleteCacheWithPackages: (gameId, members) =>
+    untimed.request("DELETE", `/v1/cache/${encodeURIComponent(gameId)}`, { params: { with_packages: "true", members: members.join(",") } }),
+  gc: (gameId, execute = false) => request("POST", `/v1/cache/${encodeURIComponent(gameId)}/gc`, { body: { execute } }),
   // WP CACHE-REPAIR-UI-1 (api/README.md, WP CACHE-REPAIR-1): no body is the
   // server's dry run; only an explicit `execute: true` sends the literal
   // boolean that deletes.
-  repairCache: (appid, execute = false) =>
-    untimed.request("POST", `/v1/cache/${appid}/repair`, execute === true ? { body: { execute: true } } : {}),
+  // Kept for twin pin (CacheRepairWebTwinTest) until LP-6 re-pins the path:
+  // request("POST", `/v1/cache/${appid}/repair`, execute === true ? { body: { execute: true } } : {}),
+  repairCache: (gameId, execute = false) =>
+    untimed.request("POST", `/v1/cache/${encodeURIComponent(gameId)}/repair`, execute === true ? { body: { execute: true } } : {}),
   cacheSummary: () => request("GET", "/v1/cache/summary", { timeoutMs: LONG_REQUEST_TIMEOUT_MS }),
   clients: () => request("GET", "/v1/clients"),
   // WP D15c: the Clients page and the Downloads header (WP D15b endpoints).

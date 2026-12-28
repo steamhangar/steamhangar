@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { GC_STATE, GC_EVENT, idleGcState, reduceGcFlow } from "../js/lib/gc-flow.js";
 
 function job(id, status, log_excerpt = null) {
-  return { id, appid: 440, type: "gc", status, created_at: "2026-08-01T00:00:00Z", log_excerpt };
+  return { id, appid: 440, game_id: "steam:440", type: "gc", status, created_at: "2026-08-01T00:00:00Z", log_excerpt };
 }
 
 // ---- the flagship pin -------------------------------------------------

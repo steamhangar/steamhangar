@@ -4354,3 +4354,18 @@ Notifications, tapping it opens the game.
 
 By hand in demo mode a delete takes 2.5 s (`DEMO_DELETE_MS`): delete a game,
 close the sheet, change the view, then open the bell panel.
+
+### WP LP-5 (v0.2.0): the web keys games by `game_id`
+
+Lists, maps, selections, data attributes and events use the server's
+`game_id` (`steam:620`, opaque). `appid` stays for texts, covers, the Steam
+store, the oracle and the order of equal names (`web/js/lib/game-id.js`).
+
+- `game-id.test.js` (new): request forms (encoded path, `game_ids`, exact
+  `members`), games without a `game_id` fail the poll and keep the last list,
+  stored app ids of older versions stay acknowledged, owned games meet vault
+  rows, the demo speaks both forms, and a source guard: no lookup or
+  comparison in `web/js` uses the bare app id.
+- Fixtures carry `game_id` where the server sends it and none where it does
+  not (owned games, `/v1/mapping`, `shared_with`), so a missed conversion
+  shows.

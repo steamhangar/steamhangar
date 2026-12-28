@@ -51,7 +51,7 @@ const STEAMID = "76561198042117903";
 
 function vaultGame(appid, overrides = {}) {
   return {
-    appid,
+    appid, game_id: `steam:${appid}`,
     name: `Vault ${appid}`,
     status: "done",
     last_prefill_at: "2026-09-01T00:00:00Z",
@@ -132,11 +132,11 @@ test("G1/G3: no owned list (null, [], or garbage) returns the vault list unchang
 
 test("G1: the 'Not cached' chip counts owned-only rows, 'All' shows everything", () => {
   const merged = mergeOwnedLibrary(VAULT, OWNED);
-  const counts = Object.fromEntries(chipCounts(merged, { query: "", liveJobsByAppid: new Map() }).map((c) => [c.key, c.count]));
+  const counts = Object.fromEntries(chipCounts(merged, { query: "", liveJobsByGameId: new Map() }).map((c) => [c.key, c.count]));
   assert.equal(counts.all, 5);
   assert.equal(counts.cached, 2);
   assert.equal(counts.none, 3, "20 (vault, not cached) + 40 + 50 (owned-only)");
-  assert.equal(visibleGames(merged, { query: "", filterKey: "all", liveJobsByAppid: new Map() }).length, 5);
+  assert.equal(visibleGames(merged, { query: "", filterKey: "all", liveJobsByGameId: new Map() }).length, 5);
 });
 
 test("countOwned counts DISTINCT valid appids", () => {
@@ -153,7 +153,7 @@ test("G2 MUTATION PIN: with the owned list loaded the header reads 'N owned · M
   const merged = mergeOwnedLibrary(VAULT, OWNED);
   const text = librarySubtitle({
     games: merged,
-    liveJobsByAppid: new Map(),
+    liveJobsByGameId: new Map(),
     owned: { status: OWNED_STATUS.READY, games: OWNED },
   });
   // N = 4 distinct owned appids (NOT merged.length 5, NOT the vault's 3);
@@ -163,7 +163,7 @@ test("G2 MUTATION PIN: with the owned list loaded the header reads 'N owned · M
 
 test("G2 MUTATION PIN: without a SteamID the header never says 'owned' — it counts the vault's own games", () => {
   for (const status of [OWNED_STATUS.UNSET, OWNED_STATUS.LOADING, OWNED_STATUS.ERROR]) {
-    const text = librarySubtitle({ games: VAULT, liveJobsByAppid: new Map(), owned: { status, games: [] } });
+    const text = librarySubtitle({ games: VAULT, liveJobsByGameId: new Map(), owned: { status, games: [] } });
     assert.equal(text, "3 games on the vault · 2 on the cache", `status ${status}`);
     assert.doesNotMatch(text, /owned/);
   }
@@ -174,7 +174,7 @@ test("G2 MUTATION PIN: without a SteamID the header never says 'owned' — it co
 });
 
 test("G2 MUTATION PIN: READY with 0 owned games (private profile) uses the vault wording, never '0 owned'", () => {
-  const text = librarySubtitle({ games: VAULT, liveJobsByAppid: new Map(), owned: { status: OWNED_STATUS.READY, games: [] } });
+  const text = librarySubtitle({ games: VAULT, liveJobsByGameId: new Map(), owned: { status: OWNED_STATUS.READY, games: [] } });
   assert.equal(text, "3 games on the vault · 2 on the cache");
 });
 
@@ -185,8 +185,8 @@ test("G2: the vault count excludes owned-only rows even if a merged list is pass
 });
 
 test("G2: a live download stops counting as 'on the cache' (same dispKind rule as the grid)", () => {
-  const live = new Map([[10, { appid: 10, status: "running", type: "prefill" }]]);
-  const text = librarySubtitle({ games: VAULT, liveJobsByAppid: live, owned: { status: OWNED_STATUS.UNSET, games: [] } });
+  const live = new Map([["steam:10", { appid: 10, game_id: "steam:10", status: "running", type: "prefill" }]]);
+  const text = librarySubtitle({ games: VAULT, liveJobsByGameId: live, owned: { status: OWNED_STATUS.UNSET, games: [] } });
   assert.equal(text, "3 games on the vault · 1 on the cache");
 });
 
@@ -255,7 +255,7 @@ test("G4 MUTATION PIN: a picked owned-only game is never a bulk download target,
   assert.deepEqual(cls.needsDownload.map((g) => g.appid), [20]);
   assert.deepEqual(cls.notOnVault.map((g) => g.appid), [40, 50]);
   const plan = buildBulkDownloadPlan(cls, picked.length);
-  assert.deepEqual(plan.primaryTargets, [20]);
+  assert.deepEqual(plan.primaryTargets, ["steam:20"]);
   assert.equal(plan.primaryLabel, "Download 1 of 3");
   assert.equal(plan.note, "2 games not on the vault yet — open each one to download.");
   assert.doesNotMatch(plan.note, /already cached/, "owned-only picks are not 'already cached'");
@@ -274,7 +274,7 @@ test("G4: cached + owned-only picks -> no 'Every selected game is current' claim
   const picked = [vaultGame(10), ownedOnlyRow({ appid: 40, name: "x" })];
   const plan = buildBulkDownloadPlan(classifyBulkSelection(picked, []), 2);
   assert.equal(plan.primaryEnabled, false);
-  assert.deepEqual(plan.secondaryTargets, [10]);
+  assert.deepEqual(plan.secondaryTargets, ["steam:10"]);
   assert.doesNotMatch(plan.note, /Every selected game is current/);
   assert.match(plan.note, /1 game not on the vault yet/);
 });

@@ -65,11 +65,11 @@ export function buildIntroNodes(subject, plan, { many = false } = {}) {
  * The multiPlan preview under the intro: a "no shared depots" line, or the
  * shared-depot list with a freed/kept total.
  * @param {object} plan `buildMultiPlan` result
- * @param {Map<number, object>} gamesByAppid
- * @param {(appids: number[], gamesByAppid: Map<number, object>) => string} namesFor
+ * @param {Map<string, object>} gamesByGameId
+ * @param {(gameIds: string[], gamesByGameId: Map<string, object>) => string} namesFor
  * @returns {HTMLElement[]}
  */
-export function buildPlanNodes(plan, gamesByAppid, namesFor) {
+export function buildPlanNodes(plan, gamesByGameId, namesFor) {
   const freedText = formatBytesGB(plan.freedBytes) || "0 GB";
   const occupiedText = formatBytesGB(plan.occupiedBytes) || "0 GB";
   if (plan.sharedRows.length === 0) {
@@ -85,10 +85,10 @@ export function buildPlanNodes(plan, gamesByAppid, namesFor) {
     let why;
     if (row.free) {
       why = row.others.length
-        ? `no cached co-owner — ${namesFor(row.others, gamesByAppid)} ${row.others.length > 1 ? "are" : "is"} not cached`
+        ? `no cached co-owner — ${namesFor(row.others, gamesByGameId)} ${row.others.length > 1 ? "are" : "is"} not cached`
         : "every game mapping this depot is in this selection";
     } else {
-      why = `${namesFor(row.holderAppids, gamesByAppid)} still cached`;
+      why = `${namesFor(row.holderGameIds, gamesByGameId)} still cached`;
     }
     li.append(
       el("span", "did", String(row.depotid)),

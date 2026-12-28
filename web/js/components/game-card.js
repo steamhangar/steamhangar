@@ -141,7 +141,7 @@ import {
 
 /** The exact string library.js's `GET /v1/games` tick handler
  * (js/lib/render-plan.js's `planGamesUpdate`) compares against a live
- * card's `data-dk` to decide whether that appid can be PATCHED in place or
+ * card's `data-dk` to decide whether that game_id can be PATCHED in place or
  * needs a full rebuild (round-7 rule — see render-plan.js's header). */
 export function cardStructuralKey(game, liveJob) {
   return dispKind(game, liveJob);
@@ -587,10 +587,10 @@ function cardAccessibleLabel(game, kind, failedCount = 0) {
  *   liveJob?: object,
  *   picked: boolean,
  *   selecting: boolean,
- *   onOpen: (appid: number) => void,
- *   onLongPress: (appid: number) => void,
- *   onToggle: (appid: number) => void,
- *   onAction: (appid: number, actionType: string) => void,
+ *   onOpen: (gameId: string) => void,
+ *   onLongPress: (gameId: string) => void,
+ *   onToggle: (gameId: string) => void,
+ *   onAction: (gameId: string, actionType: string) => void,
  *   failedPackageCount?: number,
  * }} ctx `failedPackageCount` (WP TOOL-APPS-2c): how many of a group
  *   card's packages failed (lib/content-groups.js `failedPackages`).
@@ -606,7 +606,7 @@ export function buildCard(game, ctx) {
   // WP API-FIX-4: a Steam tool app is shown muted (css/app.css `.card.tool`),
   // not hidden — it is real and installed, just never downloaded on its own.
   card.className = "card" + (picked ? " picked" : "") + (isToolApp(game) ? " tool" : "");
-  card.dataset.appid = String(game.appid);
+  card.dataset.gameId = game.game_id;
   card.dataset.dk = kind;
   const display = cardDisplay(game, kind, STATUS_LABEL); // WP UPD-6 + CACHE-COMPLETE-1c
   card.dataset.ck = display.key;
@@ -685,7 +685,7 @@ export function buildCard(game, ctx) {
     clearPress();
     pressTimer = setTimeout(() => {
       longFired = true;
-      onLongPress(game.appid);
+      onLongPress(game.game_id);
     }, 420);
   };
   card.addEventListener("mousedown", startPress);
@@ -695,15 +695,15 @@ export function buildCard(game, ctx) {
   }
   card.addEventListener("contextmenu", (e) => {
     e.preventDefault();
-    onLongPress(game.appid);
+    onLongPress(game.game_id);
   });
   card.addEventListener("click", () => {
     if (longFired) {
       longFired = false;
       return;
     }
-    if (selecting) onToggle(game.appid);
-    else onOpen(game.appid);
+    if (selecting) onToggle(game.game_id);
+    else onOpen(game.game_id);
   });
   card.addEventListener("keydown", (e) => {
     // Only the card itself: Enter/Space on the nested quick-action button
@@ -711,8 +711,8 @@ export function buildCard(game, ctx) {
     if (e.target !== card) return;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      if (selecting) onToggle(game.appid);
-      else onOpen(game.appid);
+      if (selecting) onToggle(game.game_id);
+      else onOpen(game.game_id);
     }
   });
 
@@ -726,7 +726,7 @@ export function buildCard(game, ctx) {
       el.addEventListener("touchstart", (e) => e.stopPropagation(), { passive: true });
       el.addEventListener("click", (e) => {
         e.stopPropagation();
-        onAction(game.appid, action.type);
+        onAction(game.game_id, action.type);
       });
     }
   }

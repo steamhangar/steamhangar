@@ -30,7 +30,13 @@ import { demoDelayMs, DEMO_DELETE_MS } from "../js/demo-data.js";
 
 const GIB = 1_073_741_824;
 const flush = () => new Promise((r) => setImmediate(r));
-const item = (appid, name = `Game ${appid}`, members = null) => ({ appid, name, members });
+const sid = (appid) => `steam:${appid}`;
+const item = (appid, name = `Game ${appid}`, members = null) => ({
+  appid,
+  game_id: sid(appid),
+  name,
+  members: members && members.map(sid),
+});
 const ok = (gib, failed = []) => ({ total_bytes_freed: gib * GIB, failed });
 const conflict = (detail) => new ApiError(ERROR_KINDS.VALIDATION, "DELETE failed (409)", { status: 409, detail });
 const changed = () => conflict({ message: "differ", server_members: [20, 21], confirmed_members: [20] });
@@ -63,52 +69,52 @@ function rig() {
 test("single: marked synchronously, the entry comes with the answer, the mark goes only after fresh data", async () => {
   const { deletes, sent, refreshes, log, results } = rig();
   deletes.start([item(10, "Emberreach")]);
-  assert.equal(deletes.isDeleting(10), true);
-  assert.deepEqual(log, [{ appids: [10], deleting: true }]);
+  assert.equal(deletes.isDeleting(sid(10)), true);
+  assert.deepEqual(log, [{ gameIds: ["steam:10"], deleting: true }]);
   assert.equal(sent.length, 1);
 
   sent[0].resolve(ok(2));
   await flush();
   assert.deepEqual(results, [
-    [{ key: "delete:10", appid: 10, name: "Emberreach", type: "delete_finished", bytes: 2 * GIB, text: "Freed 2.0 GB." }],
+    [{ key: "delete:steam:10", appid: 10, game_id: "steam:10", name: "Emberreach", type: "delete_finished", bytes: 2 * GIB, text: "Freed 2.0 GB." }],
   ]);
-  assert.equal(deletes.isDeleting(10), true, "answered, but the games list is not fresh yet");
+  assert.equal(deletes.isDeleting(sid(10)), true, "answered, but the games list is not fresh yet");
   assert.deepEqual(refreshes[0].opts, { orError: false });
 
   refreshes[0].resolve();
   await flush();
-  assert.equal(deletes.isDeleting(10), false);
-  assert.deepEqual(log[1], { appids: [10], deleting: false });
+  assert.equal(deletes.isDeleting(sid(10)), false);
+  assert.deepEqual(log[1], { gameIds: ["steam:10"], deleting: false });
 });
 
 test("grouped: every member is marked, one request carries the confirmed list", async () => {
   const { deletes, sent, refreshes } = rig();
   deletes.start([item(20, "Starfall", [20, 21, 22])]);
-  assert.deepEqual([20, 21, 22, 23].map(deletes.isDeleting), [true, true, true, false]);
-  assert.deepEqual(sent.map((s) => s.item.members), [[20, 21, 22]]);
+  assert.deepEqual([20, 21, 22, 23].map(sid).map(deletes.isDeleting), [true, true, true, false]);
+  assert.deepEqual(sent.map((s) => s.item.members), [[20, 21, 22].map(sid)]);
   sent[0].resolve(ok(1));
   await flush();
   refreshes[0].resolve();
   await flush();
-  assert.deepEqual([20, 21, 22].map(deletes.isDeleting), [false, false, false]);
+  assert.deepEqual([20, 21, 22].map(sid).map(deletes.isDeleting), [false, false, false]);
 });
 
 test("bulk: one request at a time in the confirmed order; a problem is reported at once, the successes at the end", async () => {
   const { deletes, sent, refreshes, results, log } = rig();
   const run = deletes.start([item(1), item(2), item(3)]);
-  assert.deepEqual([1, 2, 3].map(deletes.isDeleting), [true, true, true]);
-  assert.deepEqual([1, 2, 3].map(deletes.isQueued), [false, true, true]);
+  assert.deepEqual([1, 2, 3].map(sid).map(deletes.isDeleting), [true, true, true]);
+  assert.deepEqual([1, 2, 3].map(sid).map(deletes.isQueued), [false, true, true]);
   assert.deepEqual(sent.map((s) => s.item.appid), [1]);
 
   sent[0].resolve(ok(1));
   await flush();
   assert.deepEqual(sent.map((s) => s.item.appid), [1, 2]);
-  assert.deepEqual([2, 3].map(deletes.isQueued), [false, true]);
-  assert.deepEqual(log[1], { appids: [2], deleting: true }, "queued to running is a change");
+  assert.deepEqual([2, 3].map(sid).map(deletes.isQueued), [false, true]);
+  assert.deepEqual(log[1], { gameIds: ["steam:2"], deleting: true }, "queued to running is a change");
   assert.deepEqual(results, [], "a success waits for the summary");
   refreshes[0].resolve();
   await flush();
-  assert.deepEqual([1, 2, 3].map(deletes.isDeleting), [false, true, true]);
+  assert.deepEqual([1, 2, 3].map(sid).map(deletes.isDeleting), [false, true, true]);
 
   sent[1].reject(conflict("Prefill job 7 for app 2 is running."));
   await flush();
@@ -127,16 +133,16 @@ test("two separate deletes: the second waits as queued, a failure of the first d
   deletes.start([item(1)]);
   deletes.start([item(20, "Group", [20, 21])]);
   assert.deepEqual(sent.map((s) => s.item.appid), [1], "co-owners of a depot must not overlap");
-  assert.deepEqual([1, 20, 21].map(deletes.isQueued), [false, true, true]);
+  assert.deepEqual([1, 20, 21].map(sid).map(deletes.isQueued), [false, true, true]);
   await deletes.start([item(1), item(21)]);
 
   sent[0].reject(new Error("boom"));
   await flush();
   assert.deepEqual(sent.map((s) => s.item.appid), [1, 20], "running and waiting apps were not queued again");
-  assert.deepEqual([20, 21].map(deletes.isQueued), [false, false]);
+  assert.deepEqual([20, 21].map(sid).map(deletes.isQueued), [false, false]);
   refreshes[0].resolve();
   await flush();
-  assert.deepEqual([1, 20].map(deletes.isDeleting), [false, true]);
+  assert.deepEqual([1, 20].map(sid).map(deletes.isDeleting), [false, true]);
   assert.equal(deletes.hasActive(), true);
   sent[1].resolve(ok(1));
   await flush();
@@ -166,14 +172,14 @@ test("unsent: counts what waits, single deletes too, never the one on its way", 
 test("a refresh while a delete runs keeps the mark: rows are marked from the server's list every time", () => {
   const { deletes } = rig();
   deletes.start([item(1)]);
-  const first = [{ appid: 1, size_bytes: 5 }, { appid: 2, size_bytes: 5 }];
+  const first = [{ appid: 1, game_id: "steam:1", size_bytes: 5 }, { appid: 2, game_id: "steam:2", size_bytes: 5 }];
   const marked = markDeleting(first, deletes);
-  assert.deepEqual(marked[0], { appid: 1, size_bytes: 5, deleting: true });
+  assert.deepEqual(marked[0], { appid: 1, game_id: "steam:1", size_bytes: 5, deleting: true });
   assert.equal(marked[1], first[1]);
   assert.equal(first[0].deleting, undefined, "the store's row is untouched");
-  assert.equal(markDeleting([{ appid: 1, size_bytes: 6 }], deletes)[0].deleting, true);
+  assert.equal(markDeleting([{ appid: 1, game_id: "steam:1", size_bytes: 6 }], deletes)[0].deleting, true);
   deletes.start([item(2)]);
-  assert.deepEqual(markDeleting(first, deletes)[1], { appid: 2, size_bytes: 5, deleting: true, deleteQueued: true });
+  assert.deepEqual(markDeleting(first, deletes)[1], { appid: 2, game_id: "steam:2", size_bytes: 5, deleting: true, deleteQueued: true });
 });
 
 test("texts: partial result, the 409 variants, no answer, any other error", () => {
@@ -254,7 +260,7 @@ test("announcement: a problem is a warning toast, a success only a line for scre
 
 test("the mark in the UI's decisions: word, quick action, group card, bulk bar, structural keys", () => {
   const labels = { cached: "Current", none: "Not cached" };
-  const row = { appid: 1, name: "A", status: "done", size_bytes: 5, cache_complete_pct: 100 };
+  const row = { appid: 1, game_id: "steam:1", name: "A", status: "done", size_bytes: 5, cache_complete_pct: 100 };
   const del = { ...row, deleting: true };
   for (const kind of ["cached", "none", "error"]) {
     assert.deepEqual(cardDisplay(del, kind, labels), {
@@ -270,14 +276,14 @@ test("the mark in the UI's decisions: word, quick action, group card, bulk bar, 
   assert.equal(statusAction({ ...del, size_bytes: null }, undefined, false), null, "no download while deleting");
   assert.equal(statusAction({ ...row, size_bytes: null }, undefined, false).type, "download");
 
-  const pkg = { appid: 2, parent_appid: 1, status: "error", size_bytes: null };
+  const pkg = { appid: 2, game_id: "steam:2", parent_appid: 1, parent_game_id: "steam:1", status: "error", size_bytes: null };
   assert.equal(groupGames([row, { ...pkg, deleting: true }]).rows[0].deleting, true, "any member marks the card");
-  const groupOf = (parent, child) => groupGames([parent, { ...child, appid: 2, parent_appid: 1 }]).rows[0].deleteQueued;
+  const groupOf = (parent, child) => groupGames([parent, { ...child, appid: 2, game_id: "steam:2", parent_appid: 1, parent_game_id: "steam:1" }]).rows[0].deleteQueued;
   assert.equal(groupOf(queued, queued), true);
   assert.equal(groupOf(del, queued), undefined, "one member running: the card is running");
   assert.equal("deleting" in groupGames([row, pkg]).rows[0], false);
 
-  assert.deepEqual(classifyBulkDeleteEligibility([row, { ...del, appid: 3 }], []).map((g) => g.appid), [1]);
+  assert.deepEqual(classifyBulkDeleteEligibility([row, { ...del, appid: 3, game_id: "steam:3" }], []).map((g) => g.appid), [1]);
   const c = classifyBulkSelection([del], []);
   assert.deepEqual([c.deleting.length, c.current.length, c.needsDownload.length], [1, 0, 0]);
   const plan = buildBulkDownloadPlan(c, 1);
@@ -287,8 +293,8 @@ test("the mark in the UI's decisions: word, quick action, group card, bulk bar, 
   assert.equal(buildDetailStructuralKey({ ...key, deleting: false }), buildDetailStructuralKey(key));
   assert.notEqual(buildDetailStructuralKey({ ...key, deleting: true }), buildDetailStructuralKey(key));
   const lookups = { liveJobFor: () => undefined, trackedJobFor: () => undefined };
-  assert.equal(packagesStructuralKey([pkg], lookups), "2:error:1");
-  assert.equal(packagesStructuralKey([{ ...pkg, deleting: true }], lookups), "2:error:0:x", "no Retry while deleting");
+  assert.equal(packagesStructuralKey([pkg], lookups), "steam:2:error:1");
+  assert.equal(packagesStructuralKey([{ ...pkg, deleting: true }], lookups), "steam:2:error:0:x", "no Retry while deleting");
 });
 
 test("demo mode: only the cache delete takes a visible while", () => {

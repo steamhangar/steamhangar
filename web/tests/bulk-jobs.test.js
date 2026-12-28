@@ -24,7 +24,7 @@ import {
   WORDING,
 } from "../js/lib/bulk-jobs.js";
 
-const job = (id, status, extra = {}) => ({ id, appid: 1000 + id, type: "prefill", status, stop_request: null, ...extra });
+const job = (id, status, extra = {}) => ({ id, appid: 1000 + id, game_id: `steam:${1000 + id}`, type: "prefill", status, stop_request: null, ...extra });
 const ids = (list) => list.map((j) => j.id);
 const httpError = (status, detail) => Object.assign(new Error(detail), { status, detail });
 

@@ -17,7 +17,7 @@
  * `GET /v1/games` plus the STRUCTURAL key currently painted on each visible
  * card (`data-dk`, written by `components/game-card.js`'s `buildCard`/
  * `cardStructuralKey`) and a function to compute a game's CURRENT
- * structural key, decide which appids can be patched in place (structural
+ * structural key, decide which game ids can be patched in place (structural
  * key unchanged — only volatile text, e.g. a GB size, may have moved) and
  * which must be rebuilt (structural key changed — a real status
  * transition, so the animated node legitimately needs to change shape).
@@ -28,20 +28,20 @@
 
 /**
  * @param {{isFirst: boolean, added: object[], updated: {prev: object, curr: object}[], removed: object[]}} diff
- *   `diffByKey`'s result for the `GET /v1/games` snapshot (keyed by appid).
- * @param {Map<number, string>} currentCardKeys appid -> the `data-dk` value
- *   currently painted on that appid's card, for every card ON SCREEN right
- *   now (an appid missing from this map is not currently rendered — e.g.
+ *   `diffByKey`'s result for the `GET /v1/games` snapshot (keyed by game_id).
+ * @param {Map<string, string>} currentCardKeys game_id -> the `data-dk` value
+ *   currently painted on that game_id's card, for every card ON SCREEN right
+ *   now (a game_id missing from this map is not currently rendered — e.g.
  *   filtered out by search/chip — and is therefore never patched/rebuilt
  *   by this plan; nothing to touch).
  * @param {(game: object) => string} computeKey the CURRENT structural key
  *   for a game row (`components/game-card.js`'s `cardStructuralKey`,
  *   supplied by the caller so this module stays independent of
  *   `game-status.js`'s live-job bookkeeping).
- * @returns {{full: boolean, patch: number[], rebuild: number[]}}
+ * @returns {{full: boolean, patch: string[], rebuild: string[]}}
  *   `full: true` means "fall back to a full re-render", and `patch`/
  *   `rebuild` are meaningless in that case. Otherwise `patch` and
- *   `rebuild` are disjoint appid lists.
+ *   `rebuild` are disjoint game_id lists.
  */
 export function planGamesUpdate(diff, currentCardKeys, computeKey) {
   if (!diff || diff.isFirst) {
@@ -62,13 +62,13 @@ export function planGamesUpdate(diff, currentCardKeys, computeKey) {
   const patch = [];
   const rebuild = [];
   for (const { curr } of diff.updated || []) {
-    if (!currentCardKeys.has(curr.appid)) continue; // not on screen right now
+    if (!currentCardKeys.has(curr.game_id)) continue; // not on screen right now
     const newKey = computeKey(curr);
-    const paintedKey = currentCardKeys.get(curr.appid);
+    const paintedKey = currentCardKeys.get(curr.game_id);
     if (newKey === paintedKey) {
-      patch.push(curr.appid);
+      patch.push(curr.game_id);
     } else {
-      rebuild.push(curr.appid);
+      rebuild.push(curr.game_id);
     }
   }
   return { full: false, patch, rebuild };

@@ -143,21 +143,21 @@ export function lastUpdateCheckAt(game) {
  * otherwise name every game at once.
  * @param {object[] | null | undefined} games `GET /v1/games` rows
  * @param {{nowMs?: number}} [opts]
- * @returns {Array<{appid: number, days: number}>}
+ * @returns {Array<{game_id: string, days: number}>}
  */
 export function staleUpdateChecks(games, { nowMs = Date.now() } = {}) {
   const list = Array.isArray(games) ? games : [];
   const out = [];
   for (const g of list) {
-    if (!g || typeof g.appid !== "number") continue;
+    if (!g || typeof g.game_id !== "string") continue;
     if (g.tool_app === true || g.owned_only === true) continue;
     if (!(typeof g.size_bytes === "number" && g.size_bytes > 0)) continue;
     const days = daysSince(lastUpdateCheckAt(g), nowMs);
     if (days === null || days < UPDATE_CHECK_DUE_DAYS) continue;
-    out.push({ appid: g.appid, days });
+    out.push({ g, days });
   }
-  out.sort((a, b) => b.days - a.days || a.appid - b.appid);
-  return out;
+  out.sort((a, b) => b.days - a.days || a.g.appid - b.g.appid);
+  return out.map(({ g, days }) => ({ game_id: g.game_id, days }));
 }
 
 /** At most this many game names are spelled out in the notification. */
@@ -182,8 +182,8 @@ const HINT_SUFFIX = Object.freeze({
 
 /**
  * Title and text of the "update check due" notification.
- * @param {Array<{appid: number, days: number}>} items from {@link staleUpdateChecks}
- * @param {(appid: number) => string} nameFor
+ * @param {Array<{game_id: string, days: number}>} items from {@link staleUpdateChecks}
+ * @param {(gameId: string) => string} nameFor
  * @param {string} [hint] one of {@link UPDATE_CHECK_HINT}; only AVAILABLE
  *   points at the "Check updates" button (no target otherwise).
  * @returns {{title: string, text: string}}
@@ -191,10 +191,10 @@ const HINT_SUFFIX = Object.freeze({
 export function updateCheckDueWording(items, nameFor, hint = UPDATE_CHECK_HINT.NONE) {
   const suffix = HINT_SUFFIX[hint] ?? "";
   if (items.length === 1) {
-    const { appid, days } = items[0];
-    return { title: nameFor(appid), text: `Last checked for updates ${days} days ago.${suffix}` };
+    const { game_id: gameId, days } = items[0];
+    return { title: nameFor(gameId), text: `Last checked for updates ${days} days ago.${suffix}` };
   }
-  const names = items.slice(0, UPDATE_CHECK_DUE_MAX_NAMES).map((i) => nameFor(i.appid));
+  const names = items.slice(0, UPDATE_CHECK_DUE_MAX_NAMES).map((i) => nameFor(i.game_id));
   const more = items.length - names.length;
   const listed = more > 0 ? `${names.join(", ")} and ${more} more` : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
   return {

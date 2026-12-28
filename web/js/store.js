@@ -365,7 +365,7 @@ export function createPollingStore({
 
   const gamesLoop = new ResourceLoop({
     fetcher: () => apiClient.games(),
-    keyFn: (g) => g.appid,
+    keyFn: (g) => g.game_id,
     getIntervalMs: () => intervals.gamesMs,
     backoffOptions: backoffOptions ?? storeRetryBackoff(intervals.gamesMs),
     onTick: ({ prev, curr, diff }) => {

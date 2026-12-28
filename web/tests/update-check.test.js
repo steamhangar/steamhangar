@@ -127,11 +127,11 @@ test("OLD-SERVER-FALLBACK-1: no 'unsupported' phase and no field probe are left"
 });
 
 test("updateFlagsChanged: a flip either way is a change; any other field drift is not", () => {
-  const row = (u, size = 1) => ({ appid: 1, update_available: u, size_bytes: size });
+  const row = (u, size = 1) => ({ appid: 1, game_id: "steam:1", update_available: u, size_bytes: size });
   assert.equal(updateFlagsChanged({ updated: [{ prev: row(false), curr: row(true) }] }), true);
   assert.equal(updateFlagsChanged({ updated: [{ prev: row(true), curr: row(false) }] }), true);
   assert.equal(updateFlagsChanged({ updated: [{ prev: row(true, 1), curr: row(true, 2) }] }), false);
-  assert.equal(updateFlagsChanged({ updated: [{ prev: { appid: 1 }, curr: row(false) }] }), false, "missing -> false is no visible change");
+  assert.equal(updateFlagsChanged({ updated: [{ prev: { appid: 1, game_id: "steam:1" }, curr: row(false) }] }), false, "missing -> false is no visible change");
   assert.equal(updateFlagsChanged(null), false);
 });
 

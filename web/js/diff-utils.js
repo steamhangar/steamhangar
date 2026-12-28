@@ -23,7 +23,7 @@
  *   distinct from "the server returned zero items", which is `[]`).
  * @param {T[] | null | undefined} currList Current snapshot.
  * @param {(item: T) => string | number} keyFn Stable identity key for one item
- *   (e.g. `(j) => j.id`, `(g) => g.appid`, `(c) => c.client_id`).
+ *   (e.g. `(j) => j.id`, `(g) => g.game_id`, `(c) => c.client_id`).
  * @returns {{
  *   added: T[],
  *   updated: {prev: T, curr: T}[],

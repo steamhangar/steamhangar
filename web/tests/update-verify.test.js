@@ -36,7 +36,7 @@ const webDir = path.join(__dirname, "..");
 const T = "2026-10-09T08:00:00Z";
 function game(over = {}) {
   return {
-    appid: 440,
+    appid: 440, game_id: "steam:440",
     name: "Aurora Cascade",
     status: "running",
     last_prefill_at: null,
@@ -53,7 +53,7 @@ function game(over = {}) {
 const fresh = (over = {}) => game({ last_prefill_at: null, needs_force: true, ...over });
 const refresh = (over = {}) => game({ last_prefill_at: T, needs_force: false, size_bytes: 5e9, ...over });
 const reverify = (over = {}) => game({ last_prefill_at: T, needs_force: true, size_bytes: 5e9, ...over });
-const job = (status, over = {}) => ({ id: 7, appid: 440, type: "prefill", status, stop_request: null, ...over });
+const job = (status, over = {}) => ({ id: 7, appid: 440, game_id: "steam:440", type: "prefill", status, stop_request: null, ...over });
 
 // ---------------------------------------------------------------------
 // lib/game-status.js
@@ -115,9 +115,9 @@ test("words and icon kinds: Updating / Verifying from STATUS_LABEL, icon kind pa
 });
 
 test("library filters: an Updating/Verifying game is under Downloading, not under Cached", () => {
-  const games = [refresh({ appid: 1 }), reverify({ appid: 2 }), refresh({ appid: 3, status: "done" })];
-  const liveJobsByAppid = new Map([[1, job("running", { appid: 1 })], [2, job("running", { appid: 2 })]]);
-  const keys = (filterKey) => visibleGames(games, { query: "", filterKey, liveJobsByAppid }).map((g) => g.appid);
+  const games = [refresh({ appid: 1, game_id: "steam:1" }), reverify({ appid: 2, game_id: "steam:2" }), refresh({ appid: 3, game_id: "steam:3", status: "done" })];
+  const liveJobsByGameId = new Map([["steam:1", job("running", { appid: 1, game_id: "steam:1" })], ["steam:2", job("running", { appid: 2, game_id: "steam:2" })]]);
+  const keys = (filterKey) => visibleGames(games, { query: "", filterKey, liveJobsByGameId }).map((g) => g.appid);
   assert.deepEqual(keys("downloading"), [1, 2]);
   assert.deepEqual(keys("cached"), [3]);
 });

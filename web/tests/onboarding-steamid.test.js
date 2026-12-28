@@ -74,7 +74,7 @@ function freshServer() {
     source: "default",
     envOnly: false,
     ownedStatus: 200,
-    ownedGames: [{ appid: 40, name: "Owned Forty" }],
+    ownedGames: [{ appid: 40, game_id: "steam:40", name: "Owned Forty" }],
     /** When set, owned-games answers only after this promise resolves. */
     ownedGate: null,
     patchStatus: 200,

@@ -3,16 +3,16 @@
  * ADR-0022; api/README.md "Content packages").
  *
  * `GET /v1/games` stays a flat list (decision Q2 A): since WP TOOL-APPS-2a a
- * row may carry `parent_appid` (the TOP-LEVEL game it is a content package
+ * row may carry `parent_game_id` (the TOP-LEVEL game it is a content package
  * of, already resolved server-side, one level) and `app_type`. This module
  * groups that list for the Library. Pure: no DOM, no fetch.
  *
  * Rules (ADR-0022 §2/§3, user decisions Q3 B variant and Q4 A):
- * - A row is a package of a group only when its `parent_appid` names ANOTHER
+ * - A row is a package of a group only when its `parent_game_id` names ANOTHER
  *   row of the same list that is itself top-level. A package whose parent is
  *   not in the list, a self reference, a parent that is itself a package, a
  *   tool app (`tool_app`) or an owned-only row stays an ordinary card. A
- *   null `parent_appid` means ungrouped.
+ *   null `parent_game_id` means ungrouped.
  * - The group card is the parent's own row plus: `packages` (the raw child
  *   rows), `update_available` true when the parent or any package has it,
  *   `installed_on` the union by client id. The group's size is the server's
@@ -27,10 +27,10 @@
 
 import { dispKind, KIND, hasVisibleCacheContent, isToolApp } from "./game-status.js";
 
-/** The parent app id a row names, or null (missing, malformed, self). */
-export function parentAppidOf(game) {
-  const p = game?.parent_appid;
-  if (!Number.isInteger(p) || p < 1 || p === game.appid) return null;
+/** The parent game id a row names, or null (missing, malformed, self). */
+export function parentGameIdOf(game) {
+  const p = game?.parent_game_id;
+  if (typeof p !== "string" || !p || p === game.game_id) return null;
   return p;
 }
 
@@ -41,7 +41,7 @@ function canBePackage(game) {
 
 /** Whether a row can be the parent of a group. */
 function canBeParent(game) {
-  return !!game && game.owned_only !== true && !isToolApp(game) && parentAppidOf(game) === null;
+  return !!game && game.owned_only !== true && !isToolApp(game) && parentGameIdOf(game) === null;
 }
 
 /**
@@ -75,32 +75,32 @@ function deletingMark(members) {
  * @param {object[]} games the merged library rows (vault rows plus owned-only rows)
  * @returns {{
  *   rows: object[],
- *   parentOf: Map<number, number>,
+ *   parentOf: Map<string, string>,
  * }} `rows` in the input order with packages removed and parents replaced
- *   by their group row; `parentOf` maps each grouped package appid to its
- *   parent appid.
+ *   by their group row; `parentOf` maps each grouped package game_id to its
+ *   parent game_id.
  */
 export function groupGames(games) {
   const list = Array.isArray(games) ? games : [];
-  const byAppid = new Map();
-  for (const g of list) if (g && !byAppid.has(g.appid)) byAppid.set(g.appid, g);
+  const byGameId = new Map();
+  for (const g of list) if (g && !byGameId.has(g.game_id)) byGameId.set(g.game_id, g);
 
   const packagesByParent = new Map();
   const parentOf = new Map();
   for (const g of list) {
-    const p = parentAppidOf(g);
+    const p = parentGameIdOf(g);
     if (p === null || !canBePackage(g)) continue;
-    const parent = byAppid.get(p);
+    const parent = byGameId.get(p);
     if (!canBeParent(parent)) continue;
     if (!packagesByParent.has(p)) packagesByParent.set(p, []);
     packagesByParent.get(p).push(g);
-    parentOf.set(g.appid, p);
+    parentOf.set(g.game_id, p);
   }
 
   const rows = [];
   for (const g of list) {
-    if (parentOf.has(g.appid)) continue;
-    const packages = packagesByParent.get(g.appid);
+    if (parentOf.has(g.game_id)) continue;
+    const packages = packagesByParent.get(g.game_id);
     if (!packages) {
       rows.push(g);
       continue;
@@ -134,9 +134,9 @@ export function displaySizeBytes(game) {
 }
 
 /** Packages of a group that show as Failed (module header). */
-export function failedPackages(game, liveJobsByAppid) {
+export function failedPackages(game, liveJobsByGameId) {
   if (!isGroup(game)) return [];
-  return game.packages.filter((p) => dispKind(p, liveJobsByAppid?.get(p.appid)) === KIND.ERROR);
+  return game.packages.filter((p) => dispKind(p, liveJobsByGameId?.get(p.game_id)) === KIND.ERROR);
 }
 
 /** Whether a group (or plain row) has cache content anywhere in it. */
@@ -145,9 +145,9 @@ export function groupHasCacheContent(game) {
   return isGroup(game) && game.packages.some(hasVisibleCacheContent);
 }
 
-/** Every app id of a card: the parent, then its packages. */
-export function memberAppids(game) {
-  return isGroup(game) ? [game.appid, ...game.packages.map((p) => p.appid)] : [game.appid];
+/** Every game id of a card: the parent, then its packages. */
+export function memberGameIds(game) {
+  return isGroup(game) ? [game.game_id, ...game.packages.map((p) => p.game_id)] : [game.game_id];
 }
 
 /**
@@ -156,16 +156,16 @@ export function memberAppids(game) {
  * group selects parent + all children, each classified as it would be
  * ungrouped). Order: card order, parent before its packages; no duplicates.
  * @param {object[]} pickedRows display rows (group rows or plain rows)
- * @param {Map<number, object>} rawByAppid the ungrouped rows by appid
+ * @param {Map<string, object>} rawByGameId the ungrouped rows by game_id
  * @returns {object[]}
  */
-export function expandSelection(pickedRows, rawByAppid) {
+export function expandSelection(pickedRows, rawByGameId) {
   const out = [];
   const seen = new Set();
   for (const row of pickedRows) {
-    for (const id of memberAppids(row)) {
+    for (const id of memberGameIds(row)) {
       if (seen.has(id)) continue;
-      const raw = rawByAppid.get(id);
+      const raw = rawByGameId.get(id);
       if (!raw) continue;
       seen.add(id);
       out.push(raw);
@@ -176,9 +176,9 @@ export function expandSelection(pickedRows, rawByAppid) {
 
 /** The structural part of a group card (`data-gk`): package count and how
  * many failed. "" for a plain card. */
-export function groupCardKey(game, liveJobsByAppid) {
+export function groupCardKey(game, liveJobsByGameId) {
   if (!isGroup(game)) return "";
-  return `${game.packages.length}:${failedPackages(game, liveJobsByAppid).length}`;
+  return `${game.packages.length}:${failedPackages(game, liveJobsByGameId).length}`;
 }
 
 const plural = (n, one, many) => (n === 1 ? one : many);
@@ -225,10 +225,10 @@ export function shortPackageName(name, parentName) {
  * its own: "<parent name> · content <appid>" for a grouped package
  * (ADR-0022 §2), else null (the caller's usual fallback applies).
  * @param {object | undefined} game the app's raw row
- * @param {(appid: number) => string | null} parentTitle
+ * @param {(gameId: string) => string | null} parentTitle
  */
 export function contentPackageFallbackTitle(game, parentTitle) {
-  const p = parentAppidOf(game);
+  const p = parentGameIdOf(game);
   if (p === null) return null;
   const title = parentTitle(p);
   return title ? `${title} · content ${game.appid}` : null;

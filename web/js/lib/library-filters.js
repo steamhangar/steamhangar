@@ -70,8 +70,8 @@ export function matchesQuery(game, query) {
 }
 
 /** One filter chip: a stable key, its label, and a predicate over
- * `(game, liveJob, liveJobsByAppid)` where `liveJob` is this game's entry
- * from `indexLiveJobsByAppid` (undefined if none) and the map is the whole
+ * `(game, liveJob, liveJobsByGameId)` where `liveJob` is this game's entry
+ * from `indexLiveJobsByGameId` (undefined if none) and the map is the whole
  * index (a group's packages have jobs of their own). */
 export const FILTER_DEFS = Object.freeze([
   { key: "all", label: "All", predicate: () => true },
@@ -106,15 +106,15 @@ export function normalizeQuery(rawQuery) {
 
 /**
  * @param {object[]} games
- * @param {{query: string, filterKey: string, liveJobsByAppid: Map<number, object>}} ctx
+ * @param {{query: string, filterKey: string, liveJobsByGameId: Map<string, object>}} ctx
  *   `query` is expected already-normalized (normalizeQuery).
  * @returns {object[]} games matching BOTH the query and the active filter.
  */
-export function visibleGames(games, { query, filterKey, liveJobsByAppid }) {
+export function visibleGames(games, { query, filterKey, liveJobsByGameId }) {
   const filter = FILTER_BY_KEY.get(filterKey) || FILTER_BY_KEY.get("all");
   return games.filter((g) => {
     if (!matchesQuery(g, query)) return false;
-    return filter.predicate(g, liveJobsByAppid?.get(g.appid), liveJobsByAppid);
+    return filter.predicate(g, liveJobsByGameId?.get(g.game_id), liveJobsByGameId);
   });
 }
 
@@ -124,11 +124,11 @@ export function visibleGames(games, { query, filterKey, liveJobsByAppid }) {
  * always something the grid can actually produce").
  * @returns {{key: string, label: string, count: number}[]}
  */
-export function chipCounts(games, { query, liveJobsByAppid }) {
+export function chipCounts(games, { query, liveJobsByGameId }) {
   const inQuery = games.filter((g) => matchesQuery(g, query));
   return FILTER_DEFS.map((f) => ({
     key: f.key,
     label: f.label,
-    count: inQuery.filter((g) => f.predicate(g, liveJobsByAppid?.get(g.appid), liveJobsByAppid)).length,
+    count: inQuery.filter((g) => f.predicate(g, liveJobsByGameId?.get(g.game_id), liveJobsByGameId)).length,
   }));
 }

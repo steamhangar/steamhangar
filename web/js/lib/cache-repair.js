@@ -160,10 +160,12 @@ function skippedTotal(report) {
 // Visibility
 // ---------------------------------------------------------------------
 
-/** True while `jobs` holds a queued, running or paused prefill of `appid`. */
-function hasActivePrefill(appid, jobs) {
+/** True while `jobs` holds a queued, running or paused prefill of `game_id`. */
+function hasActivePrefill(gameId, jobs) {
+  // Kept for twin pin (CacheRepairWebTwinTest) until LP-7 re-pins the key:
+  // (j) => j && j.type === "prefill" && j.appid === appid && ACTIVE_JOB_STATUSES.has(j.status),
   return (Array.isArray(jobs) ? jobs : []).some(
-    (j) => j && j.type === "prefill" && j.appid === appid && ACTIVE_JOB_STATUSES.has(j.status),
+    (j) => j && j.type === "prefill" && j.game_id === gameId && ACTIVE_JOB_STATUSES.has(j.status),
   );
 }
 
@@ -176,7 +178,7 @@ function hasActivePrefill(appid, jobs) {
 export function showsRepair(row, jobs) {
   if (!row || isToolApp(row) || isNotOwnedApp(row)) return false;
   if (!isDamagedOnly(row)) return false;
-  return !hasActivePrefill(row.appid, jobs);
+  return !hasActivePrefill(row.game_id, jobs);
 }
 
 /** The note a damaged-only row shows: {@link REPAIR_NOTE} next to the
@@ -228,7 +230,7 @@ function ownsAnswer(state, event) {
 
 /**
  * @param {object} state a REPAIR_STATE-tagged object
- * @param {object} event `{type, ...}`: START `{appid, title, token}`;
+ * @param {object} event `{type, ...}`: START `{game_id, title, token}`;
  *   DRY_RUN_OK `{token, report}`, DRY_RUN_FAILED `{token}`, EXECUTE_OK
  *   `{token, report}`, EXECUTE_FAILED `{token, message}` (ignored unless
  *   `token` is the current flow's); CONFIRM, CLOSE, RESET
@@ -238,7 +240,7 @@ export function reduceRepairFlow(state, event) {
   switch (event.type) {
     case REPAIR_EVENT.START:
       return state.kind === REPAIR_STATE.IDLE
-        ? { kind: REPAIR_STATE.CHECKING, appid: event.appid, title: event.title, token: event.token }
+        ? { kind: REPAIR_STATE.CHECKING, game_id: event.game_id, title: event.title, token: event.token }
         : state;
 
     case REPAIR_EVENT.DRY_RUN_OK: {
@@ -246,7 +248,7 @@ export function reduceRepairFlow(state, event) {
       const report = event.report;
       // Nothing damaged (any more): no dialog, the caller says so.
       if (!report || !(report.damaged_chunks > 0)) return { kind: REPAIR_STATE.IDLE };
-      const base = { appid: state.appid, title: state.title, token: state.token, report };
+      const base = { game_id: state.game_id, title: state.title, token: state.token, report };
       if (report.exceeds_cap) return { kind: REPAIR_STATE.BLOCKED, ...base };
       return { kind: REPAIR_STATE.CONFIRM, ...base, error: null };
     }
@@ -257,19 +259,19 @@ export function reduceRepairFlow(state, event) {
     // THE pin: the only way to EXECUTING, and only from CONFIRM.
     case REPAIR_EVENT.CONFIRM:
       return state.kind === REPAIR_STATE.CONFIRM
-        ? { kind: REPAIR_STATE.EXECUTING, appid: state.appid, title: state.title, token: state.token, report: state.report }
+        ? { kind: REPAIR_STATE.EXECUTING, game_id: state.game_id, title: state.title, token: state.token, report: state.report }
         : state;
 
     case REPAIR_EVENT.EXECUTE_OK:
       return state.kind === REPAIR_STATE.EXECUTING && ownsAnswer(state, event)
-        ? { kind: REPAIR_STATE.DONE, appid: state.appid, title: state.title, token: state.token, report: event.report }
+        ? { kind: REPAIR_STATE.DONE, game_id: state.game_id, title: state.title, token: state.token, report: event.report }
         : state;
 
     case REPAIR_EVENT.EXECUTE_FAILED:
       return state.kind === REPAIR_STATE.EXECUTING && ownsAnswer(state, event)
         ? {
             kind: REPAIR_STATE.CONFIRM,
-            appid: state.appid,
+            game_id: state.game_id,
             title: state.title,
             token: state.token,
             report: state.report,

@@ -11,7 +11,7 @@ import { createCacheDeletes } from "./lib/cache-delete.js";
 
 export const cacheDeletes = createCacheDeletes({
   send: (item) =>
-    item.members ? api.deleteCacheWithPackages(item.appid, item.members) : api.deleteCache(item.appid),
+    item.members ? api.deleteCacheWithPackages(item.game_id, item.members) : api.deleteCache(item.game_id),
   refreshed: (opts) => {
     store.refresh("jobs", "cache");
     return store.refreshed("games", opts);

@@ -43,7 +43,7 @@ globalThis.window = {
 const pcs = (...ids) => ids.map((client_id) => ({ client_id, reported_at: "2026-10-14T08:00:00Z" }));
 function vaultGame(appid, name, overrides = {}) {
   return {
-    appid,
+    appid, game_id: `steam:${appid}`,
     name,
     status: "done",
     last_prefill_at: "2026-09-01T00:00:00Z",
@@ -99,7 +99,7 @@ const pressChip = (s, key) => {
   const el = chip(s, key);
   s.querySelector(".chips").dispatchEvent({ type: "click", target: { closest: () => el } });
 };
-const cardIds = (s) => s.querySelectorAll(".card").map((c) => Number(c.dataset.appid));
+const cardIds = (s) => s.querySelectorAll(".card").map((c) => Number(c.dataset.gameId.replace(/^steam:/, "")));
 
 test("the Library renders the chip with its count; pressing it shows only installed-but-not-cached cards", async () => {
   pathname = "/library";

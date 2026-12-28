@@ -91,7 +91,7 @@ export function diffJobsForNotifications(prevJobs, currJobs) {
         type: "job_finished",
         key: `job:${curr.id}:done`,
         jobId: curr.id,
-        appid: curr.appid,
+        game_id: curr.game_id,
         jobType: curr.type,
       });
     } else if (curr.status === "error") {
@@ -99,7 +99,7 @@ export function diffJobsForNotifications(prevJobs, currJobs) {
         type: "job_failed",
         key: `job:${curr.id}:error`,
         jobId: curr.id,
-        appid: curr.appid,
+        game_id: curr.game_id,
         jobType: curr.type,
       });
     }
@@ -139,7 +139,7 @@ export function diffJobsForNotifications(prevJobs, currJobs) {
  * zero-byte app.
  */
 export function diffGamesForNotifications(prevGames, currGames) {
-  const diff = diffByKey(prevGames, currGames, (g) => g.appid);
+  const diff = diffByKey(prevGames, currGames, (g) => g.game_id);
   const events = [];
   forEachTransition(diff, (prev, curr) => {
     const wasStale = prev ? prev.status === "stale" : false;
@@ -147,7 +147,8 @@ export function diffGamesForNotifications(prevGames, currGames) {
     if (!wasStale && curr.status === "stale" && hasCacheContent) {
       events.push({
         type: "update_ready",
-        key: `game:${curr.appid}:stale`,
+        key: `game:${curr.game_id}:stale`,
+        game_id: curr.game_id,
         appid: curr.appid,
         name: curr.name,
       });

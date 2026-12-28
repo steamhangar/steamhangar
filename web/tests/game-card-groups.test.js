@@ -20,7 +20,7 @@ const ctx = { picked: false, selecting: false, onOpen: noop, onLongPress: noop, 
 
 const GIB = 1_073_741_824;
 const row = (appid, over = {}) => ({
-  appid,
+  appid, game_id: `steam:${appid}`,
   name: `Game ${appid}`,
   status: "done",
   last_prefill_at: "2026-10-01T00:00:00Z",
@@ -34,8 +34,8 @@ const row = (appid, over = {}) => ({
 function group(groupSize) {
   const list = [
     row(100, { name: "Starfall Legion", ...(groupSize === undefined ? {} : { group_size_bytes: groupSize }) }),
-    row(101, { parent_appid: 100, size_bytes: 500_000_000 }),
-    row(102, { parent_appid: 100, status: "error", size_bytes: null }),
+    row(101, { parent_appid: 100, parent_game_id: "steam:100", size_bytes: 500_000_000 }),
+    row(102, { parent_appid: 100, parent_game_id: "steam:100", status: "error", size_bytes: null }),
   ];
   return groupGames(list).rows[0];
 }

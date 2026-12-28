@@ -36,7 +36,7 @@ globalThis.window = {
 
 const iso = (msAgo) => new Date(Date.now() - msAgo).toISOString().replace(/\.\d{3}Z$/, "Z");
 const job = (id, status) => ({
-  id, appid: 10 + id, type: "prefill", status, stop_request: null,
+  id, appid: 10 + id, game_id: `steam:${10 + id}`, type: "prefill", status, stop_request: null,
   created_at: iso(120_000), started_at: iso(90_000), finished_at: status === "running" ? null : iso(60_000),
 });
 const server = { deleteStatus: 200, deletes: [], historyFetches: 0, statsFetches: 0, jobs: [job(1, "running"), job(2, "done")] };

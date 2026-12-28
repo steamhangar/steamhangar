@@ -36,7 +36,7 @@ import { deleteAnnouncement } from "../lib/cache-delete.js";
 import { highlightJob } from "../views/downloads.js";
 import { openDetail } from "./game-detail-sheet.js";
 import { formatTimestamp } from "../lib/format.js";
-import { appTitle, ownedNamesByAppid } from "../lib/owned-library.js";
+import { appTitle, ownedNamesByGameId } from "../lib/owned-library.js";
 import { ownedLibrary } from "../owned-singleton.js";
 import {
   metaFor,
@@ -44,6 +44,7 @@ import {
   unreadCount,
   markAllRead,
   navigationTargetFor,
+  storedSeenGameIds,
   syncUpdateCheckDue,
   ackUpdateCheckDue,
   pruneUpdateCheckDueSeen,
@@ -52,7 +53,7 @@ import { staleUpdateChecks, updateCheckDueWording, UPDATE_CHECK_HINT } from "../
 import { currentUpdateCheckPhase } from "../views/library.js";
 import { UPDATE_PHASE } from "../lib/update-check.js";
 
-// WP WEB-FEAT-SUGGEST-2 review: the appids the user already saw in the
+// WP WEB-FEAT-SUGGEST-2 review: the game ids the user already saw in the
 // "update check due" entry survive a reload, so the same games do not raise
 // it as unread again (lib/notification-log.js syncUpdateCheckDue). Guarded:
 // reading localStorage itself throws with site data blocked (WEB-FIX-5).
@@ -60,8 +61,7 @@ const UPDATE_DUE_SEEN_KEY = "steamvault.updateCheckDueSeen";
 
 function readSeen() {
   try {
-    const parsed = JSON.parse(window.localStorage.getItem(UPDATE_DUE_SEEN_KEY) || "[]");
-    return Array.isArray(parsed) ? parsed.filter((a) => Number.isInteger(a)) : [];
+    return storedSeenGameIds(JSON.parse(window.localStorage.getItem(UPDATE_DUE_SEEN_KEY) || "[]"));
   } catch {
     return [];
   }
@@ -129,19 +129,19 @@ dialog.body.append(heading, intro, list, closeBtn);
 // WP WEB-FIX-4: vault name, then the owned-games list's name (an
 // owned-only game queued from its detail sheet has a vault row with no
 // name), then "App <id>" — lib/owned-library.js's appTitle.
-function gameNameFor(appid) {
+function gameNameFor(gameId) {
   const games = store.snapshot("games") || [];
-  const game = games.find((g) => g.appid === appid);
-  return appTitle(appid, game && game.name, ownedNamesByAppid(ownedLibrary.current().games).get(appid));
+  const game = games.find((g) => g.game_id === gameId);
+  return appTitle(gameId, game && game.name, ownedNamesByGameId(ownedLibrary.current().games).get(gameId));
 }
 
 function titleFor(entry) {
   switch (entry.type) {
     case "update_ready":
-      return entry.name || gameNameFor(entry.appid);
+      return entry.name || gameNameFor(entry.game_id);
     case "job_finished":
     case "job_failed":
-      return gameNameFor(entry.appid);
+      return gameNameFor(entry.game_id);
     case "bypass_suspected":
     case "bypass_resolved":
       return `Client ${entry.clientId}`;
@@ -152,7 +152,7 @@ function titleFor(entry) {
     case "delete_failed":
     case "delete_no_answer":
     case "delete_kept":
-      return entry.name || gameNameFor(entry.appid);
+      return entry.name || gameNameFor(entry.game_id);
     case "delete_bulk_finished":
     case "delete_bulk_kept":
     case "delete_bulk_problems":
@@ -289,7 +289,7 @@ function activate(entry) {
     // every other view it can be opened from) so closing the sheet leaves
     // the user somewhere sensible, then open it.
     navigateTo("library");
-    openDetail(target.appid, target.name || gameNameFor(target.appid));
+    openDetail(target, target.name || gameNameFor(target.game_id));
   } else {
     navigateTo("library");
   }

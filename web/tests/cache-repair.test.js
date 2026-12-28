@@ -54,7 +54,7 @@ import { ApiError, ERROR_KINDS } from "../js/errors.js";
 const MB = 1_048_576;
 const GB = 1_073_741_824;
 const row = (over = {}) => ({
-  appid: 40,
+  appid: 40, game_id: "steam:40",
   name: "Broken Bits",
   status: "done",
   size_bytes: 3 * GB,
@@ -62,7 +62,7 @@ const row = (over = {}) => ({
   cache_missing_chunks: 0,
   ...over,
 });
-const job = (appid, status, type = "prefill") => ({ id: 9, appid, type, status });
+const job = (appid, status, type = "prefill") => ({ id: 9, appid, game_id: `steam:${appid}`, type, status });
 
 // ---------------------------------------------------------------------
 // Visibility
@@ -107,7 +107,7 @@ test("repairNoteFor: the repair note, the not-owned reason, or nothing", () => {
 // ---------------------------------------------------------------------
 
 const plan = (over = {}) => ({
-  appid: 40,
+  appid: 40, game_id: "steam:40",
   mode: "dry-run",
   execute: false,
   damaged_chunks: 3,
@@ -121,16 +121,16 @@ const plan = (over = {}) => ({
 // Every answer event carries the token of the flow that sent the request.
 const ev = (type, extra = {}) => ({ type, token: 1, ...extra });
 function stateOf(kind) {
-  const base = { appid: 40, title: "Broken Bits", token: 1, report: plan() };
+  const base = { appid: 40, game_id: "steam:40", title: "Broken Bits", token: 1, report: plan() };
   if (kind === REPAIR_STATE.IDLE) return idleRepairState();
-  if (kind === REPAIR_STATE.CHECKING) return { kind, appid: 40, title: "Broken Bits", token: 1 };
+  if (kind === REPAIR_STATE.CHECKING) return { kind, appid: 40, game_id: "steam:40", title: "Broken Bits", token: 1 };
   return { kind, ...base, error: null };
 }
 
 test("flow: dry run -> confirm -> execute -> done", () => {
   let s = idleRepairState();
-  s = reduceRepairFlow(s, ev(REPAIR_EVENT.START, { appid: 40, title: "Broken Bits" }));
-  assert.deepEqual(s, { kind: REPAIR_STATE.CHECKING, appid: 40, title: "Broken Bits", token: 1 });
+  s = reduceRepairFlow(s, ev(REPAIR_EVENT.START, { game_id: "steam:40", title: "Broken Bits" }));
+  assert.deepEqual(s, { kind: REPAIR_STATE.CHECKING, game_id: "steam:40", title: "Broken Bits", token: 1 });
   s = reduceRepairFlow(s, ev(REPAIR_EVENT.DRY_RUN_OK, { report: plan() }));
   assert.equal(s.kind, REPAIR_STATE.CONFIRM);
   assert.equal(s.report.damaged_chunks, 3);
@@ -174,7 +174,7 @@ test("flow: a failed execute returns to CONFIRM with the message; CLOSE is ignor
 
 test("flow: START only from IDLE; stale answers are ignored", () => {
   const confirm = stateOf(REPAIR_STATE.CONFIRM);
-  assert.equal(reduceRepairFlow(confirm, ev(REPAIR_EVENT.START, { appid: 1, title: "x" })), confirm);
+  assert.equal(reduceRepairFlow(confirm, ev(REPAIR_EVENT.START, { game_id: "steam:1", title: "x" })), confirm);
   const idle = idleRepairState();
   assert.equal(reduceRepairFlow(idle, ev(REPAIR_EVENT.DRY_RUN_OK, { report: plan() })), idle);
   assert.equal(reduceRepairFlow(idle, ev(REPAIR_EVENT.EXECUTE_OK, { report: plan() })), idle);

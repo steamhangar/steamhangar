@@ -26,18 +26,18 @@ const {
 
 const GIB = 1_073_741_824;
 const pkg = (appid, over = {}) => ({
-  appid,
+  appid, game_id: `steam:${appid}`,
   name: `HELLDIVERS™ 2 - Pack ${appid}`,
   status: "done",
   last_prefill_at: "2026-10-01T00:00:00Z",
   size_bytes: 0.3 * GIB,
   installed_on: [],
   app_type: "dlc",
-  parent_appid: 1,
+  parent_appid: 1, parent_game_id: "steam:1",
   ...over,
 });
 const group = {
-  appid: 1,
+  appid: 1, game_id: "steam:1",
   name: "HELLDIVERS™ 2",
   packages: [
     pkg(11, { installed_on: [{ client_id: "pc-a", reported_at: "x" }] }),
@@ -64,7 +64,7 @@ test("lists every package: short visible name, full name for title and screen re
   assert.equal(el.querySelector("h4.sec").textContent, "Content packages");
   assert.equal(el.querySelector('[data-role="pkgtotal"]').textContent, "Total with content packages: 2.5 GB");
   const rows = el.querySelectorAll(".pkg-row");
-  assert.deepEqual(rows.map((r) => r.dataset.appid), ["11", "12", "13"]);
+  assert.deepEqual(rows.map((r) => r.dataset.gameId), ["steam:11", "steam:12", "steam:13"]);
   const first = rows[0];
   assert.equal(first.querySelector(".pkgname").textContent, "Pack 11");
   assert.equal(first.querySelector(".pkgname").getAttribute("aria-hidden"), "true");
@@ -80,17 +80,17 @@ test("MUTATION TARGET -- only the failed package offers 'Retry download', and it
   const { el, retried } = build();
   const buttons = el.querySelectorAll(".pkg-row button");
   assert.equal(buttons.length, 1);
-  const btn = el.querySelector('.pkg-row[data-appid="12"] button');
+  const btn = el.querySelector('.pkg-row[data-game-id="steam:12"] button');
   assert.equal(btn.textContent, "Retry download");
   assert.equal(btn.getAttribute("aria-label"), "Retry download — HELLDIVERS™ 2 - Pack 12");
-  assert.equal(el.querySelector('.pkg-row[data-appid="12"] .pkgstate').className, "pkgstate tx-error");
+  assert.equal(el.querySelector('.pkg-row[data-game-id="steam:12"] .pkgstate').className, "pkgstate tx-error");
   btn.dispatchEvent({ type: "click" });
   assert.deepEqual(retried, [12]);
 });
 
 test("no Retry while the failed package already has a job (queued, running or paused)", () => {
-  const queued = { id: 1, appid: 12, type: "prefill", status: "queued" };
-  const { el } = build({ trackedJobFor: (id) => (id === 12 ? queued : undefined) });
+  const queued = { id: 1, appid: 12, game_id: "steam:12", type: "prefill", status: "queued" };
+  const { el } = build({ trackedJobFor: (id) => (id === "steam:12" ? queued : undefined) });
   assert.equal(el.querySelectorAll(".pkg-row button").length, 0);
   assert.equal(offersPackageRetry(group.packages[1], undefined, undefined), true);
   assert.equal(offersPackageRetry(group.packages[0], undefined, undefined), false);
@@ -98,14 +98,14 @@ test("no Retry while the failed package already has a job (queued, running or pa
 
 test("structural key follows status and the Retry offer; patch keeps sizes and the total current", () => {
   const lookups = { liveJobFor: none, trackedJobFor: none };
-  assert.equal(packagesStructuralKey(group.packages, lookups), "11:cached:0,12:error:1,13:none:0");
+  assert.equal(packagesStructuralKey(group.packages, lookups), "steam:11:cached:0,steam:12:error:1,steam:13:none:0");
   const { el } = build({ groupSizeBytes: null });
   assert.equal(el.querySelector('[data-role="pkgtotal"]').hidden, true, "no total line while unknown");
   const grown = group.packages.map((p) => (p.appid === 11 ? { ...p, size_bytes: 0.5 * GIB } : p));
   patchPackagesSection(el, grown, 3 * GIB);
   assert.equal(el.querySelector('[data-role="pkgtotal"]').hidden, false);
   assert.equal(el.querySelector('[data-role="pkgtotal"]').textContent, "Total with content packages: 3.0 GB");
-  assert.match(el.querySelector('.pkg-row[data-appid="11"] .pkgfacts').textContent, /0\.5 GB/);
+  assert.match(el.querySelector('.pkg-row[data-game-id="steam:11"] .pkgfacts').textContent, /0\.5 GB/);
   assert.equal(packagesTotalText(null), null);
   assert.equal(packageFactsText(pkg(5, { app_type: "video", size_bytes: null })), "App 5 · Video");
 });
@@ -120,7 +120,7 @@ test("wiring: the detail sheet builds, patches and keys the packages section", (
   assert.match(fn("function render() {"), /buildPackagesSection\(group, \{[\s\S]*onRetry: retryPackage/);
   assert.match(fn("function patchVolatile() {"), /patchPackagesSection\(contentEl, group\.packages, group\.group_size_bytes\)/);
   assert.match(fn("function computeStructuralKey() {"), /packages: group \? packagesStructuralKey\(group\.packages, packageJobLookups\(\)\) : null/);
-  assert.match(fn("async function retryPackage(pkg, btn) {"), /api\.prefill\(\[pkg\.appid\]\)/);
+  assert.match(fn("async function retryPackage(pkg, btn) {"), /api\.prefill\(\[pkg\.game_id\]\)/);
 });
 
 test("detail structural key: unchanged for a game without packages, carries the package part otherwise", async () => {

@@ -11,7 +11,7 @@
  * **Documented demo-mode drift (review round 1, N1/N2 — pre-existing
  * shapes inherited from WP 4a.2/4c-web's own earlier round, not fixed here
  * per the review's "fix only if it is a two-line change" instruction):**
- *   - N1: a brand-new demo job (`enqueuePrefillForAppid`) flips straight to
+ *   - N1: a brand-new demo job (`enqueuePrefillForGameId`) flips straight to
  *     `"running"` on creation, so `{deduplicated: false}` never arrives as
  *     `status: "queued"` here the way the real contract allows (a real
  *     freshly-created job is ALWAYS `"queued"` at response time — the
@@ -19,7 +19,7 @@
  *     below pins `deduplicated: false` only, deliberately not the status
  *     string, for exactly this reason.
  *   - N2 (CLOSED by WP WEB-FIX-1, S1 — the WP 4f carry-over recorded in
- *     docs/WORKPACKAGES.md "Carry-overs" #1): `selectCachedAppids()` used
+ *     docs/WORKPACKAGES.md "Carry-overs" #1): `selectCachedGameIds()` used
  *     to key on `depots.length > 0`, the pre-WP-4f "any mapped depot with
  *     bytes" rule. It now applies the real `deletion.appids_with_cache_
  *     content` rule — a game counts iff it maps at least one depot that is
@@ -94,7 +94,7 @@ test("MUTATION PIN (S1, the WP 4f carry-over scenario): after deleting a game wh
   const result = await demoRequest("POST", "/v1/prefill/cached");
   assert.ok(
     !result.some((r) => r.appid === EMBERREACH),
-    "reverting selectCachedAppids() to `g.depots.length > 0` re-queues the just-deleted game — the re-download-after-delete outcome ADR-0003 exists to prevent",
+    "reverting selectCachedGameIds() to `g.depots.length > 0` re-queues the just-deleted game — the re-download-after-delete outcome ADR-0003 exists to prevent",
   );
   // ...and the co-owner is now the LAST CACHED owner of that depot: the
   // depot is a remnant from Frostline's point of view, so Frostline — which
@@ -196,7 +196,7 @@ test("any request body is silently ignored — never treated as an explicit appi
   // Fresh reset needed: the call above already created/mutated job state.
   resetDemoData();
   const withBogusBody = await demoRequest("POST", "/v1/prefill/cached", {
-    body: { appids: [999999] },
+    body: { game_ids: ["steam:999999"] },
   });
   assert.deepEqual(withoutBody.map((r) => r.appid), withBogusBody.map((r) => r.appid));
   assert.ok(!withBogusBody.some((r) => r.appid === 999999), "the body's appid must never be enqueued");

@@ -45,10 +45,10 @@ const RESUME = new Date(Date.now() + 120_000).toISOString();
 const d = new Date(Date.parse(RESUME));
 const CLOCK = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 
-const game = (appid, name) => ({ appid, name, status: "done", last_prefill_at: T, needs_force: false, size_bytes: 1_073_741_824, update_available: false });
+const game = (appid, name) => ({ appid, game_id: `steam:${appid}`, name, status: "done", last_prefill_at: T, needs_force: false, size_bytes: 1_073_741_824, update_available: false });
 const job = (id, appid, status, over = {}) => ({
   id,
-  appid,
+  appid, game_id: `steam:${appid}`,
   type: "prefill",
   status,
   stop_request: null,

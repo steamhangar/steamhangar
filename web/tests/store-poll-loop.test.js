@@ -139,7 +139,7 @@ test("B1: a job finishing while nudges race its poll fires job_finished exactly 
 
   const RUNNING = {
     id: 1,
-    appid: 42,
+    appid: 42, game_id: "steam:42",
     type: "prefill",
     status: "running",
     created_at: "t0",

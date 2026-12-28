@@ -46,7 +46,7 @@ const holding = (over = {}) => ({
 });
 const idle = () => holding({ holding: false, since: null, resume_at: null, clients: [], paused_job_ids: [] });
 const restored = () => holding({ restored: true, clients: [] });
-const job = (id, status, over = {}) => ({ id, appid: 10 + id, type: "prefill", status, stop_request: null, pause_reason: null, client_override: false, ...over });
+const job = (id, status, over = {}) => ({ id, appid: 10 + id, game_id: `steam:${10 + id}`, type: "prefill", status, stop_request: null, pause_reason: null, client_override: false, ...over });
 
 test("poll cadence is the controller's 5 s", () => {
   assert.equal(CLIENT_PRIORITY_POLL_MS, 5000);

@@ -30,7 +30,7 @@ const IDLE = { loading: false, bytes_per_second: 0, apps: [], unattributed_bytes
 const loadingOf = (name, mib) => ({
   loading: true,
   bytes_per_second: mib * MIB,
-  apps: [{ appid: 526870, name, bytes_per_second: mib * MIB }],
+  apps: [{ appid: 526870, game_id: "steam:526870", name, bytes_per_second: mib * MIB }],
   unattributed_bytes_per_second: 0,
 });
 

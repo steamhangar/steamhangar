@@ -45,7 +45,7 @@ globalThis.window = {
 const STEAMID = "76561198042117903";
 const T = "2026-10-01T10:00:00Z";
 const job = (id, appid, status) => ({
-  id, appid, type: "prefill", status, stop_request: null, created_at: T, started_at: T, finished_at: T,
+  id, appid, game_id: `steam:${appid}`, type: "prefill", status, stop_request: null, created_at: T, started_at: T, finished_at: T,
 });
 
 const NOT_LOGGED_IN_EXCERPT = [
@@ -70,8 +70,8 @@ const PUBLIC_IP_EXCERPT = [
 
 const server = {
   games: [
-    { appid: 10, name: "Vault Ten", status: "done" },
-    { appid: 20, name: "Vault Twenty", status: "error" },
+    { appid: 10, game_id: "steam:10", name: "Vault Ten", status: "done" },
+    { appid: 20, game_id: "steam:20", name: "Vault Twenty", status: "error" },
   ],
   jobs: [job(1, 10, "done"), job(2, 20, "error")],
   excerpts: { 1: "ok", 2: NOT_LOGGED_IN_EXCERPT, 3: EXIT_CODE_EXCERPT, 4: PUBLIC_IP_EXCERPT },
@@ -110,7 +110,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (p === "/v1/prefill" && method === "POST") {
     const body = JSON.parse(init.body);
     server.prefillBodies.push(body);
-    return respond(202, body.appids.map((appid) => ({ appid, job_id: 99, status: "queued", deduplicated: false })));
+    return respond(202, body.game_ids.map((id) => Number(id.slice(6))).map((appid) => ({ appid, game_id: `steam:${appid}`, job_id: 99, status: "queued", deduplicated: false })));
   }
   const m = /^\/v1\/jobs\/(\d+)$/.exec(p);
   if (m) {
@@ -196,9 +196,9 @@ test("MUTATION PIN (title order + live names): no vault name -> owned name, pain
   server.ownedGate = new Promise((r) => (release = r));
   try {
     server.games = [
-      { appid: 10, name: "Vault Ten", status: "done" },
-      { appid: 20, name: null, status: "error" }, // queued from an owned-only row: apps.name is NULL
-      { appid: 30, name: "  ", status: "error" }, // blank counts as missing
+      { appid: 10, game_id: "steam:10", name: "Vault Ten", status: "done" },
+      { appid: 20, game_id: "steam:20", name: null, status: "error" }, // queued from an owned-only row: apps.name is NULL
+      { appid: 30, game_id: "steam:30", name: "  ", status: "error" }, // blank counts as missing
     ];
     server.jobs = [job(1, 10, "done"), job(2, 20, "error"), job(3, 30, "error"), job(4, 40, "error")];
     store.start();
@@ -269,7 +269,7 @@ test("not_logged_in: login block with the command at the top, raw output in a CL
     assert.equal(retry.getAttribute("aria-label"), "Retry Owned Twenty", "names the game for screen readers");
     retry.dispatchEvent(fakeClickEvent());
     await until(() => server.prefillBodies.length === 1, "Retry POSTs /v1/prefill");
-    assert.deepEqual(server.prefillBodies[0], { appids: [20] });
+    assert.deepEqual(server.prefillBodies[0], { game_ids: ["steam:20"] });
   } finally {
     store.stop();
   }
@@ -383,8 +383,8 @@ test("Retry of a game being deleted from the cache queues nothing (WP DELETE-BG-
     await expand(s, 2);
     const [retry] = retryButtons(row(s, 2));
     const before = server.prefillBodies.length;
-    const run = cacheDeletes.start([{ appid: 20, name: "Owned Twenty", members: null }]);
-    assert.equal(cacheDeletes.isDeleting(20), true);
+    const run = cacheDeletes.start([{ appid: 20, game_id: "steam:20", name: "Owned Twenty", members: null }]);
+    assert.equal(cacheDeletes.isDeleting("steam:20"), true);
     retry.dispatchEvent(fakeClickEvent());
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(server.prefillBodies.length, before);

@@ -28,18 +28,18 @@ import assert from "node:assert/strict";
 import { displayName } from "../js/components/game-card.js";
 
 test("displayName: null name falls back to 'Unknown app'", () => {
-  assert.equal(displayName({ name: null, appid: 440 }), "Unknown app");
+  assert.equal(displayName({ name: null, appid: 440, game_id: "steam:440" }), "Unknown app");
 });
 
 test("displayName: whitespace-only name falls back to 'Unknown app' (not the blank string)", () => {
-  assert.equal(displayName({ name: "   ", appid: 440 }), "Unknown app");
+  assert.equal(displayName({ name: "   ", appid: 440, game_id: "steam:440" }), "Unknown app");
 });
 
 test("displayName: a real name is used verbatim, trimmed", () => {
-  assert.equal(displayName({ name: "Aurora Cascade", appid: 2010010 }), "Aurora Cascade");
-  assert.equal(displayName({ name: "  Aurora Cascade  ", appid: 2010010 }), "Aurora Cascade");
+  assert.equal(displayName({ name: "Aurora Cascade", appid: 2010010, game_id: "steam:2010010" }), "Aurora Cascade");
+  assert.equal(displayName({ name: "  Aurora Cascade  ", appid: 2010010, game_id: "steam:2010010" }), "Aurora Cascade");
 });
 
 test("displayName: undefined name (field absent entirely) also falls back", () => {
-  assert.equal(displayName({ appid: 7 }), "Unknown app");
+  assert.equal(displayName({ appid: 7, game_id: "steam:7" }), "Unknown app");
 });

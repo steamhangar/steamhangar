@@ -16,7 +16,7 @@ const ctx = { picked: false, selecting: false, onOpen: noop, onLongPress: noop, 
 
 function game(over = {}) {
   return {
-    appid: 2010010,
+    appid: 2010010, game_id: "steam:2010010",
     name: "Aurora Cascade",
     status: "done",
     last_prefill_at: "2026-08-01T00:00:00Z",
@@ -89,8 +89,8 @@ test("MUTATION TARGET -- aria-label: 'Update available' replaces 'Current' once,
 test("group card: a flag on any member (groupGames' OR) turns the group's pill and word orange", () =>
   withFakeDom(async ({ buildCard }) => {
     const { groupGames } = await import("../js/lib/content-groups.js");
-    const parent = game({ appid: 500, name: "Parent" });
-    const dlc = game({ appid: 501, name: "Parent - Soundtrack", parent_appid: 500, app_type: "dlc", update_available: true });
+    const parent = game({ appid: 500, game_id: "steam:500", name: "Parent" });
+    const dlc = game({ appid: 501, game_id: "steam:501", name: "Parent - Soundtrack", parent_appid: 500, parent_game_id: "steam:500", app_type: "dlc", update_available: true });
     const [row] = groupGames([parent, dlc]).rows;
     const card = buildCard(row, { ...ctx, failedPackageCount: 0 });
     assert.equal(card.querySelector(".state").textContent, "Update available");

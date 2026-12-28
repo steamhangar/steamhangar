@@ -158,7 +158,7 @@ import {
   groupCompletenessLine,
   isDamagedOnly,
   showsCompletenessBlock,
-  verifyAppids,
+  verifyGameIds,
   summarizeVerifyStart,
   describeVerifyStartError,
   VERIFY_HINT,
@@ -168,7 +168,7 @@ import {
 import { showsRepair, repairNoteFor, repairAriaLabel, REPAIR_LABEL, REPAIR_HINT } from "../lib/cache-repair.js";
 import { startRepair, closeRepair } from "./repair-flow.js";
 import {
-  sheetUpdateAppids,
+  sheetUpdateGameIds,
   summarizeUpdateStart,
   describeUpdateStartError,
   UPDATE_NOW_LABEL,
@@ -201,7 +201,7 @@ import { lastUpdateDownloadedText } from "../lib/decision-support.js";
 import { GC_STATE, GC_EVENT, GC_PAUSED_TEXT, idleGcState, reduceGcFlow } from "../lib/gc-flow.js";
 import { buildDetailStructuralKey } from "../lib/detail-render-plan.js";
 import { pushModal, popModal } from "../lib/modal-stack.js";
-import { appTitle, fillMissingNames, ownedNamesByAppid } from "../lib/owned-library.js";
+import { appTitle, fillMissingNames, ownedNamesByGameId } from "../lib/owned-library.js";
 import { ownedLibrary } from "../owned-singleton.js";
 import { groupGames, groupHasCacheContent, isGroup } from "../lib/content-groups.js";
 import { isPlanBlocked, planMemberIds } from "../lib/group-delete.js";
@@ -223,16 +223,16 @@ function errorText(err) {
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
-function activeJobAppidsFrom(jobs) {
-  return new Set(jobs.filter((j) => ACTIVE_JOB_STATUSES.has(j.status)).map((j) => j.appid));
+function activeJobGameIdsFrom(jobs) {
+  return new Set(jobs.filter((j) => ACTIVE_JOB_STATUSES.has(j.status)).map((j) => j.game_id));
 }
-function namesFor(appids, gamesByAppid) {
-  return appids.map((id) => appTitle(id, gamesByAppid.get(id)?.name)).join(", ");
+function namesFor(gameIds, gamesByGameId) {
+  return gameIds.map((id) => appTitle(id, gamesByGameId.get(id)?.name)).join(", ");
 }
-/** WP WEB-FIX-4: vault rows by appid with names filled from the owned
+/** WP WEB-FIX-4: vault rows by game_id with names filled from the owned
  * list (adds no rows, see lib/owned-library.js's fillMissingNames). */
-function namedGamesByAppid() {
-  return new Map(fillMissingNames(state.games, ownedLibrary.current().games).map((g) => [g.appid, g]));
+function namedGamesByGameId() {
+  return new Map(fillMissingNames(state.games, ownedLibrary.current().games).map((g) => [g.game_id, g]));
 }
 
 // ---------------------------------------------------------------------
@@ -241,7 +241,8 @@ function namedGamesByAppid() {
 // with no unmount hook; this component is not view-scoped at all).
 // ---------------------------------------------------------------------
 const state = {
-  appid: null,
+  game_id: null,
+  appid: null, // the open game's Steam number: texts, covers, oracle, store
   name: null, // fallback display name captured at open() time
   detail: null,
   mapping: [],
@@ -260,17 +261,17 @@ const state = {
   store: null,
 };
 
-/** appid -> "reachable" token. Bumped on every open()/close()/GC restart so
+/** game_id -> "reachable" token. Bumped on every open()/close()/GC restart so
  * an in-flight fetch or poll loop from a superseded call can recognize it
  * no longer owns the sheet and drop its result — the plain-JS analogue of
  * cancelling the Android sibling's coroutine `Job`. */
 let generation = 0;
 
 /** The game of the last open(), kept past close() for the focus return. */
-let openedAppid = null;
+let openedGameId = null;
 
 /** depotid -> expanded (co-owner panel open), persists across re-renders
- * for the currently-open game (cleared on open() for a different appid). */
+ * for the currently-open game (cleared on open() for a different game_id). */
 const depotExpanded = new Map();
 
 /** The structural signature `render()` last painted, for the round-7
@@ -293,7 +294,7 @@ const dialog = createSheetDialog({
   variant: "center",
   // WP DELETE-BG-1a: a delete rebuilds the game's card while the sheet is
   // open; the replacement of the card that opened it takes the focus.
-  focusFallback: () => document.querySelector(`.card[data-appid="${openedAppid}"]`),
+  focusFallback: () => document.querySelector(`.card[data-game-id="${openedGameId}"]`),
 });
 // WP LIBRARY-2: the sheet composes from css/kit.css (ADR-0028) and is
 // docs/design/rc20/library.html's detail sheet: ~920px wide
@@ -394,14 +395,14 @@ let groupPlanGeneration = 0;
  */
 async function openGroupDeleteConfirm() {
   const myGen = ++groupPlanGeneration;
-  const appid = state.appid;
+  const gameId = state.game_id;
   pendingGroupPlan = null;
   deleteConfirm.open();
   try {
-    const plan = await api.deletePlan(appid);
-    if (myGen !== groupPlanGeneration || state.appid !== appid) return;
-    const gamesByAppid = namedGamesByAppid();
-    const nameFor = (id, serverName) => appTitle(id, gamesByAppid.get(id)?.name || serverName);
+    const plan = await api.deletePlan(gameId);
+    if (myGen !== groupPlanGeneration || state.game_id !== gameId) return;
+    const gamesByGameId = namedGamesByGameId();
+    const nameFor = (id, serverName) => appTitle(id, gamesByGameId.get(id)?.name || serverName);
     const block = buildGroupDeletePlan(plan, nameFor);
     deleteConfirm.setIntro(groupDeleteIntro(block.subject, block.freedBytes));
     deleteConfirm.setNote([block.node]);
@@ -422,17 +423,17 @@ function openDeleteConfirm() {
   pendingGroupPlan = null;
   deleteConfirm.open();
 
-  const gamesByAppid = namedGamesByAppid();
-  const activeJobAppids = activeJobAppidsFrom(state.jobs);
-  const plan = buildMultiPlan([state.appid], {
+  const gamesByGameId = namedGamesByGameId();
+  const activeJobGameIds = activeJobGameIdsFrom(state.jobs);
+  const plan = buildMultiPlan([state.game_id], {
     details: [state.detail],
     mapping: state.mapping,
-    gamesByAppid,
-    activeJobAppids,
+    gamesByGameId,
+    activeJobGameIds,
   });
   const name = state.detail?.name || state.name || UNKNOWN_APP_NAME;
   deleteConfirm.setIntro(buildIntroNodes(name, plan));
-  deleteConfirm.setNote(buildPlanNodes(plan, gamesByAppid, namesFor));
+  deleteConfirm.setNote(buildPlanNodes(plan, gamesByGameId, namesFor));
   deleteConfirm.setConfirmEnabled(true);
 }
 
@@ -454,6 +455,7 @@ function closeDeleteConfirm() {
  */
 function confirmDelete() {
   const item = {
+    game_id: state.game_id,
     appid: state.appid,
     name: sheetTitle(currentGameLike()),
     members: pendingGroupPlan ? planMemberIds(pendingGroupPlan) : null,
@@ -468,15 +470,15 @@ const DELETING_NOTE_SELECTOR = '[data-role="deleting-note"]';
 
 /** Whether a delete of the open game, or of one of its packages, runs. */
 function sheetDeleting() {
-  if (!state.appid) return false;
-  return cacheDeletes.isDeleting(state.appid) || currentGroup()?.deleting === true;
+  if (!state.game_id) return false;
+  return cacheDeletes.isDeleting(state.game_id) || currentGroup()?.deleting === true;
 }
 
-cacheDeletes.subscribe("change", ({ appids, deleting }) => {
+cacheDeletes.subscribe("change", ({ gameIds, deleting }) => {
   state.games = markDeleting(store.snapshot("games") || [], cacheDeletes);
   if (!dialog.isOpen() || !state.detail) return;
-  const shown = [state.appid, ...(currentGroup()?.packages || []).map((p) => p.appid)];
-  if (!shown.some((id) => appids.includes(id))) return;
+  const shown = [state.game_id, ...(currentGroup()?.packages || []).map((p) => p.game_id)];
+  if (!shown.some((id) => gameIds.includes(id))) return;
   // A GC check from before the delete describes chunks that are gone.
   if (!deleting) state.gcState = idleGcState();
   render();
@@ -487,9 +489,9 @@ cacheDeletes.subscribe("change", ({ appids, deleting }) => {
  * failure leaves what is on screen. */
 async function reloadDetail() {
   const myGeneration = generation;
-  const appid = state.appid;
+  const gameId = state.game_id;
   try {
-    const [detail, mapping] = await Promise.all([api.game(appid), api.mapping()]);
+    const [detail, mapping] = await Promise.all([api.game(gameId), api.mapping()]);
     if (generation !== myGeneration) return;
     state.detail = detail;
     state.mapping = mapping;
@@ -547,21 +549,23 @@ let gcConfirmInvokerEl = null;
 // ---------------------------------------------------------------------
 
 /**
- * Open the sheet for `appid`, fetching `GET /v1/games/{appid}` +
+ * Open the sheet for `game_id`, fetching `GET /v1/games/{appid}` +
  * `GET /v1/mapping` once (WP brief: opened from a Library card — `name` is
  * the card's already-known display name, shown while the fetch is in
  * flight and for the not-tracked empty state where the fetch never returns
  * one at all).
- * @param {number} appid
+ * @param {{game_id: string, appid: number}} game a game row, or a
+ *   notification entry; `appid` is for the texts, covers and Steam calls
  * @param {string} [name]
  */
-export function openDetail(appid, name) {
+export function openDetail({ game_id: gameId, appid }, name) {
   generation++;
   state.appid = appid;
-  openedAppid = appid;
+  state.game_id = gameId;
+  openedGameId = gameId;
   // WP WEB-FIX-4: an opener without a name (a notification for a job whose
   // vault row has none) still gets the owned list's title.
-  state.name = name || ownedNamesByAppid(ownedLibrary.current().games).get(appid) || null;
+  state.name = name || ownedNamesByGameId(ownedLibrary.current().games).get(gameId) || null;
   state.detail = null;
   state.mapping = [];
   state.notTracked = false;
@@ -577,31 +581,32 @@ export function openDetail(appid, name) {
   dialog.open();
 
   const myGeneration = generation;
+  const myGameId = gameId;
   const myAppid = appid;
   (async () => {
     try {
-      const [detail, mapping] = await Promise.all([api.game(appid), api.mapping()]);
-      if (generation !== myGeneration || state.appid !== myAppid) return; // superseded
+      const [detail, mapping] = await Promise.all([api.game(gameId), api.mapping()]);
+      if (generation !== myGeneration || state.game_id !== myGameId) return; // superseded
       state.detail = detail;
       state.mapping = mapping;
     } catch (err) {
-      if (generation !== myGeneration || state.appid !== myAppid) return;
+      if (generation !== myGeneration || state.game_id !== myGameId) return;
       if (err && err.kind === "not_found") {
         state.notTracked = true;
       } else {
         state.loadError = errorText(err);
       }
     }
-    if (generation === myGeneration && state.appid === myAppid) render();
+    if (generation === myGeneration && state.game_id === myGameId) render();
     if (
       generation === myGeneration &&
-      state.appid === myAppid &&
+      state.game_id === myGameId &&
       !state.loadError &&
       wantsPreview(state.detail)
     ) {
       loadPreview(myGeneration, myAppid, 0);
     }
-    if (generation === myGeneration && state.appid === myAppid && !state.loadError) {
+    if (generation === myGeneration && state.game_id === myGameId && !state.loadError) {
       loadStore(myGeneration, myAppid, 0);
     }
   })();
@@ -738,6 +743,7 @@ function buildExpectedBlock() {
 
 function closeDetail() {
   generation++;
+  state.game_id = null;
   state.appid = null;
   // WP 4a.8: close any confirm overlay stacked on top of the sheet too —
   // both are no-ops when not open (closeDeleteConfirm unconditionally, and
@@ -760,22 +766,22 @@ onViewChange(() => closeDetail());
 // Live game/job lookups
 // ---------------------------------------------------------------------
 
-/** `GET /v1/games` row for the open appid if the store already has one
+/** `GET /v1/games` row for the open game_id if the store already has one
  * (kept current by the ambient poll — no extra fetch), falling back to the
  * one-shot `detail` fetched at open() otherwise. Both shapes carry the same
  * status/last_prefill_at/last_manifest_check/size_bytes/needs_force fields
  * (api/vault_api/routers/games.py's GameSummary/GameDetail), so every
  * lib/game-status.js helper works unchanged against either. */
 function currentGameLike() {
-  if (!state.appid) return null;
-  return state.games.find((g) => g.appid === state.appid) || state.detail;
+  if (!state.game_id) return null;
+  return state.games.find((g) => g.game_id === state.game_id) || state.detail;
 }
 
 /** WP TOOL-APPS-2c: the open game's group row (parent + content packages)
  * from the store's rows, or null when it has no packages. */
 function currentGroup() {
-  if (!state.appid) return null;
-  const row = groupGames(state.games).rows.find((g) => g.appid === state.appid);
+  if (!state.game_id) return null;
+  const row = groupGames(state.games).rows.find((g) => g.game_id === state.game_id);
   return isGroup(row) ? row : null;
 }
 
@@ -791,27 +797,27 @@ function currentUpdateRow() {
 function headerRow(gameLike) {
   const row = currentUpdateRow() || gameLike;
   if (!sheetDeleting() || row?.deleting === true) return row;
-  return markDeleting([{ ...row, appid: state.appid }], cacheDeletes)[0];
+  return markDeleting([{ ...row, game_id: state.game_id }], cacheDeletes)[0];
 }
 
-/** WP UPD-6 review fix: the app ids the sheet's "Update now" sends — the
+/** WP UPD-6 review fix: the game ids the sheet's "Update now" sends — the
  * game and, for a group, its packages, each while flagged and without an
- * active job (lib/updates-available.js `sheetUpdateAppids`). */
-function currentUpdateAppids() {
+ * active job (lib/updates-available.js `sheetUpdateGameIds`). */
+function currentUpdateGameIds() {
   const gameLike = currentGameLike();
   if (!gameLike || sheetDeleting()) return [];
   const group = currentGroup();
-  return sheetUpdateAppids(group ? [gameLike, ...group.packages] : [gameLike], state.jobs);
+  return sheetUpdateGameIds(group ? [gameLike, ...group.packages] : [gameLike], state.jobs);
 }
 
-/** WP CACHE-COMPLETE-1c: the app ids the sheet's "Verify" sends — the game
+/** WP CACHE-COMPLETE-1c: the game ids the sheet's "Verify" sends — the game
  * and, for a group, its packages (lib/cache-completeness.js
- * `verifyAppids`). */
-function currentVerifyAppids() {
+ * `verifyGameIds`). */
+function currentVerifyGameIds() {
   const gameLike = currentGameLike();
   if (!gameLike || sheetDeleting()) return [];
   const group = currentGroup();
-  return verifyAppids(group ? [gameLike, ...group.packages] : [gameLike]);
+  return verifyGameIds(group ? [gameLike, ...group.packages] : [gameLike]);
 }
 
 /** WP CACHE-COMPLETE-1c: the structural-key part for the completeness
@@ -826,27 +832,27 @@ function completenessStructuralPart(kind) {
   const groupLine = groupCompletenessLine(group) ? 1 : 0;
   // WP CACHE-REPAIR-UI-1: the Repair offer and the note that goes with it.
   const repair = `${showsRepair(gameLike, state.jobs) ? 1 : 0}:${repairNoteFor(gameLike)}`;
-  return `${header}|${currentVerifyAppids().join(",")}|${damaged}|${groupLine}|${repair}`;
+  return `${header}|${currentVerifyGameIds().join(",")}|${damaged}|${groupLine}|${repair}`;
 }
 
 /** The structural-key part for the update state: "" when nothing shows. */
 function updatesStructuralPart(kind) {
   const header = showsUpdateState(currentUpdateRow(), kind);
-  const ids = currentUpdateAppids();
+  const ids = currentUpdateGameIds();
   return header || ids.length ? `${header ? 1 : 0}:${ids.join(",")}` : "";
 }
 
 function packageJobLookups() {
   return {
-    liveJobFor: (appid) => findLiveJob(state.jobs, appid),
-    trackedJobFor: (appid) => findTrackedJob(state.jobs, appid),
+    liveJobFor: (gameId) => findLiveJob(state.jobs, gameId),
+    trackedJobFor: (gameId) => findTrackedJob(state.jobs, gameId),
   };
 }
 
 async function retryPackage(pkg, btn) {
   await withButtonBusy(btn, async () => {
     try {
-      await api.prefill([pkg.appid]);
+      await api.prefill([pkg.game_id]);
       showToast("Queued for download");
       store.refreshNow();
     } catch (err) {
@@ -857,24 +863,24 @@ async function retryPackage(pkg, btn) {
 
 function currentDepotPresentations() {
   if (!state.detail || !state.detail.depots.length) return [];
-  const gamesByAppid = namedGamesByAppid();
-  const activeJobAppids = activeJobAppidsFrom(state.jobs);
-  const plan = buildMultiPlan([state.appid], {
+  const gamesByGameId = namedGamesByGameId();
+  const activeJobGameIds = activeJobGameIdsFrom(state.jobs);
+  const plan = buildMultiPlan([state.game_id], {
     details: [state.detail],
     mapping: state.mapping,
-    gamesByAppid,
-    activeJobAppids,
+    gamesByGameId,
+    activeJobGameIds,
   });
   const gameLike = currentGameLike();
-  const thisAppIsHolder = gameLike ? hasProtectedCacheContent(gameLike, activeJobAppids.has(state.appid)) : false;
-  return plan.rows.map((row) => buildDepotPresentation(row, gamesByAppid, thisAppIsHolder));
+  const thisAppIsHolder = gameLike ? hasProtectedCacheContent(gameLike, activeJobGameIds.has(state.game_id)) : false;
+  return plan.rows.map((row) => buildDepotPresentation(row, gamesByGameId, thisAppIsHolder));
 }
 
 function computeStructuralKey() {
   const gameLike = currentGameLike();
   if (!gameLike) return null;
-  const liveJob = findLiveJob(state.jobs, state.appid);
-  const trackedJob = findTrackedJob(state.jobs, state.appid);
+  const liveJob = findLiveJob(state.jobs, state.game_id);
+  const trackedJob = findTrackedJob(state.jobs, state.game_id);
   const presentations = currentDepotPresentations();
   const group = currentGroup();
   return buildDetailStructuralKey({
@@ -1023,26 +1029,26 @@ export function buildDetailStatusRow(row, kind) {
  * WP UPD-6 review fix: "Update now" for a flagged cached game. `onStart`
  * runs on click with the button busy (`disabled`, like the sheet's other
  * action buttons). Exported for web/tests/game-detail-sheet-update.test.js.
- * @param {number[]} appids what the press sends (`data-appids`)
+ * @param {string[]} gameIds what the press sends (`data-game-ids`)
  * @param {() => Promise<void>} onStart
  * @returns {HTMLButtonElement}
  */
-export function buildUpdateNowButton(appids, onStart) {
+export function buildUpdateNowButton(gameIds, onStart) {
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "btn pri";
   btn.dataset.role = "update-now";
   btn.textContent = UPDATE_NOW_LABEL;
-  btn.dataset.appids = appids.join(",");
+  btn.dataset.gameIds = gameIds.join(",");
   btn.addEventListener("click", () => withButtonBusy(btn, onStart));
   return btn;
 }
 
 /** `POST /v1/prefill` for the sheet's "Update now" — the same non-forced
  * enqueue as Downloads' "Update now" and "Check & update". */
-async function startSheetUpdate(appids) {
+async function startSheetUpdate(gameIds) {
   try {
-    const refs = await api.prefill(appids);
+    const refs = await api.prefill(gameIds);
     const outcome = summarizeUpdateStart(refs, state.games);
     showToast(outcome.message, { warn: outcome.warn });
     store.refreshNow();
@@ -1059,7 +1065,7 @@ async function startSheetUpdate(appids) {
  * web/tests/game-detail-sheet-completeness.test.js.
  * @param {object} gameLike the game's own row
  * @param {object | null} group its group row, or null
- * @param {number[]} appids what "Verify" sends; no button when empty
+ * @param {string[]} gameIds what "Verify" sends; no button when empty
  * @param {() => Promise<void>} onVerify
  * @param {string} title the game's name, for the button's accessible name
  * @param {(() => Promise<void>) | null} [onRepair] WP CACHE-REPAIR-UI-1:
@@ -1067,7 +1073,7 @@ async function startSheetUpdate(appids) {
  *   lib/cache-repair.js `showsRepair`)
  * @returns {HTMLElement | null}
  */
-export function buildCompletenessSection(gameLike, group, appids, onVerify, title, onRepair = null) {
+export function buildCompletenessSection(gameLike, group, gameIds, onVerify, title, onRepair = null) {
   if (!showsCompletenessBlock(gameLike, group)) return null;
   const wrap = document.createElement("div");
   wrap.className = "facts detail-block";
@@ -1092,12 +1098,12 @@ export function buildCompletenessSection(gameLike, group, appids, onVerify, titl
     wrap.appendChild(note);
   }
   if (onRepair) wrap.append(...buildRepairControls(title, onRepair));
-  if (appids.length) {
+  if (gameIds.length) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "btn sm detail-block";
     btn.dataset.role = "verify";
-    btn.dataset.appids = appids.join(",");
+    btn.dataset.gameIds = gameIds.join(",");
     btn.textContent = VERIFY_LABEL;
     btn.setAttribute("aria-label", verifyAriaLabel(title));
     // The hint is visible text under the button and its description.
@@ -1138,16 +1144,16 @@ function buildRepairControls(title, onRepair) {
 /** WP CACHE-REPAIR-UI-1: "Repair" from the sheet — the dry run, then the
  * shared dialog (components/repair-flow.js). "Show job" goes to Downloads,
  * which closes this sheet, and scrolls to the queued job. */
-function startSheetRepair(appid, title) {
+function startSheetRepair(gameId, title) {
   return startRepair({
-    appid,
+    gameId,
     title,
     onShowJob: (jobId) => {
       navigateTo("downloads");
       import("../views/downloads.js").then((m) => m.highlightJob(jobId)).catch(() => {});
     },
     // A successful repair re-renders the sheet without the Repair button.
-    focusFallback: () => (state.appid != null ? closeBtn : null),
+    focusFallback: () => (state.game_id != null ? closeBtn : null),
   });
 }
 
@@ -1158,9 +1164,9 @@ function currentShowsRepair(gameLike) {
 
 /** `POST /v1/prefill/verify` for the sheet's "Verify" (WP
  * CACHE-COMPLETE-1c): a forced prefill per app id. */
-async function startSheetVerify(appids) {
+async function startSheetVerify(gameIds) {
   try {
-    const refs = await api.prefillVerify(appids);
+    const refs = await api.prefillVerify(gameIds);
     const outcome = summarizeVerifyStart(refs, "verify");
     showToast(outcome.message, { warn: outcome.warn });
     store.refreshNow();
@@ -1502,7 +1508,7 @@ function buildDownloadButton(action) {
   btn.addEventListener("click", () =>
     withButtonBusy(btn, async () => {
       try {
-        await api.prefill([state.appid]);
+        await api.prefill([state.game_id]);
         showToast("Queued for download");
         store.refreshNow();
       } catch (err) {
@@ -1605,7 +1611,7 @@ function buildDepotRow(p) {
     for (const co of p.coOwners) {
       const orow = document.createElement("div");
       orow.className = "orow" + (co.cached ? "" : " off");
-      orow.dataset.appid = String(co.appid);
+      orow.dataset.gameId = String(co.game_id);
       const on = document.createElement("span");
       on.className = "on";
       on.textContent = co.name;
@@ -1697,7 +1703,7 @@ function renderNotTracked() {
   // WP API-FIX-4: no download offer for a Steam tool app. Decided from the
   // store's games row only (no client-side tool list); an app with no row
   // at all carries no flag, and the server's 422 detail is the answer then.
-  const storeRow = state.games.find((g) => g.appid === state.appid);
+  const storeRow = state.games.find((g) => g.game_id === state.game_id);
   if (isToolApp(storeRow)) {
     p.textContent = TOOL_APP_NOTE;
     wrap.append(h3, p);
@@ -1711,7 +1717,7 @@ function renderNotTracked() {
   btn.addEventListener("click", () =>
     withButtonBusy(btn, async () => {
       try {
-        await api.prefill([state.appid]);
+        await api.prefill([state.game_id]);
         showToast("Queued for download");
         store.refreshNow();
         closeDetail();
@@ -1733,8 +1739,8 @@ function buildPrimaryAction(gameLike, trackedJob) {
   const action = statusAction(gameLike, undefined, false);
   if (action) return buildDownloadButton(action);
   // WP UPD-6 review fix: a flagged cached game (or group) offers its update.
-  const updateAppids = currentUpdateAppids();
-  if (updateAppids.length) return buildUpdateNowButton(updateAppids, () => startSheetUpdate(updateAppids));
+  const updateGameIds = currentUpdateGameIds();
+  if (updateGameIds.length) return buildUpdateNowButton(updateGameIds, () => startSheetUpdate(updateGameIds));
   return null;
 }
 
@@ -1760,7 +1766,7 @@ function buildMaintenancePanel(gameLike, group) {
   panel.className = "detail-panel";
   panel.dataset.role = "maintenance";
 
-  const verifyIds = currentVerifyAppids();
+  const verifyIds = currentVerifyGameIds();
   const title = sheetTitle(gameLike);
   const completeness = buildCompletenessSection(
     gameLike,
@@ -1768,7 +1774,7 @@ function buildMaintenancePanel(gameLike, group) {
     verifyIds,
     () => startSheetVerify(verifyIds),
     title,
-    currentShowsRepair(gameLike) ? () => startSheetRepair(gameLike.appid, title) : null,
+    currentShowsRepair(gameLike) ? () => startSheetRepair(gameLike.game_id, title) : null,
   );
   if (completeness) panel.append(buildMaintenanceBox("Verify", [completeness]));
 
@@ -1816,7 +1822,7 @@ function render() {
   footEl.hidden = true;
   dialog.sheet.classList.remove("has-foot", "compact");
 
-  if (!state.appid) {
+  if (!state.game_id) {
     gcSectionEl.replaceChildren();
     return;
   }
@@ -1843,8 +1849,8 @@ function render() {
   }
 
   const gameLike = currentGameLike();
-  const liveJob = findLiveJob(state.jobs, state.appid);
-  const trackedJob = findTrackedJob(state.jobs, state.appid);
+  const liveJob = findLiveJob(state.jobs, state.game_id);
+  const trackedJob = findTrackedJob(state.jobs, state.game_id);
 
   const hero = buildHero();
   hero.append(buildHeaderArt(state.appid));
@@ -2001,13 +2007,13 @@ function buildAboutSection(storeBlock) {
  * @returns {HTMLButtonElement | null}
  */
 function buildHeadVerifyButton(gameLike) {
-  const ids = currentVerifyAppids();
+  const ids = currentVerifyGameIds();
   if (!ids.length || !showsCompletenessBlock(gameLike, currentGroup())) return null;
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "btn";
   btn.dataset.role = "head-verify";
-  btn.dataset.appids = ids.join(",");
+  btn.dataset.gameIds = ids.join(",");
   btn.textContent = VERIFY_LABEL;
   btn.setAttribute("aria-label", verifyAriaLabel(sheetTitle(gameLike)));
   btn.title = VERIFY_HINT;
@@ -2031,7 +2037,7 @@ function buildHeadRepairButton(gameLike) {
   btn.textContent = REPAIR_LABEL;
   btn.setAttribute("aria-label", repairAriaLabel(title));
   btn.title = REPAIR_HINT;
-  btn.addEventListener("click", () => withButtonBusy(btn, () => startSheetRepair(gameLike.appid, title)));
+  btn.addEventListener("click", () => withButtonBusy(btn, () => startSheetRepair(gameLike.game_id, title)));
   return btn;
 }
 
@@ -2076,7 +2082,7 @@ function patchVolatile() {
     const sizeSpan = wrap.querySelector('[data-role="depsize"]');
     if (sizeSpan) sizeSpan.textContent = formatBytesGB(p.sizeBytes) || "—";
     for (const co of p.coOwners) {
-      const orow = wrap.querySelector(`.orow[data-appid="${co.appid}"]`);
+      const orow = wrap.querySelector(`.orow[data-game-id="${co.game_id}"]`);
       if (!orow) continue;
       orow.classList.toggle("off", !co.cached);
       const statusSpan = orow.querySelector('[data-role="coowner-status"]');
@@ -2296,11 +2302,11 @@ function startGcDryRun() {
   renderGcSection();
   if (state.gcState.kind !== GC_STATE.REQUESTING_DRY_RUN) return; // stray call while already mid-flow
 
-  const appid = state.appid;
+  const gameId = state.game_id;
   const myGeneration = ++generation;
   (async () => {
     try {
-      const ref = await api.gc(appid, false);
+      const ref = await api.gc(gameId, false);
       if (myGeneration !== generation) return;
       state.gcState = reduceGcFlow(state.gcState, { type: GC_EVENT.DRY_RUN_QUEUED, jobId: ref.job_id });
       renderGcSection();
@@ -2351,11 +2357,11 @@ function confirmGcExecute() {
   renderGcSection();
   if (state.gcState.kind !== GC_STATE.REQUESTING_EXECUTE) return;
 
-  const appid = state.appid;
+  const gameId = state.game_id;
   const myGeneration = ++generation;
   (async () => {
     try {
-      const ref = await api.gc(appid, true);
+      const ref = await api.gc(gameId, true);
       if (myGeneration !== generation) return;
       state.gcState = reduceGcFlow(state.gcState, { type: GC_EVENT.EXECUTE_QUEUED, jobId: ref.job_id });
       renderGcSection();
@@ -2374,7 +2380,7 @@ function confirmGcExecute() {
 // ---------------------------------------------------------------------
 
 function applyLiveTick() {
-  if (!dialog.isOpen() || !state.appid || !state.detail) return; // nothing shown yet, or a different surface
+  if (!dialog.isOpen() || !state.game_id || !state.detail) return; // nothing shown yet, or a different surface
   const nextKey = computeStructuralKey();
   if (nextKey === lastStructuralKey) {
     patchVolatile();

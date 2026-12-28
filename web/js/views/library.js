@@ -138,7 +138,7 @@ import { api, getStoredApiKey, isDemoMode } from "../api.js";
 import { UNKNOWN_APP_NAME } from "../lib/app-names.js";
 import { showToast } from "../components/toast.js";
 import { buildCard, cardCompletenessKey, cardStructuralKey, patchCardVolatile } from "../components/game-card.js";
-import { indexLiveJobsByAppid, isJobStateTransition } from "../lib/game-status.js";
+import { indexLiveJobsByGameId, isJobStateTransition } from "../lib/game-status.js";
 import {
   DEFAULT_SORT,
   SORT_DIR,
@@ -322,8 +322,8 @@ function errorText(err) {
   return (err && err.message) || "Request failed";
 }
 
-function namesFor(appids, gamesByAppid) {
-  return appids.map((id) => gamesByAppid.get(id)?.name || UNKNOWN_APP_NAME).join(", ");
+function namesFor(gameIds, gamesByGameId) {
+  return gameIds.map((id) => gamesByGameId.get(id)?.name || UNKNOWN_APP_NAME).join(", ");
 }
 
 // ---------------------------------------------------------------------
@@ -341,7 +341,7 @@ const state = {
   vaultGames: store.snapshot("games") || [],
   // WP TOOL-APPS-2c: `rawGames` is the merged list before grouping (one row
   // per app); `games` the grouped one the grid shows; `parentOf` maps a
-  // grouped package's appid to its parent's.
+  // grouped package's game_id to its parent's.
   rawGames: store.snapshot("games") || [],
   games: store.snapshot("games") || [],
   // WP WEB-FIX-20.2: false until a `GET /v1/games` answer is in. Before
@@ -360,10 +360,10 @@ const state = {
   metaFilter: readStoredMetaFilter(),
   selecting: false,
   picked: new Set(),
-  visibleAppids: new Set(),
+  visibleGameIds: new Set(),
 };
 
-let liveJobsByAppid = indexLiveJobsByAppid(state.jobs);
+let liveJobsByGameId = indexLiveJobsByGameId(state.jobs);
 
 // ---------------------------------------------------------------------
 // Owned Steam games (WP WEB-FEAT-1). The loader has no timer: `load()` runs
@@ -406,14 +406,14 @@ function remerge() {
   state.parentOf = grouped.parentOf;
 }
 
-/** Raw (ungrouped) rows by appid, for names and per-app decisions. */
-function rawByAppid() {
-  return new Map(state.rawGames.map((g) => [g.appid, g]));
+/** Raw (ungrouped) rows by game_id, for names and per-app decisions. */
+function rawByGameId() {
+  return new Map(state.rawGames.map((g) => [g.game_id, g]));
 }
 
 /** How many of a group card's packages failed (0 for a plain card). */
 function failedCountFor(game) {
-  return failedPackages(game, liveJobsByAppid).length;
+  return failedPackages(game, liveJobsByGameId).length;
 }
 
 // Module-level, not per-mount: an in-flight "Check & update" call must stay
@@ -488,7 +488,7 @@ let currentBulkPrimaryTargets = [];
 let currentBulkSecondaryTargets = [];
 let currentBulkDeleteIds = [];
 let pendingDeleteIds = null;
-// WP TOOL-APPS-2c: appid -> the grouped-delete plan the dialog shows for a
+// WP TOOL-APPS-2c: game_id -> the grouped-delete plan the dialog shows for a
 // picked group card (members confirmed on Delete), and a token so a
 // superseded plan fetch drops its answer.
 let pendingGroupPlans = new Map();
@@ -508,10 +508,10 @@ const deleteConfirm = createDeleteConfirm({ onConfirm: confirmDelete, onClose: o
 // Selection mode
 // ---------------------------------------------------------------------
 
-function enterSelect(appid) {
+function enterSelect(gameId) {
   state.selecting = true;
   document.body.classList.add("selecting");
-  if (appid != null) state.picked.add(appid);
+  if (gameId != null) state.picked.add(gameId);
   fullRender();
 }
 
@@ -522,9 +522,9 @@ function exitSelect() {
   fullRender();
 }
 
-function onToggle(appid) {
-  if (state.picked.has(appid)) state.picked.delete(appid);
-  else state.picked.add(appid);
+function onToggle(gameId) {
+  if (state.picked.has(gameId)) state.picked.delete(gameId);
+  else state.picked.add(gameId);
   if (state.picked.size === 0) {
     exitSelect();
     return;
@@ -532,27 +532,27 @@ function onToggle(appid) {
   fullRender();
 }
 
-function onOpen(appid) {
-  const game = state.games.find((g) => g.appid === appid);
-  openDetail(appid, game?.name);
+function onOpen(gameId) {
+  const game = state.games.find((g) => g.game_id === gameId);
+  if (game) openDetail(game, game.name);
 }
 
 // ---------------------------------------------------------------------
 // Per-card actions (the status line's quick-action icon)
 // ---------------------------------------------------------------------
 
-async function onAction(appid, actionType) {
+async function onAction(gameId, actionType) {
   try {
     if (actionType === "download") {
-      await api.prefill([appid]);
+      await api.prefill([gameId]);
       showToast("Queued for download");
     } else if (actionType === "pause") {
-      const job = liveJobsByAppid.get(appid);
+      const job = liveJobsByGameId.get(gameId);
       if (!job) return;
       await api.pauseJob(job.id);
       showToast("Pause requested", { warn: true });
     } else if (actionType === "resume") {
-      const job = liveJobsByAppid.get(appid);
+      const job = liveJobsByGameId.get(gameId);
       if (!job) return;
       await api.resumeJob(job.id);
       showToast("Resuming — back in the queue");
@@ -603,7 +603,7 @@ async function onCheckAndUpdate() {
   if (result.ok) {
     // The forced-run note (if any) is composed INSIDE summarizeCachedPrefillOutcome
     // now, gated on the response's OWN `queued` bucket and scoped to only
-    // those appids — review round 1 blocker: this used to be computed here
+    // those game ids — review round 1 blocker: this used to be computed here
     // from `state.games` regardless of what the server actually queued,
     // which could (and did, live-reproduced) claim forced work was starting
     // on an empty or all-deduplicated outcome. `state.games` is passed
@@ -696,7 +696,7 @@ function gamesUnknownText() {
 }
 
 function renderChips() {
-  const counts = chipCounts(metaFiltered().games, { query: state.query, liveJobsByAppid });
+  const counts = chipCounts(metaFiltered().games, { query: state.query, liveJobsByGameId });
   // WP WEB-FIX-20.2: an unknown count is not zero.
   if (!state.gamesKnown) for (const c of counts) c.count = COUNT_LOADING_TEXT;
   paintChips(els.chips, counts, state.filterKey);
@@ -738,10 +738,10 @@ function gridGames() {
     visibleGames(metaFiltered().games, {
       query: state.query,
       filterKey: state.filterKey,
-      liveJobsByAppid,
+      liveJobsByGameId,
     }),
     currentSort(),
-    liveJobsByAppid,
+    liveJobsByGameId,
   );
 }
 
@@ -762,13 +762,13 @@ function gridGames() {
 function renderGrid() {
   const list = gridGames();
   // In painted order: applyMetaTick compares against it.
-  state.visibleAppids = new Set(list.map((g) => g.appid));
+  state.visibleGameIds = new Set(list.map((g) => g.game_id));
   // `selecting` shows the pick circles (css/kit.css, Library block).
   els.grid.className = ["grid", LAYOUT_CLASS[state.layout], state.selecting ? "selecting" : ""].filter(Boolean).join(" ");
   // WP DELETE-BG-1a: a poll's full render must not drop a focused card's
   // keyboard focus to <body>.
   const at = document.activeElement;
-  const focusedAppid = at?.dataset?.appid && els.grid.contains(at) ? at.dataset.appid : null;
+  const focusedGameId = at?.dataset?.gameId && els.grid.contains(at) ? at.dataset.gameId : null;
   els.grid.replaceChildren();
 
   if (list.length === 0) {
@@ -787,8 +787,8 @@ function renderGrid() {
   for (const game of list) {
     els.grid.appendChild(
       buildCard(game, {
-        liveJob: liveJobsByAppid.get(game.appid),
-        picked: state.picked.has(game.appid),
+        liveJob: liveJobsByGameId.get(game.game_id),
+        picked: state.picked.has(game.game_id),
         selecting: state.selecting,
         onOpen,
         onLongPress: enterSelect,
@@ -798,7 +798,7 @@ function renderGrid() {
       }),
     );
   }
-  if (focusedAppid) els.grid.querySelector(`.card[data-appid="${focusedAppid}"]`)?.focus({ preventScroll: true });
+  if (focusedGameId) els.grid.querySelector(`.card[data-game-id="${focusedGameId}"]`)?.focus({ preventScroll: true });
 }
 
 function setButtonEnabled(btn, enabled, label) {
@@ -811,7 +811,7 @@ function syncBulk() {
   els.bulkBar.classList.toggle("up", state.selecting);
   els.selectBtn.classList.toggle("on", state.selecting);
   els.bulkCount.textContent = String(state.picked.size);
-  const hiddenCount = [...state.picked].filter((id) => !state.visibleAppids.has(id)).length;
+  const hiddenCount = [...state.picked].filter((id) => !state.visibleGameIds.has(id)).length;
   els.bulkHidden.textContent = hiddenCount ? ` · ${hiddenCount} out of view` : "";
 
   if (!state.selecting) {
@@ -821,12 +821,12 @@ function syncBulk() {
     return;
   }
 
-  const gamesByAppid = new Map(state.games.map((g) => [g.appid, g]));
-  const pickedGames = [...state.picked].map((id) => gamesByAppid.get(id)).filter(Boolean);
+  const gamesByGameId = new Map(state.games.map((g) => [g.game_id, g]));
+  const pickedGames = [...state.picked].map((id) => gamesByGameId.get(id)).filter(Boolean);
   // WP TOOL-APPS-2c (ADR-0022 §4): a picked group card is its parent plus
   // every package, each classified as it would be ungrouped, so the targets
   // equal those of the same rows picked one by one.
-  const memberGames = expandSelection(pickedGames, rawByAppid());
+  const memberGames = expandSelection(pickedGames, rawByGameId());
 
   const classification = classifyBulkSelection(memberGames, state.jobs);
   const plan = buildBulkDownloadPlan(classification, memberGames.length);
@@ -850,11 +850,11 @@ function syncBulk() {
   // left and would just 404; see that function's docstring).
   // WP TOOL-APPS-2c: a group card is deletable when any member has bytes
   // and no member is busy (the grouped delete answers 409 otherwise).
-  const busyMembers = new Set(classification.busy.map((g) => g.appid));
+  const busyMembers = new Set(classification.busy.map((g) => g.game_id));
   const deletable = [
     ...classifyBulkDeleteEligibility(pickedGames.filter((g) => !isGroup(g)), state.jobs),
     ...pickedGames.filter(
-      (g) => isGroup(g) && g.deleting !== true && groupHasCacheContent(g) && ![g.appid, ...g.packages.map((p) => p.appid)].some((id) => busyMembers.has(id)),
+      (g) => isGroup(g) && g.deleting !== true && groupHasCacheContent(g) && ![g.game_id, ...g.packages.map((p) => p.game_id)].some((id) => busyMembers.has(id)),
     ),
   ];
   if (deletable.length) {
@@ -863,7 +863,7 @@ function syncBulk() {
       deletable.length < pickedGames.length
         ? `Delete ${deletable.length} of ${pickedGames.length}`
         : `Delete ${deletable.length === 1 ? "1 game" : deletable.length + " games"}`;
-    currentBulkDeleteIds = deletable.map((g) => g.appid);
+    currentBulkDeleteIds = deletable.map((g) => g.game_id);
   } else {
     els.bulkDelete.style.display = "none";
     currentBulkDeleteIds = [];
@@ -879,7 +879,7 @@ function updateSubtitle() {
   }
   els.sub.textContent = librarySubtitle({
     games: state.games,
-    liveJobsByAppid,
+    liveJobsByGameId,
     owned: ownedLibrary.current(),
   });
 }
@@ -1202,10 +1202,10 @@ function setLayout(value, announce) {
 // Bulk-delete confirm dialog (multiPlan)
 // ---------------------------------------------------------------------
 
-function renderDeletePlan(plan, ids, gamesByAppid) {
-  const subject = ids.length > 1 ? `${ids.length} games` : gamesByAppid.get(ids[0])?.name || UNKNOWN_APP_NAME;
+function renderDeletePlan(plan, ids, gamesByGameId) {
+  const subject = ids.length > 1 ? `${ids.length} games` : gamesByGameId.get(ids[0])?.name || UNKNOWN_APP_NAME;
   deleteConfirm.setIntro(buildIntroNodes(subject, plan, { many: ids.length > 1 }));
-  deleteConfirm.setNote(buildPlanNodes(plan, gamesByAppid, namesFor));
+  deleteConfirm.setNote(buildPlanNodes(plan, gamesByGameId, namesFor));
 }
 
 async function openDeleteConfirm(ids) {
@@ -1213,8 +1213,8 @@ async function openDeleteConfirm(ids) {
   pendingDeleteIds = ids;
   pendingGroupPlans = new Map();
   // WP TOOL-APPS-2c: names from the raw rows (packages too).
-  const gamesByAppid = rawByAppid();
-  const groupIds = ids.filter((id) => isGroup(state.games.find((g) => g.appid === id)));
+  const gamesByGameId = rawByGameId();
+  const groupIds = ids.filter((id) => isGroup(state.games.find((g) => g.game_id === id)));
   // Focus, modal stack and the inert background live in the shared
   // component (components/delete-confirm.js).
   deleteConfirm.open(
@@ -1223,7 +1223,7 @@ async function openDeleteConfirm(ids) {
   );
 
   if (groupIds.length) {
-    await openMixedDeleteConfirm(ids, groupIds, gamesByAppid, myGen);
+    await openMixedDeleteConfirm(ids, groupIds, gamesByGameId, myGen);
     return;
   }
 
@@ -1233,11 +1233,11 @@ async function openDeleteConfirm(ids) {
       api.mapping(),
     ]);
     if (myGen !== deletePlanGeneration) return;
-    const activeJobAppids = new Set(
-      state.jobs.filter((j) => ACTIVE_JOB_STATUSES.has(j.status)).map((j) => j.appid),
+    const activeJobGameIds = new Set(
+      state.jobs.filter((j) => ACTIVE_JOB_STATUSES.has(j.status)).map((j) => j.game_id),
     );
-    const plan = buildMultiPlan(ids, { details, mapping, gamesByAppid, activeJobAppids });
-    renderDeletePlan(plan, ids, gamesByAppid);
+    const plan = buildMultiPlan(ids, { details, mapping, gamesByGameId, activeJobGameIds });
+    renderDeletePlan(plan, ids, gamesByGameId);
     deleteConfirm.setConfirmEnabled(true);
   } catch (err) {
     if (myGen !== deletePlanGeneration) return;
@@ -1253,18 +1253,18 @@ async function openDeleteConfirm(ids) {
  * preview above them. Delete stays disabled while a group member has a job
  * in flight.
  */
-async function openMixedDeleteConfirm(ids, groupIds, gamesByAppid, myGen) {
+async function openMixedDeleteConfirm(ids, groupIds, gamesByGameId, myGen) {
   const plainIds = ids.filter((id) => !groupIds.includes(id));
-  const nameFor = (id, serverName) => gamesByAppid.get(id)?.name || serverName || UNKNOWN_APP_NAME;
+  const nameFor = (id, serverName) => gamesByGameId.get(id)?.name || serverName || UNKNOWN_APP_NAME;
   try {
-    const activeJobAppids = new Set(
-      state.jobs.filter((j) => ACTIVE_JOB_STATUSES.has(j.status)).map((j) => j.appid),
+    const activeJobGameIds = new Set(
+      state.jobs.filter((j) => ACTIVE_JOB_STATUSES.has(j.status)).map((j) => j.game_id),
     );
     const [plans, plain] = await Promise.all([
       Promise.all(groupIds.map((id) => api.deletePlan(id))),
       plainIds.length
         ? Promise.all([Promise.all(plainIds.map((id) => api.game(id))), api.mapping()]).then(([details, mapping]) =>
-            buildMultiPlan(plainIds, { details, mapping, gamesByAppid, activeJobAppids }),
+            buildMultiPlan(plainIds, { details, mapping, gamesByGameId, activeJobGameIds }),
           )
         : Promise.resolve(null),
     ]);
@@ -1279,8 +1279,8 @@ async function openMixedDeleteConfirm(ids, groupIds, gamesByAppid, myGen) {
       const heading = document.createElement("p");
       heading.className = "cflabel";
       heading.dataset.role = "plain-heading";
-      heading.textContent = namesFor(plainIds, gamesByAppid);
-      noteNodes = [heading, ...buildPlanNodes(plain, gamesByAppid, namesFor)];
+      heading.textContent = namesFor(plainIds, gamesByGameId);
+      noteNodes = [heading, ...buildPlanNodes(plain, gamesByGameId, namesFor)];
     }
     const blocks = plans.map((plan) => buildGroupDeletePlan(plan, nameFor, { showSubject: ids.length > 1 }));
     for (const [i, block] of blocks.entries()) {
@@ -1323,30 +1323,31 @@ function closeDeleteConfirm() {
 function confirmDelete() {
   const ids = pendingDeleteIds;
   if (!ids) return;
-  const gamesByAppid = rawByAppid();
-  const items = ids.map((appid) => ({
-    appid,
-    name: gamesByAppid.get(appid)?.name || UNKNOWN_APP_NAME,
-    members: pendingGroupPlans.has(appid) ? planMemberIds(pendingGroupPlans.get(appid)) : null,
+  const gamesByGameId = rawByGameId();
+  const items = ids.map((gameId) => ({
+    game_id: gameId,
+    appid: gamesByGameId.get(gameId)?.appid,
+    name: gamesByGameId.get(gameId)?.name || UNKNOWN_APP_NAME,
+    members: pendingGroupPlans.has(gameId) ? planMemberIds(pendingGroupPlans.get(gameId)) : null,
   }));
   closeDeleteConfirm();
   exitSelect();
   // The button that opened the dialog went away with the bulk bar.
   if (mounted()) els.selectBtn.focus();
   cacheDeletes.start(items);
-  showToast(deletingText(items, cacheDeletes.isQueued(items[0].appid)));
+  showToast(deletingText(items, cacheDeletes.isQueued(items[0].game_id)));
 }
 
 /** WP DELETE-BG-1a: a delete started or ended somewhere. Only the cards
  * concerned are rebuilt; every other one, and its animation, stays. */
-cacheDeletes.subscribe("change", ({ appids }) => {
+cacheDeletes.subscribe("change", ({ gameIds }) => {
   remerge();
   paintCheckUpdateButton(checkAndUpdateAction.isInFlight());
   if (!mounted()) return;
   const keys = currentCardKeys();
-  for (const appid of new Set(appids.map((id) => state.parentOf.get(id) ?? id))) {
-    const game = state.games.find((g) => g.appid === appid);
-    if (game && keys.has(appid) && keys.get(appid) !== computeCardKey(game)) rebuildCard(appid);
+  for (const gameId of new Set(gameIds.map((id) => state.parentOf.get(id) ?? id))) {
+    const game = state.games.find((g) => g.game_id === gameId);
+    if (game && keys.has(gameId) && keys.get(gameId) !== computeCardKey(game)) rebuildCard(gameId);
   }
   syncBulk();
 });
@@ -1583,41 +1584,41 @@ function buildSection() {
 // everything below is the DOM-side execution of that decision.
 // ---------------------------------------------------------------------
 
-/** appid -> the `data-dk` currently painted on that appid's card, for
+/** game_id -> the `data-dk` currently painted on that game_id's card, for
  * every card ON SCREEN right now. Read fresh from the live grid each time
  * (cheap — a handful of cards) rather than kept as separate bookkeeping
  * state that could drift from what is actually painted. */
 function currentCardKeys() {
   const map = new Map();
   if (!els) return map;
-  for (const card of els.grid.querySelectorAll(".card[data-appid]")) {
+  for (const card of els.grid.querySelectorAll(".card[data-game-id]")) {
     // WP TOOL-APPS-2c: the group part (`data-gk`) is structural too, and
     // WP CACHE-COMPLETE-1c the completeness overlay (`data-ck`).
-    map.set(Number(card.dataset.appid), `${card.dataset.dk}|${card.dataset.gk || ""}|${card.dataset.ck || ""}`);
+    map.set(card.dataset.gameId, `${card.dataset.dk}|${card.dataset.gk || ""}|${card.dataset.ck || ""}`);
   }
   return map;
 }
 
 function computeCardKey(game) {
-  const liveJob = liveJobsByAppid.get(game.appid);
-  return `${cardStructuralKey(game, liveJob)}|${groupCardKey(game, liveJobsByAppid)}|${cardCompletenessKey(game, liveJob)}`;
+  const liveJob = liveJobsByGameId.get(game.game_id);
+  return `${cardStructuralKey(game, liveJob)}|${groupCardKey(game, liveJobsByGameId)}|${cardCompletenessKey(game, liveJob)}`;
 }
 
 /**
  * WP TOOL-APPS-2c: the raw `GET /v1/games` diff in terms of the CARDS on
  * screen. A package's row change becomes a change of its group card; a row
- * whose `parent_appid` changed moves between cards, so the answer is a full
+ * whose `parent_game_id` changed moves between cards, so the answer is a full
  * render (`null`). Added/removed rows pass through (planGamesUpdate renders
  * fully for them anyway).
  */
 function displayDiff(diff) {
   if (!diff || diff.isFirst) return diff;
-  const byAppid = new Map(state.games.map((g) => [g.appid, g]));
+  const byGameId = new Map(state.games.map((g) => [g.game_id, g]));
   const updated = new Map();
   for (const { prev, curr } of diff.updated || []) {
-    if ((prev?.parent_appid ?? null) !== (curr?.parent_appid ?? null)) return null;
-    const id = state.parentOf.get(curr.appid) ?? curr.appid;
-    const row = byAppid.get(id);
+    if ((prev?.parent_game_id ?? null) !== (curr?.parent_game_id ?? null)) return null;
+    const id = state.parentOf.get(curr.game_id) ?? curr.game_id;
+    const row = byGameId.get(id);
     if (row) updated.set(id, { prev: row, curr: row });
   }
   return { isFirst: false, added: diff.added, removed: diff.removed, updated: [...updated.values()] };
@@ -1635,7 +1636,7 @@ function stillMatchesCurrentView(game) {
     visibleGames([game], {
       query: state.query,
       filterKey: state.filterKey,
-      liveJobsByAppid,
+      liveJobsByGameId,
     }).length === 1
   );
 }
@@ -1643,13 +1644,13 @@ function stillMatchesCurrentView(game) {
 /** Rebuild exactly one card (a genuine structural transition) — every
  * OTHER card on screen, including one that is actively animating, is left
  * completely untouched. */
-function rebuildCard(appid) {
-  const game = state.games.find((g) => g.appid === appid);
-  const cardEl = els.grid.querySelector(`.card[data-appid="${appid}"]`);
+function rebuildCard(gameId) {
+  const game = state.games.find((g) => g.game_id === gameId);
+  const cardEl = els.grid.querySelector(`.card[data-game-id="${gameId}"]`);
   if (!game || !cardEl) return;
   const newCard = buildCard(game, {
-    liveJob: liveJobsByAppid.get(appid),
-    picked: state.picked.has(appid),
+    liveJob: liveJobsByGameId.get(gameId),
+    picked: state.picked.has(gameId),
     selecting: state.selecting,
     onOpen,
     onLongPress: enterSelect,
@@ -1665,11 +1666,11 @@ function rebuildCard(appid) {
 
 /** Patch exactly one card's volatile text (no node created/removed/
  * replaced — the status-icon subtree, and any animation running on it, is
- * never touched). Only ever called for an appid `render-plan.js` has
+ * never touched). Only ever called for a game_id `render-plan.js` has
  * already established has an UNCHANGED structural key. */
-function patchCard(appid) {
-  const game = state.games.find((g) => g.appid === appid);
-  const cardEl = els.grid.querySelector(`.card[data-appid="${appid}"]`);
+function patchCard(gameId) {
+  const game = state.games.find((g) => g.game_id === gameId);
+  const cardEl = els.grid.querySelector(`.card[data-game-id="${gameId}"]`);
   if (!game || !cardEl) return;
   patchCardVolatile(cardEl, game, cardEl.dataset.dk);
 }
@@ -1686,8 +1687,8 @@ function applyMetaTick(diff) {
   const filtering = metaFilterActive(state.metaFilter);
   if (filtering || state.sort.key === SORT_KEY.RATING || state.sort.key === SORT_KEY.YEAR) {
     const next = gridGames();
-    const painted = [...state.visibleAppids];
-    if (next.length !== painted.length || next.some((g, i) => g.appid !== painted[i])) {
+    const painted = [...state.visibleGameIds];
+    if (next.length !== painted.length || next.some((g, i) => g.game_id !== painted[i])) {
       fullRender();
       return true;
     }
@@ -1723,8 +1724,8 @@ function applyGamesTick(diff) {
     return;
   }
   if (applyMetaTick(diff)) return;
-  for (const appid of plan.rebuild) {
-    const game = state.games.find((g) => g.appid === appid);
+  for (const gameId of plan.rebuild) {
+    const game = state.games.find((g) => g.game_id === gameId);
     if (!game || !stillMatchesCurrentView(game)) {
       // A structural change that also moves this card in or out of the
       // active filter/chip view — grid MEMBERSHIP, not just this card's
@@ -1735,9 +1736,9 @@ function applyGamesTick(diff) {
       fullRender();
       return;
     }
-    rebuildCard(appid);
+    rebuildCard(gameId);
   }
-  for (const appid of plan.patch) patchCard(appid);
+  for (const gameId of plan.patch) patchCard(gameId);
 
   if (plan.rebuild.length) {
     // Only a REBUILT card can have changed `dispKind` (a patch-only update
@@ -1785,21 +1786,21 @@ store.subscribe("games", ({ items, diff, error }) => {
 
 store.subscribe("jobs", ({ items, diff }) => {
   if (!Array.isArray(items)) return;
-  const prevLive = liveJobsByAppid;
-  const newLive = indexLiveJobsByAppid(items);
+  const prevLive = liveJobsByGameId;
+  const newLive = indexLiveJobsByGameId(items);
   state.jobs = items;
 
   let structuralChange = !diff || diff.isFirst;
   if (!structuralChange) {
-    const appids = new Set([...prevLive.keys(), ...newLive.keys()]);
-    for (const appid of appids) {
-      if (isJobStateTransition(prevLive.get(appid), newLive.get(appid))) {
+    const gameIds = new Set([...prevLive.keys(), ...newLive.keys()]);
+    for (const gameId of gameIds) {
+      if (isJobStateTransition(prevLive.get(gameId), newLive.get(gameId))) {
         structuralChange = true;
         break;
       }
     }
   }
-  liveJobsByAppid = newLive;
+  liveJobsByGameId = newLive;
   // The bulk bar's busy/queued classification also depends on non-live
   // (queued) jobs, so it is always kept in sync even when nothing
   // structural happened to a card (cheap: only touches the bar, no cards).

@@ -46,7 +46,7 @@ function respond(status, data) {
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(String(url));
   const method = (init.method || "GET").toUpperCase();
-  if (method !== "POST" || !/^\/v1\/cache\/\d+\/repair$/.test(u.pathname)) return respond(404, { detail: "Not Found" });
+  if (method !== "POST" || !/^\/v1\/cache\/steam%3A\d+\/repair$/.test(u.pathname)) return respond(404, { detail: "Not Found" });
   server.requests.push({ path: u.pathname, body: init.body === undefined ? undefined : JSON.parse(init.body) });
   // The answer is taken when the request is SENT, so two gated requests
   // keep their own answers whatever order they are released in.
@@ -69,7 +69,7 @@ store.refreshNow = () => {
 const { startRepair, closeRepair, repairFlowState } = await import("../js/components/repair-flow.js");
 
 const plan = (over = {}) => ({
-  appid: 40,
+  appid: 40, game_id: "steam:40",
   mode: "dry-run",
   execute: false,
   damaged_chunks: 3,
@@ -122,13 +122,13 @@ beforeEach(() => {
 
 async function openConfirm(report = plan(), shown = []) {
   server.answers.push({ status: 200, data: report });
-  await startRepair({ appid: 40, title: "Broken Bits", onShowJob: (id) => shown.push(id) });
+  await startRepair({ gameId: "steam:40", title: "Broken Bits", onShowJob: (id) => shown.push(id) });
 }
 
 test("MUTATION PIN: dry run (no body) -> confirm with the counts -> execute {execute:true} -> result -> Show job", async () => {
   const shown = [];
   await openConfirm(plan(), shown);
-  assert.deepEqual(server.requests, [{ path: "/v1/cache/40/repair", body: undefined }], "the dry run sends no body");
+  assert.deepEqual(server.requests, [{ path: "/v1/cache/steam%3A40/repair", body: undefined }], "the dry run sends no body");
   assert.equal(isOpen(), true);
   assert.equal(repairFlowState(), "confirm");
   assert.equal(dlg().getAttribute("role"), "alertdialog");
@@ -153,7 +153,7 @@ test("MUTATION PIN: dry run (no body) -> confirm with the counts -> execute {exe
   server.answers.push({ status: 202, data: executed() });
   click(part("repair-ok"));
   await until(() => repairFlowState() === "done", "result");
-  assert.deepEqual(server.requests[1], { path: "/v1/cache/40/repair", body: { execute: true } });
+  assert.deepEqual(server.requests[1], { path: "/v1/cache/steam%3A40/repair", body: { execute: true } });
   assert.equal(dlg().querySelector("h3").textContent, "Repair started");
   assert.equal(part("repair-text").textContent, "Deleted 3 files (3.0 MB). Job #812 fetches fresh copies.");
   assert.equal(part("repair-ok").textContent, "Show job");
@@ -209,7 +209,7 @@ test("MUTATION PIN: error path — a failed dry run is a toast, no dialog, nothi
     status: 409,
     data: { detail: "Job 5 for app 40 is running; repairing chunk files under an active job would race it." },
   });
-  await startRepair({ appid: 40, title: "Broken Bits" });
+  await startRepair({ gameId: "steam:40", title: "Broken Bits" });
   assert.equal(isOpen(), false);
   assert.equal(repairFlowState(), "idle");
   assert.equal(
@@ -219,7 +219,7 @@ test("MUTATION PIN: error path — a failed dry run is a toast, no dialog, nothi
   assert.equal(refreshes, 1);
 
   server.answers.push({ network: true });
-  await startRepair({ appid: 40, title: "Broken Bits" });
+  await startRepair({ gameId: "steam:40", title: "Broken Bits" });
   assert.equal(toastText(), "Could not reach vault-api — nothing was changed.");
   assert.equal(server.requests.every((r) => r.body === undefined), true);
 });
@@ -244,7 +244,7 @@ test("MUTATION PIN: error path — a failed execute keeps the dialog with the re
 
 test("nothing damaged: a toast and a re-read, no dialog", async () => {
   server.answers.push({ status: 200, data: plan({ damaged_chunks: 0, damaged_bytes: 0, depots: [] }) });
-  await startRepair({ appid: 40, title: "Broken Bits" });
+  await startRepair({ gameId: "steam:40", title: "Broken Bits" });
   assert.equal(isOpen(), false);
   assert.equal(toastText(), "Nothing to repair — no chunk file with the wrong size was found.");
   assert.equal(refreshes, 1);
@@ -278,7 +278,7 @@ test("unreadable depots are named; an execute that removed nothing says so and o
 
 test("a second start while a flow is open is a no-op; closeRepair resets it", async () => {
   await openConfirm();
-  await startRepair({ appid: 41, title: "Other" });
+  await startRepair({ gameId: "steam:41", title: "Other" });
   assert.equal(server.requests.length, 1);
   assert.equal(dlg().querySelector("h3").textContent, "Repair Broken Bits?");
   closeRepair();
@@ -300,13 +300,13 @@ const settle = () => tick(10);
 test("MUTATION PIN: a late dry-run answer of a closed flow never lands in the next game's dialog", async () => {
   const a = gated();
   server.gate = a.gate;
-  server.answers.push({ status: 200, data: plan({ appid: 40, damaged_chunks: 9, damaged_bytes: 9 * MB }) });
-  const startA = startRepair({ appid: 40, title: "Game A" });
+  server.answers.push({ status: 200, data: plan({ appid: 40, game_id: "steam:40", damaged_chunks: 9, damaged_bytes: 9 * MB }) });
+  const startA = startRepair({ gameId: "steam:40", title: "Game A" });
   await until(() => server.requests.length === 1, "A's dry run sent");
   closeRepair(); // sheet closed (Escape) while A's dry run is pending
   server.gate = null;
-  server.answers.push({ status: 200, data: plan({ appid: 41, damaged_chunks: 2, damaged_bytes: 2 * MB, depots: [] }) });
-  await startRepair({ appid: 41, title: "Game B" });
+  server.answers.push({ status: 200, data: plan({ appid: 41, game_id: "steam:41", damaged_chunks: 2, damaged_bytes: 2 * MB, depots: [] }) });
+  await startRepair({ gameId: "steam:41", title: "Game B" });
   assert.equal(dlg().querySelector("h3").textContent, "Repair Game B?");
   a.release();
   await startA;
@@ -316,10 +316,10 @@ test("MUTATION PIN: a late dry-run answer of a closed flow never lands in the ne
   assert.match(part("repair-text").textContent, /^2 files \(2\.0 MB\)/, "B's counts, not A's 9");
 
   // B's execute path is B's own.
-  server.answers.push({ status: 202, data: executed({ appid: 41, job_id: 990 }) });
+  server.answers.push({ status: 202, data: executed({ appid: 41, game_id: "steam:41", job_id: 990 }) });
   click(part("repair-ok"));
   await until(() => repairFlowState() === "done", "B done");
-  assert.equal(server.requests.at(-1).path, "/v1/cache/41/repair");
+  assert.equal(server.requests.at(-1).path, "/v1/cache/steam%3A41/repair");
   assert.deepEqual(server.requests.at(-1).body, { execute: true });
   assert.match(part("repair-text").textContent, /Job #990/);
 });
@@ -328,12 +328,12 @@ test("MUTATION PIN: a late FAILED dry run of a closed flow neither cancels the n
   const a = gated();
   server.gate = a.gate;
   server.answers.push({ status: 409, data: { detail: "Job 5 for app 40 is running; ..." } });
-  const startA = startRepair({ appid: 40, title: "Game A" });
+  const startA = startRepair({ gameId: "steam:40", title: "Game A" });
   await until(() => server.requests.length === 1, "A's dry run sent");
   closeRepair();
   server.gate = null;
-  server.answers.push({ status: 200, data: plan({ appid: 41 }) });
-  await startRepair({ appid: 41, title: "Game B" });
+  server.answers.push({ status: 200, data: plan({ appid: 41, game_id: "steam:41" }) });
+  await startRepair({ gameId: "steam:41", title: "Game B" });
   a.release();
   await startA;
   await settle();
@@ -343,20 +343,20 @@ test("MUTATION PIN: a late FAILED dry run of a closed flow neither cancels the n
 });
 
 test("MUTATION PIN: a late execute answer of a closed flow never lands in a newer executing flow", async () => {
-  await openConfirm(plan({ appid: 40 }));
+  await openConfirm(plan({ appid: 40, game_id: "steam:40" }));
   const a = gated();
   server.gate = a.gate;
-  server.answers.push({ status: 202, data: executed({ appid: 40, job_id: 111 }) });
+  server.answers.push({ status: 202, data: executed({ appid: 40, game_id: "steam:40", job_id: 111 }) });
   click(part("repair-ok"));
   await until(() => repairFlowState() === "executing", "A executing");
   closeRepair(); // the sheet goes away while A's execute is in flight
   // B: dry run answered at once, its execute held by its own gate.
   server.gate = null;
-  server.answers.push({ status: 200, data: plan({ appid: 41 }) });
-  await startRepair({ appid: 41, title: "Game B" });
+  server.answers.push({ status: 200, data: plan({ appid: 41, game_id: "steam:41" }) });
+  await startRepair({ gameId: "steam:41", title: "Game B" });
   const b = gated();
   server.gate = b.gate;
-  server.answers.push({ status: 202, data: executed({ appid: 41, job_id: 222 }) });
+  server.answers.push({ status: 202, data: executed({ appid: 41, game_id: "steam:41", job_id: 222 }) });
   click(part("repair-ok"));
   await until(() => repairFlowState() === "executing", "B executing");
   a.release();
@@ -372,7 +372,7 @@ test("MUTATION PIN: a late execute answer of a closed flow never lands in a newe
 test("nit fix: Close after a successful repair focuses the caller's fallback when the invoker is gone", async () => {
   const fallback = dom.document.createElement("button");
   server.answers.push({ status: 200, data: plan() });
-  await startRepair({ appid: 40, title: "Broken Bits", focusFallback: () => fallback });
+  await startRepair({ gameId: "steam:40", title: "Broken Bits", focusFallback: () => fallback });
   server.answers.push({ status: 202, data: executed() });
   click(part("repair-ok"));
   await until(() => repairFlowState() === "done", "result");

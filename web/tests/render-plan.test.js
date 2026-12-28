@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { planGamesUpdate } from "../js/lib/render-plan.js";
 
-const g = (appid, extra) => ({ appid, name: `Game ${appid}`, ...extra });
+const g = (appid, extra) => ({ appid, game_id: `steam:${appid}`, name: `Game ${appid}`, ...extra });
 
 // A trivial computeKey stand-in: the caller normally wires this to
 // game-card.js's cardStructuralKey (dispKind); tests only need SOMETHING
@@ -26,7 +26,7 @@ test("a null/undefined diff is treated as a full render (defensive)", () => {
 
 test("added rows -> full render (grid membership may change)", () => {
   const diff = { isFirst: false, added: [g(1, { kind: "none" })], updated: [], removed: [] };
-  const plan = planGamesUpdate(diff, new Map([[1, "none"]]), keyOf);
+  const plan = planGamesUpdate(diff, new Map([["steam:1", "none"]]), keyOf);
   assert.equal(plan.full, true);
 });
 
@@ -38,7 +38,7 @@ test("removed rows -> full render", () => {
 
 test("no added/removed, no updated -> full:false, empty patch and rebuild", () => {
   const diff = { isFirst: false, added: [], updated: [], removed: [] };
-  const plan = planGamesUpdate(diff, new Map([[1, "cached"]]), keyOf);
+  const plan = planGamesUpdate(diff, new Map([["steam:1", "cached"]]), keyOf);
   assert.deepEqual(plan, { full: false, patch: [], rebuild: [] });
 });
 
@@ -67,8 +67,8 @@ test("MUTATION TARGET: a game whose structural key CHANGED lands in rebuild, not
     removed: [],
     updated: [{ prev: g(1, { kind: "none" }), curr: g(1, { kind: "running" }) }],
   };
-  const plan = planGamesUpdate(diff, new Map([[1, "none"]]), keyOf);
-  assert.deepEqual(plan.rebuild, [1]);
+  const plan = planGamesUpdate(diff, new Map([["steam:1", "none"]]), keyOf);
+  assert.deepEqual(plan.rebuild, ["steam:1"]);
   assert.deepEqual(plan.patch, []);
 });
 
@@ -93,8 +93,8 @@ test("MUTATION TARGET: a game whose structural key is UNCHANGED (pure size drift
       },
     ],
   };
-  const plan = planGamesUpdate(diff, new Map([[1, "running"]]), keyOf);
-  assert.deepEqual(plan.patch, [1]);
+  const plan = planGamesUpdate(diff, new Map([["steam:1", "running"]]), keyOf);
+  assert.deepEqual(plan.patch, ["steam:1"]);
   assert.deepEqual(plan.rebuild, []);
 });
 
@@ -110,12 +110,12 @@ test("a mixed batch: independently classifies each updated appid", () => {
     ],
   };
   const currentCardKeys = new Map([
-    [1, "cached"],
-    [2, "none"],
+    ["steam:1", "cached"],
+    ["steam:2", "none"],
     // appid 3 intentionally absent (filtered out of the current view)
   ]);
   const plan = planGamesUpdate(diff, currentCardKeys, keyOf);
   assert.deepEqual(plan.full, false);
-  assert.deepEqual(plan.patch, [1]);
-  assert.deepEqual(plan.rebuild, [2]);
+  assert.deepEqual(plan.patch, ["steam:1"]);
+  assert.deepEqual(plan.rebuild, ["steam:2"]);
 });

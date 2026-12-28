@@ -20,7 +20,7 @@ import {
 function job(overrides) {
   return {
     id: 1,
-    appid: 42,
+    appid: 42, game_id: "steam:42",
     type: "prefill",
     status: "running",
     created_at: "2026-08-10T00:00:00Z",
@@ -38,7 +38,7 @@ function job(overrides) {
 
 function game(overrides) {
   return {
-    appid: 42,
+    appid: 42, game_id: "steam:42",
     name: "Aurora Cascade",
     status: "done",
     last_prefill_at: "2026-08-10T00:00:00Z",
@@ -125,7 +125,7 @@ test("job_finished: an active job transitioning to done fires exactly one event"
     type: "job_finished",
     key: "job:1:done",
     jobId: 1,
-    appid: 42,
+    game_id: "steam:42",
     jobType: "prefill",
   });
 });
@@ -170,7 +170,7 @@ test("job_failed: an active job transitioning to error fires exactly one event",
     type: "job_failed",
     key: "job:5:error",
     jobId: 5,
-    appid: 42,
+    game_id: "steam:42",
     jobType: "prefill",
   });
 });
@@ -212,8 +212,8 @@ test("update_ready: a game turning stale fires exactly one event", () => {
   assert.equal(events.length, 1);
   assert.deepEqual(events[0], {
     type: "update_ready",
-    key: "game:42:stale",
-    appid: 42,
+    key: "game:steam:42:stale",
+    appid: 42, game_id: "steam:42",
     name: "Aurora Cascade",
   });
 });

@@ -41,7 +41,7 @@ async function withFakeDom(fn) {
 
 const GB = 1_073_741_824;
 const damaged = (over = {}) => ({
-  appid: 2010080,
+  appid: 2010080, game_id: "steam:2010080",
   name: "Starfall Legion",
   status: "done",
   last_prefill_at: "2026-10-01T00:00:00Z",
@@ -96,16 +96,16 @@ test("MUTATION TARGET -- wiring: the sheet offers Repair exactly where showsRepa
   const show = body("function currentShowsRepair(gameLike) {");
   assert.match(show, /showsRepair\(gameLike, state\.jobs\)/, "the shared visibility rule, with the jobs");
   assert.match(show, /showsCompletenessBlock\(gameLike, currentGroup\(\)\)/);
-  assert.match(body("function buildMaintenancePanel(gameLike, group) {"), /currentShowsRepair\(gameLike\) \? \(\) => startSheetRepair\(gameLike\.appid, title\) : null/);
+  assert.match(body("function buildMaintenancePanel(gameLike, group) {"), /currentShowsRepair\(gameLike\) \? \(\) => startSheetRepair\(gameLike\.game_id, title\) : null/);
   const head = body("function buildHeadRepairButton(gameLike) {");
   assert.match(head, /if \(!currentShowsRepair\(gameLike\)\) return null;/);
-  assert.match(head, /startSheetRepair\(gameLike\.appid, title\)/);
+  assert.match(head, /startSheetRepair\(gameLike\.game_id, title\)/);
   assert.match(head, /btn\.setAttribute\("aria-label", repairAriaLabel\(title\)\)/);
   assert.match(body("function render() {"), /const headRepair = buildHeadRepairButton\(gameLike\);\s*if \(headRepair\) acts\.append\(headRepair\);/);
 });
 
 test("MUTATION TARGET -- wiring: 'Show job' goes to Downloads and highlights the job; closing the sheet closes the dialog", () => {
-  const start = body("function startSheetRepair(appid, title) {");
+  const start = body("function startSheetRepair(gameId, title) {");
   assert.match(start, /startRepair\(\{/);
   assert.match(start, /navigateTo\("downloads"\);\s*import\("\.\.\/views\/downloads\.js"\)\.then\(\(m\) => m\.highlightJob\(jobId\)\)/);
   assert.match(body("function closeDetail() {"), /closeRepair\(\);/);

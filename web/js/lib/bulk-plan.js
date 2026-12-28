@@ -32,21 +32,21 @@
 import { dispKind, findLiveJob, hasVisibleCacheContent, isNotOwnedApp, isToolApp, KIND } from "./game-status.js";
 import { ACTIVE_JOB_STATUSES } from "./job-status.js";
 
-/** Appids with a prefill job that is queued, running or paused right now —
+/** Game ids with a prefill job that is queued, running or paused right now —
  * shared by both classifiers below (queued jobs count as busy here, unlike
  * `findLiveJob` — dedupe protection needs the queued case too; mockup
  * parity: `isBusy` checks `LIVE.includes(...) || st==="queued"`). */
-function busyAppidsFromJobs(jobs) {
+function busyGameIdsFromJobs(jobs) {
   return new Set(
     (Array.isArray(jobs) ? jobs : [])
       .filter((j) => j.type === "prefill" && ACTIVE_JOB_STATUSES.has(j.status))
-      .map((j) => j.appid),
+      .map((j) => j.game_id),
   );
 }
 
 /**
  * @param {object[]} games the SELECTED games (already resolved from the
- *   picked appid set — callers own that lookup).
+ *   picked game_id set — callers own that lookup).
  * @param {object[] | null | undefined} jobs `GET /v1/jobs` snapshot.
  * @returns {{
  *   busy: object[], needsDownload: object[], current: object[], notOnVault: object[],
@@ -54,7 +54,7 @@ function busyAppidsFromJobs(jobs) {
  * }}
  */
 export function classifyBulkSelection(games, jobs) {
-  const busyAppids = busyAppidsFromJobs(jobs);
+  const busyGameIds = busyGameIdsFromJobs(jobs);
   const busy = [];
   const rest = [];
   // WP WEB-FEAT-1 (user decision): an owned game the vault does not know
@@ -74,14 +74,14 @@ export function classifyBulkSelection(games, jobs) {
     if (g && g.deleting === true) deleting.push(g);
     else if (g && g.owned_only === true) notOnVault.push(g);
     else if (isToolApp(g)) toolApps.push(g);
-    else if (g && isNotOwnedApp(g) && !busyAppids.has(g.appid)) notOwned.push(g);
-    else (busyAppids.has(g.appid) ? busy : rest).push(g);
+    else if (g && isNotOwnedApp(g) && !busyGameIds.has(g.game_id)) notOwned.push(g);
+    else (busyGameIds.has(g.game_id) ? busy : rest).push(g);
   }
 
   const needsDownload = [];
   const current = [];
   for (const g of rest) {
-    // A live job can't be true here (busyAppids already excludes it), so
+    // A live job can't be true here (busyGameIds already excludes it), so
     // dispKind's cache-only branch is exactly what we want: `none` and
     // `error` both mean "not successfully cached" — an errored app gets
     // the same "needs a (re)download" treatment as a never-downloaded one,
@@ -111,8 +111,8 @@ export function classifyBulkSelection(games, jobs) {
  * @returns {object[]} the subset of `games` eligible for bulk delete.
  */
 export function classifyBulkDeleteEligibility(games, jobs) {
-  const busyAppids = busyAppidsFromJobs(jobs);
-  return games.filter((g) => !busyAppids.has(g.appid) && g.deleting !== true && hasVisibleCacheContent(g));
+  const busyGameIds = busyGameIdsFromJobs(jobs);
+  return games.filter((g) => !busyGameIds.has(g.game_id) && g.deleting !== true && hasVisibleCacheContent(g));
 }
 
 const plural = (n, noun) => `${n} ${noun}${n === 1 ? "" : "s"}`;
@@ -166,7 +166,7 @@ export function buildBulkDownloadPlan(classification, totalPicked) {
         needsDownload.length < totalPicked
           ? `Download ${needsDownload.length} of ${totalPicked}`
           : `Download ${plural(needsDownload.length, "game")}`,
-      primaryTargets: needsDownload.map((g) => g.appid),
+      primaryTargets: needsDownload.map((g) => g.game_id),
       note: withNotOnVault(
         skipped
           ? `${skipped} already cached — not re-downloaded.`
@@ -190,7 +190,7 @@ export function buildBulkDownloadPlan(classification, totalPicked) {
           : "Every selected game is current. Re-download only if you need to refetch from Steam.",
       ),
       secondaryLabel: `Re-download ${current.length}`,
-      secondaryTargets: current.map((g) => g.appid),
+      secondaryTargets: current.map((g) => g.game_id),
     };
   }
 

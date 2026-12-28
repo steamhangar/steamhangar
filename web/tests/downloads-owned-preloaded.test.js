@@ -30,7 +30,7 @@ globalThis.window = {
 const STEAMID = "76561198042117903";
 const T = "2026-10-01T10:00:00Z";
 const job = (id, appid, status) => ({
-  id, appid, type: "prefill", status, stop_request: null, created_at: T, started_at: T, finished_at: T,
+  id, appid, game_id: `steam:${appid}`, type: "prefill", status, stop_request: null, created_at: T, started_at: T, finished_at: T,
 });
 
 const NOT_LOGGED_IN_EXCERPT = [
@@ -47,8 +47,8 @@ const EXIT_CODE_EXCERPT = [
 
 const server = {
   games: [
-    { appid: 10, name: "Vault Ten", status: "done" },
-    { appid: 20, name: null, status: "error" },
+    { appid: 10, game_id: "steam:10", name: "Vault Ten", status: "done" },
+    { appid: 20, game_id: "steam:20", name: null, status: "error" },
   ],
   jobs: [job(1, 10, "done"), job(2, 20, "error")],
   excerpts: { 1: "ok", 2: NOT_LOGGED_IN_EXCERPT, 3: EXIT_CODE_EXCERPT },
@@ -83,7 +83,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (p === "/v1/prefill" && method === "POST") {
     const body = JSON.parse(init.body);
     server.prefillBodies.push(body);
-    return respond(202, body.appids.map((appid) => ({ appid, job_id: 99, status: "queued", deduplicated: false })));
+    return respond(202, body.game_ids.map((id) => Number(id.slice(6))).map((appid) => ({ appid, game_id: `steam:${appid}`, job_id: 99, status: "queued", deduplicated: false })));
   }
   const m = /^\/v1\/jobs\/(\d+)$/.exec(p);
   if (m) {

@@ -8,7 +8,7 @@ import { planJobsUpdate } from "../js/lib/downloads-render-plan.js";
 
 const j = (id, extra) => ({
   id,
-  appid: 1000 + id,
+  appid: 1000 + id, game_id: `steam:${1000 + id}`,
   status: "running",
   stop_request: null,
   ...extra,

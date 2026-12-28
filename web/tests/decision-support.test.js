@@ -111,7 +111,7 @@ test("last update check = the newer of update_checked_at and last_manifest_check
 });
 
 const cached = (appid, checkedDaysAgo, extra = {}) => ({
-  appid,
+  appid, game_id: `steam:${appid}`,
   size_bytes: 1e9,
   update_checked_at: checkedDaysAgo === null ? null : daysAgo(checkedDaysAgo),
   last_manifest_check: null,
@@ -121,7 +121,7 @@ const cached = (appid, checkedDaysAgo, extra = {}) => ({
 test("MUTATION PIN: the threshold is 14 days (was 30 in the panel) — 13 days is not due, 14 is", () => {
   assert.equal(UPDATE_CHECK_DUE_DAYS, 14);
   assert.deepEqual(staleUpdateChecks([cached(1, 13.9)], { nowMs: NOW }), []);
-  assert.deepEqual(staleUpdateChecks([cached(1, 14)], { nowMs: NOW }), [{ appid: 1, days: 14 }]);
+  assert.deepEqual(staleUpdateChecks([cached(1, 14)], { nowMs: NOW }), [{ game_id: "steam:1", days: 14 }]);
 });
 
 test("only cached games count; never-checked, owned-only and tool apps are left out", () => {
@@ -132,9 +132,9 @@ test("only cached games count; never-checked, owned-only and tool apps are left 
     cached(4, 20, { owned_only: true }),
     cached(5, 20, { tool_app: true }),
     null,
-    { appid: "x" },
+    { appid: 9, game_id: 9 },
   ];
-  assert.deepEqual(staleUpdateChecks(games, { nowMs: NOW }).map((i) => i.appid), [1]);
+  assert.deepEqual(staleUpdateChecks(games, { nowMs: NOW }).map((i) => i.game_id), ["steam:1"]);
   assert.deepEqual(staleUpdateChecks(undefined, { nowMs: NOW }), []);
 });
 
@@ -144,31 +144,31 @@ test("a recent confirmed-current run clears an old oracle check", () => {
 
 test("oldest first, ties by appid", () => {
   const out = staleUpdateChecks([cached(3, 20), cached(1, 30), cached(2, 20)], { nowMs: NOW });
-  assert.deepEqual(out.map((i) => i.appid), [1, 2, 3]);
+  assert.deepEqual(out.map((i) => i.game_id), ["steam:1", "steam:2", "steam:3"]);
 });
 
 test("wording: one game, two, three, and more than three (names listed, the rest counted)", () => {
-  const name = (appid) => ["", "Aurora", "Briar", "Cinder", "Dusk", "Ember"][appid];
-  assert.deepEqual(updateCheckDueWording([{ appid: 1, days: 21 }], name), {
+  const name = (id) => ["", "Aurora", "Briar", "Cinder", "Dusk", "Ember"][["", "steam:1", "steam:2", "steam:3", "steam:4", "steam:5"].indexOf(id)];
+  assert.deepEqual(updateCheckDueWording([{ appid: 1, game_id: "steam:1", days: 21 }], name), {
     title: "Aurora",
     text: "Last checked for updates 21 days ago.",
   });
-  assert.deepEqual(updateCheckDueWording([{ appid: 1, days: 21 }, { appid: 2, days: 15 }], name), {
+  assert.deepEqual(updateCheckDueWording([{ appid: 1, game_id: "steam:1", days: 21 }, { appid: 2, game_id: "steam:2", days: 15 }], name), {
     title: "2 games",
     text: "Not checked for updates in 14 days or more: Aurora and Briar.",
   });
   assert.equal(
-    updateCheckDueWording([1, 2, 3].map((appid) => ({ appid, days: 20 })), name).text,
+    updateCheckDueWording([1, 2, 3].map((appid) => ({ appid, game_id: `steam:${appid}`, days: 20 })), name).text,
     "Not checked for updates in 14 days or more: Aurora, Briar and Cinder.",
   );
-  assert.deepEqual(updateCheckDueWording([1, 2, 3, 4, 5].map((appid) => ({ appid, days: 20 })), name), {
+  assert.deepEqual(updateCheckDueWording([1, 2, 3, 4, 5].map((appid) => ({ appid, game_id: `steam:${appid}`, days: 20 })), name), {
     title: "5 games",
     text: "Not checked for updates in 14 days or more: Aurora, Briar, Cinder and 2 more.",
   });
 });
 
 test("the hint: 'Check updates' is named only when the button exists; oracle off says so; unknown says nothing extra", () => {
-  const one = [{ appid: 1, days: 21 }];
+  const one = [{ appid: 1, game_id: "steam:1", days: 21 }];
   const name = () => "Aurora";
   assert.equal(
     updateCheckDueWording(one, name, UPDATE_CHECK_HINT.AVAILABLE).text,
@@ -181,10 +181,10 @@ test("the hint: 'Check updates' is named only when the button exists; oracle off
   assert.equal(updateCheckDueWording(one, name, UPDATE_CHECK_HINT.NONE).text, "Last checked for updates 21 days ago.");
   assert.equal(updateCheckDueWording(one, name).text, "Last checked for updates 21 days ago.", "default: no target named");
   for (const h of [UPDATE_CHECK_HINT.DISABLED, UPDATE_CHECK_HINT.NONE]) {
-    assert.doesNotMatch(updateCheckDueWording([{ appid: 1, days: 20 }, { appid: 2, days: 20 }], name, h).text, /Check updates/);
+    assert.doesNotMatch(updateCheckDueWording([{ appid: 1, game_id: "steam:1", days: 20 }, { appid: 2, game_id: "steam:2", days: 20 }], name, h).text, /Check updates/);
   }
   assert.match(
-    updateCheckDueWording([{ appid: 1, days: 20 }, { appid: 2, days: 20 }], name, UPDATE_CHECK_HINT.AVAILABLE).text,
+    updateCheckDueWording([{ appid: 1, game_id: "steam:1", days: 20 }, { appid: 2, game_id: "steam:2", days: 20 }], name, UPDATE_CHECK_HINT.AVAILABLE).text,
     /^Not checked for updates in 14 days or more: Aurora and Aurora\. Use "Check updates" in the Library to check again\.$/,
   );
 });
@@ -192,8 +192,8 @@ test("the hint: 'Check updates' is named only when the button exists; oracle off
 test("no wording, across all three facts, judges the player or names an inactivity span", () => {
   const texts = [
     lastUpdateDownloadedText({ manifest_change_frequency: "changed", manifest_days_since_last_change: 5 }),
-    updateCheckDueWording([{ appid: 1, days: 30 }], () => "X").text,
-    updateCheckDueWording([{ appid: 1, days: 30 }, { appid: 2, days: 30 }], () => "X").text,
+    updateCheckDueWording([{ appid: 1, game_id: "steam:1", days: 30 }], () => "X").text,
+    updateCheckDueWording([{ appid: 1, game_id: "steam:1", days: 30 }, { appid: 2, game_id: "steam:2", days: 30 }], () => "X").text,
     NEVER_PLAYED_LABEL,
     NEVER_PLAYED_COMPACT_LABEL,
     NEVER_PLAYED_DESCRIPTION,

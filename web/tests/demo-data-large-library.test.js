@@ -130,8 +130,8 @@ test("resetDemoData({ librarySize: 400 }) appends synthetic games on top of the 
     // The curated seed appids must still be present, untouched — the large
     // fixture is additive, never a replacement.
     const appids = new Set(rows.map((g) => g.appid));
-    for (const seedAppid of [2010010, 2010020, 2010030, 2010040, 2010050, 2010070]) {
-      assert.ok(appids.has(seedAppid), `curated seed appid ${seedAppid} missing`);
+    for (const seedGameId of [2010010, 2010020, 2010030, 2010040, 2010050, 2010070]) {
+      assert.ok(appids.has(seedGameId), `curated seed appid ${seedGameId} missing`);
     }
   } finally {
     resetDemoData();

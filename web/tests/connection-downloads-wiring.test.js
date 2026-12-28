@@ -47,9 +47,9 @@ const origGetById = dom.document.getElementById.bind(dom.document);
 dom.document.getElementById = (id) => shell[id] || origGetById(id);
 
 const JOBS = [
-  { id: 1, appid: 10, type: "prefill", status: "running", stop_request: null, created_at: "2026-10-01T10:00:00Z", started_at: "2026-10-01T10:00:01Z" },
-  { id: 2, appid: 20, type: "prefill", status: "paused", stop_request: null, created_at: "2026-10-01T09:00:00Z" },
-  { id: 3, appid: 30, type: "prefill", status: "queued", stop_request: null, created_at: "2026-10-01T10:05:00Z" },
+  { id: 1, appid: 10, game_id: "steam:10", type: "prefill", status: "running", stop_request: null, created_at: "2026-10-01T10:00:00Z", started_at: "2026-10-01T10:00:01Z" },
+  { id: 2, appid: 20, game_id: "steam:20", type: "prefill", status: "paused", stop_request: null, created_at: "2026-10-01T09:00:00Z" },
+  { id: 3, appid: 30, game_id: "steam:30", type: "prefill", status: "queued", stop_request: null, created_at: "2026-10-01T10:05:00Z" },
 ];
 const CLIENTS = [{ client_id: "c1", bypass_suspected: true, last_seen: "2026-10-01T10:00:00Z" }];
 function respond(status, data) {
