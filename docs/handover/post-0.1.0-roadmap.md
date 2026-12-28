@@ -298,11 +298,28 @@ schedules) is replaced.
   **Decided 2026-12-28: Weg A, in 0.2.0, web and app only:** the dialog closes at
   once, the game shows "Deleting...", and the result (freed space or the error)
   is listed under Notifications. No API or schema change; if the page or app is
-  closed meanwhile, the server still finishes, only that entry is missing.
+  closed meanwhile, the server still finishes the delete it is working on, only
+  that entry is missing. **Limit found in the review 2026-12-28:** several games
+  are deleted one after another (two parallel deletes of games that share a depot
+  can both keep it), so deletes that still wait are lost when the page is closed.
+  The web asks before closing while some wait, and the dialog says so.
   Packages: DELETE-BG-1a (web, 2 h), DELETE-BG-1b (app, 2 h). Not chosen: a job
   type of its own on the server (survives a closed tab, needs a schema step).
-  Also to handle: a changed package list (409) asks again after the dialog is
-  gone; no second delete or prefill of the same game while it runs.
+  Also to handle: a changed package list (409) gives an entry that leads to the
+  game, where the user confirms again; no second delete or prefill of the same game while it runs.
+  Nits left open: `start()` drops an item silently when one of its apps is
+  already being deleted, while the toast counts it; each finished item of a
+  bulk delete triggers a full size walk while the next delete runs.
+  From the second review: the folded entry says "Delete failed" also for games
+  without an answer ("Needs a look" fits all); the reason why "Check & update
+  all" is off is only a tooltip on a disabled button; a request that never gets
+  an answer holds back every later delete until a reload; the preview for a
+  co-owner of a game still being deleted is out of date (the result is right);
+  `web/tests/README.md` says five delete types, there are eight.
+- **APP-DELETE-STALE-1 (app, S, v0.2.0, with DELETE-BG-1b):** a delete plan that
+  arrives after the dialog was closed opens it again, or replaces the dialog of
+  another game. Shown and deleted game always match, so nothing wrong is
+  deleted. Drop late answers with a generation check.
 
 ### v0.3.0: privacy
 
@@ -435,6 +452,14 @@ schedules) is replaced.
 - Sunday cold-game test per ADR-0027 (feeds rc20.x / rc21); plan and
   decisions in `docs/handover/cold-game-test-plan.md`.
 
+## Nits for 0.1.x from the FINAL-DOCS-1 review (2026-12-28)
+
+- **REUSE-REHEARSAL-1 (ci):** a publish dispatch from a branch exits 1 in
+  "Reuse the recorded image" ("no version tag to put on") when the server is
+  unchanged; ADR-0031 says it prints "rehearsal: would run ...".
+- **AGENT-README-TAG-1 (docs):** `agent/README.md` (around lines 200 and 234)
+  still says no tag has been pushed.
+
 ## Open decisions (waiting for the user)
 
 
@@ -535,6 +560,15 @@ once decided (the decision then lives in the item it belongs to).
     new and the cache folder already holds games, until the operator confirms
     it. Own api package, not designed yet; before `v0.2.0` final.
   Default if open: Weg A.
+- **FINAL-CLOCK-1, the three days before `v0.1.0`** (2026-12-28): the fix
+  DELETE-DIALOG-1 (web only) goes out as rc25.1. Does the count of three days
+  without a new fault start again with its rollout?
+  - Weg A (recommended): no. It keeps running from the rc25 rollout and ends
+    2026-12-31 evening, if rc25.1 is in production by 2026-12-30 and nothing
+    new shows up. The change is a few lines in the web interface.
+  - Weg B: yes, three days from the rc25.1 rollout.
+  **Decided 2026-12-28: Weg A.** If rc25.1 is not in production by 2026-12-30
+  or a new fault shows up, ask again.
 - **D17 cache path** (after 1.0.0): Weg A extend vault-core, Weg B a lancache
   sidecar behind vault-core, or a mix; the 2026-10-15 assessment favours
   Weg B or the mix. See D17.
