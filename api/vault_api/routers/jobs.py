@@ -34,6 +34,7 @@ from vault_api import jobs as jobs_queue
 from vault_api.client_priority import ClientPriority
 from vault_api.auth import require_api_key
 from vault_api.deps import DbOpener, db_opener, get_cache_root, get_size_cache, request_now
+from vault_api.response_models import SteamGameOut
 from vault_api.sizes import SizeCache
 from vault_api.validation import AppId
 
@@ -49,7 +50,7 @@ class PrefillRequest(BaseModel):
     appids: list[AppId] = Field(min_length=1)
 
 
-class PrefillJobRef(BaseModel):
+class PrefillJobRef(SteamGameOut):
     appid: int
     job_id: int
     status: str
@@ -58,7 +59,7 @@ class PrefillJobRef(BaseModel):
     deduplicated: bool
 
 
-class JobSummary(BaseModel):
+class JobSummary(SteamGameOut):
     """A job without its log excerpt — the list view stays small."""
 
     id: int

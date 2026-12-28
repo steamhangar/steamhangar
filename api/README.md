@@ -79,7 +79,8 @@ api/
 │   ├── oracle.py         # third-party manifest oracle (WP 3.9) — ON by
 │   │                     #   default since WP UPD-1 (=off opts out); sends
 │   │                     #   cached app ids outside the LAN
-│   ├── validation.py     # shared request types (AppId) — one coercion rule
+│   ├── validation.py     # shared request types (AppId), game id parser/formatter
+│   ├── response_models.py # base classes that add game_id (ADR-0034)
 │   ├── webui.py          # static serving + SPA fallback for web/ (WP 4a.1)
 │   └── routers/
 │       ├── health.py     # GET /v1/health — the ONE public router
@@ -728,6 +729,39 @@ route, see "Auth").
 | GET    | `/v1/about`                        | WP VER-2: `{components: [{name, version, commit, status, checked_at, detail}, ...]}` for `vault-api` (also the web UI), `vault-core`, `vault-runner`, `steamprefill`, `vault-proxy`, `vault-dns`, in that order. `status` is `ok`/`unreachable`/`not_in_use`/`unknown`; `version`/`commit` are a string, `"invalid"` or `null`. Cached 60 s; never slow, never `5xx` for a missing component. See "Component versions" below. WP RELEASE-SPLIT-1c: plus `release` = `{version, components: [{name, version}]}` (`server`, `agent`, `app`), the product version and each component's version (ADR-0031), `null` values for a local build |
 | GET    | `/v1/dist`                         | WP DIST-1a: index of the release downloads: `{version, release, local_base, release_base, apk_alias_url, artifacts: [{id, name, version, local, size, sha256, local_url, release_url, url, source}, ...], clients}`. The files themselves are public under `/dist/<name>` (see "Auth" and "Release downloads"). WP RELEASE-SPLIT-1b: agent files and APK are named and linked by their own version (`artifacts[].version`); `clients` = `{agent, app}`, each `{version, build, minimum, same_build}` or `null` (local build), the same object as in `GET /v1/settings` (ADR-0031) |
 | PATCH  | `/v1/settings`                     | Partial update: `null` clears an override (revert to env/default), any other value sets it, validated with the SAME grammar `config.py` applies at startup. `200` with the same shape `GET` returns. `422` for an invalid value, an unknown key, a recognised-but-environment-only key (distinct detail) or a broken cross-variable rule; `409` for a key set via env (D16b); `428` for a risky key without `?confirm_risky=true`; `403` if `VAULT_SETTINGS_READONLY` is set. See "Persisted settings" below |
+
+### Game ids in responses (`game_id`, WP LP-2, ADR-0034)
+
+Every object that names one Steam game by `appid` in the answers of the
+games, jobs, cache, clients and traffic endpoints also has `game_id`, a string
+`<launcher>:<id>`, e.g. `"steam:570"`. The game objects of `GET /v1/games` and
+`GET /v1/games/{appid}` also have `parent_game_id` next to `parent_appid`; it
+is `null` exactly when `parent_appid` is `null`.
+
+```json
+{"appid": 570, "game_id": "steam:570", "parent_appid": null, "parent_game_id": null}
+```
+
+- `game_id` is opaque: compare, store and return it, never take it apart. Two
+  games are the same exactly when the strings are equal. `appid` stays, is
+  always present in these objects, and is Steam-only.
+- Where: `GET /v1/games`, `GET /v1/games/{appid}`; the answers of the four
+  `POST /v1/prefill...` endpoints; `GET /v1/jobs`, `GET /v1/jobs/{id}`;
+  `top_consumers[]` of `GET /v1/cache/summary`; `DELETE /v1/cache/{appid}` and
+  its `delete-plan` (top level, `members[]`, `kept_children[]`,
+  `blocked_by[]`); `gc` and `repair`; `jobs[]`, `loading_sources[].job` and
+  `loading_sources[].apps[]` of `GET /v1/throughput` and `/live`; the `apps[]`
+  of `loading_now` and `live_now` and `recent_apps[]` of
+  `GET /v1/clients/overview`. The examples elsewhere in this file do not all
+  repeat the field.
+- No `game_id`: `/v1/mapping`, `/v1/oracle`, `/v1/store` and `/v1/steam`
+  (Steam functions), lists of bare numbers (`owners`, `shared_with`,
+  `installed_appids`, ...), the `409` body of the grouped delete, and
+  webhooks.
+- Grammar: launcher `[a-z][a-z0-9-]{0,15}`, id `[A-Za-z0-9._-]{1,128}`, ASCII,
+  case-sensitive. The only launcher is `steam`; its id is a number from 1 to
+  4294967295 without leading zeros. `depot` and `tmp` are never launcher names.
+- Requests still take `appid` only.
 
 ## Prefill orchestration (WP 1.4, job outcome honesty WP 3.3)
 
@@ -2657,6 +2691,7 @@ live in `vault_api/deletion.py`, the HTTP shape in `vault_api/routers/cache.py`.
 ```json
 {
   "appid": 440,
+  "game_id": "steam:440",
   "deleted_depots":  [
     {"depotid": 441, "size_bytes_freed": 1000000, "shared_with_uncached": []},
     {"depotid": 900, "size_bytes_freed": 50000, "shared_with_uncached": [730]}

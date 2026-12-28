@@ -150,7 +150,9 @@ def _on_disk(root: Path, depotid: int) -> bool:
 def test_plain_delete_is_unchanged_and_has_no_group_fields(hd2) -> None:
     client, root, settings = hd2
     body = client.delete(f"/v1/cache/{HD2}", headers=AUTH).json()
-    assert set(body) == {"appid", "deleted_depots", "skipped_shared", "failed", "total_bytes_freed"}
+    assert set(body) == {
+        "appid", "game_id", "deleted_depots", "skipped_shared", "failed", "total_bytes_freed",
+    }
     assert [d["depotid"] for d in body["deleted_depots"]] == [D_HD2_OWN]
     # The nested pre-2b shape too (exclude_unset must not drop it).
     assert set(body["deleted_depots"][0]) == {"depotid", "size_bytes_freed", "shared_with_uncached"}
@@ -165,7 +167,9 @@ def test_plain_delete_is_unchanged_and_has_no_group_fields(hd2) -> None:
 def test_with_packages_false_equals_plain(hd2) -> None:
     client, _root, _settings = hd2
     body = client.delete(f"/v1/cache/{HD2}?with_packages=false", headers=AUTH).json()
-    assert set(body) == {"appid", "deleted_depots", "skipped_shared", "failed", "total_bytes_freed"}
+    assert set(body) == {
+        "appid", "game_id", "deleted_depots", "skipped_shared", "failed", "total_bytes_freed",
+    }
     assert [d["depotid"] for d in body["deleted_depots"]] == [D_HD2_OWN]
 
 
@@ -246,7 +250,13 @@ def test_linked_only_dlc_is_not_deletable(tmp_path: Path) -> None:
     plan = client.get("/v1/cache/1000/delete-plan?with_packages=true", headers=AUTH).json()
     assert [m["appid"] for m in plan["members"]] == [1000]
     assert plan["kept_children"] == [
-        {"appid": 2000, "name": None, "app_type": "dlc", "reason": "type_only_inferred"}
+        {
+            "appid": 2000,
+            "game_id": "steam:2000",
+            "name": None,
+            "app_type": "dlc",
+            "reason": "type_only_inferred",
+        }
     ]
     _grouped(client, 1000)
     assert _on_disk(root, 2001)
@@ -525,7 +535,14 @@ def test_plain_delete_and_plan_never_read_classification(hd2, monkeypatch) -> No
     plan = client.get(f"/v1/cache/{HD2}/delete-plan", headers=AUTH)
     assert plan.status_code == 200
     assert plan.json()["members"] == [
-        {"appid": HD2, "role": "parent", "name": None, "app_type": None, "depot_ids": [D_HD2_OWN, D_HD2_PKG_A, D_HD2_GAME_CHILD]}
+        {
+            "appid": HD2,
+            "game_id": f"steam:{HD2}",
+            "role": "parent",
+            "name": None,
+            "app_type": None,
+            "depot_ids": [D_HD2_OWN, D_HD2_PKG_A, D_HD2_GAME_CHILD],
+        }
     ]
     assert client.delete(f"/v1/cache/{HD2}", headers=AUTH).status_code == 200
 

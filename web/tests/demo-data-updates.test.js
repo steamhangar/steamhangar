@@ -28,8 +28,8 @@ const updatesSrc = readFileSync(path.join(routers, "updates.py"), "utf8");
 const gamesSrc = readFileSync(path.join(routers, "games.py"), "utf8");
 
 function modelFields(src, name) {
-  const m = new RegExp(`class ${name}\\(BaseModel\\):([\\s\\S]*?)(?=\\n\\S)`).exec(src);
-  assert.ok(m, `class ${name}(BaseModel) not found — VALUE drift (moved or renamed): re-point this guard`);
+  const m = new RegExp(`class ${name}\\(\\w+\\):([\\s\\S]*?)(?=\\n\\S)`).exec(src);
+  assert.ok(m, `class ${name} not found — VALUE drift (moved or renamed): re-point this guard`);
   const fields = [...m[1].matchAll(/^ {4}([a-z_][a-z0-9_]*)\s*:\s*\S/gm)].map((x) => x[1]);
   assert.ok(fields.length > 0, `no fields read from ${name} — GRAMMAR drift: widen modelFields`);
   return fields.sort();

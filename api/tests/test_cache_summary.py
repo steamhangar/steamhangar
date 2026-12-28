@@ -66,6 +66,16 @@ def test_cache_summary_reports_totals_top_consumers_and_unmapped(
 
     assert body["total_bytes"] == 65  # 10 + 50 + 5, each counted once
     consumers = {c["appid"]: c for c in body["top_consumers"]}
-    assert consumers[440] == {"appid": 440, "name": "Team Fortress 2", "size_bytes": 60}
-    assert consumers[730] == {"appid": 730, "name": "Counter-Strike 2", "size_bytes": 50}
+    assert consumers[440] == {
+        "appid": 440,
+        "game_id": "steam:440",
+        "name": "Team Fortress 2",
+        "size_bytes": 60,
+    }
+    assert consumers[730] == {
+        "appid": 730,
+        "game_id": "steam:730",
+        "name": "Counter-Strike 2",
+        "size_bytes": 50,
+    }
     assert body["unmapped_depots"] == {"count": 1, "size_bytes": 5}

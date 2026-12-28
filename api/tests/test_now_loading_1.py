@@ -128,11 +128,17 @@ def test_a_downloading_runner_names_its_job_game_and_phase(setup) -> None:
     assert row["hit_bytes_per_second"] == pytest.approx(1000 / WINDOW)
     assert row["miss_bytes_per_second"] == pytest.approx(6000 / WINDOW)
     assert row["apps"] == [
-        {"appid": 440, "name": "Game Four Forty", "bytes_per_second": pytest.approx(7000 / WINDOW)}
+        {
+            "appid": 440,
+            "game_id": "steam:440",
+            "name": "Game Four Forty",
+            "bytes_per_second": pytest.approx(7000 / WINDOW),
+        }
     ]
     assert row["job"] == {
         "job_id": job_id,
         "appid": 440,
+        "game_id": "steam:440",
         "name": "Game Four Forty",
         "stop_request": None,
     }
