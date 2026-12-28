@@ -27,10 +27,10 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def _block(name: str) -> str:
+def _block(name: str, readme: str = README) -> str:
     marker = f"<!-- verify-stack.sh step 6m runs this block as it stands: {name} -->\n```bash\n"
-    assert README.count(marker) == 1, f"the {name} block lost its marker"
-    return README.split(marker)[1].split("\n```\n")[0]
+    assert readme.count(marker) == 1, f"the {name} block lost its marker"
+    return readme.split(marker)[1].split("\n```\n")[0]
 
 
 def _make_archive(path: Path, files: dict[str, str]) -> None:
@@ -112,7 +112,7 @@ def test_unusable_archive_deletes_nothing(tmp_path: Path, volume: Path, kind: st
 def test_services_stop_and_the_volume_is_checked_first(name: str) -> None:
     block = _block(name)
     stop = block.index("docker compose stop vault-api vault-runner")
-    check = block.index("docker volume inspect steamhangar_vault-db")
+    check = block.index("docker volume inspect gamehangar_vault-db")
     assert stop < check < block.index("docker run")
     assert re.search(r"docker volume inspect .* > /dev/null &&\n", block)
 
@@ -204,15 +204,26 @@ def test_pinned_checksums_match_the_readme(name: str) -> None:
     actual = hashlib.sha256(f"{_block(name)}\n".encode()).hexdigest()
     assert pinned[1] == actual, (
         f"the {name} block in deploy/README.md changed. verify-stack.sh runs it on hosts "
-        "with a real steamhangar project: read the block, check that every docker command "
+        "with a real project: read the block, check that every docker command "
         "still ends up on the verify project, then store the new value"
     )
 
 
-def _br_block(tmp_path: Path, name: str, readme: str) -> tuple[str, Path]:
+def _shell_function(name: str) -> str:
+    function = re.search(rf"^{name}\(\) \{{\n.*?^\}}$", VERIFY, re.M | re.S)
+    assert function, f"{name}() is gone from verify-stack.sh"
+    return function[0]
+
+
+def _br_block(
+    tmp_path: Path, name: str, readme: str, *, repin: bool = False, prefix: str = "steamhangar-verify"
+) -> tuple[str, Path]:
+    """Run br_block on ``readme``. ``repin`` stores the hash of that text first,
+    as if somebody had updated the pin, so only br_stray can refuse it."""
     pins = "\n".join(re.findall(r"^BR_SHA_\w+=.*$", VERIFY, re.M))
-    function = re.search(r"^br_block\(\) \{\n.*?^\}$", VERIFY, re.M | re.S)
-    assert function
+    if repin:
+        digest = hashlib.sha256(f"{_block(name, readme)}\n".encode()).hexdigest()
+        pins = re.sub(rf"(?<=BR_SHA_{name.upper()}=)\w+", digest, pins)
     (tmp_path / "deploy").mkdir()
     (tmp_path / "deploy" / "README.md").write_text(readme, encoding="utf-8")
     (tmp_path / "work" / "br").mkdir(parents=True)
@@ -220,8 +231,9 @@ def _br_block(tmp_path: Path, name: str, readme: str) -> tuple[str, Path]:
     runnable.write_text("left over from an earlier call\n")
     script = (
         f"repo_root='{tmp_path}' work='{tmp_path / 'work'}' env_file=/e compose_file=/c\n"
-        f"PROJECT=steamhangar-verify\nbad() {{ echo \"BAD $*\"; }}\n{pins}\n{function[0]}\n"
-        f"if br_block {name} steamhangar-verify b.tar.gz; then echo RUN; else echo REFUSED; fi\n"
+        f"PROJECT=steamhangar-verify\nbad() {{ echo \"BAD $*\"; }}\n{pins}\n"
+        f"{_shell_function('br_stray')}\n{_shell_function('br_block')}\n"
+        f"if br_block {name} {prefix} b.tar.gz; then echo RUN; else echo REFUSED; fi\n"
     )
     result = subprocess.run(["sh", "-c", script], capture_output=True, text=True, timeout=30)
     assert result.stderr == ""
@@ -233,7 +245,7 @@ def test_step_6m_rewrites_the_pinned_block_to_its_own_project(tmp_path: Path, na
     out, runnable = _br_block(tmp_path, name, README)
     assert out == "RUN\n"
     text = runnable.read_text()
-    assert "steamhangar_" not in text
+    assert "hangar_" not in text
     assert text.count("docker compose ") == text.count("-p 'steamhangar-verify' ") == 1
     assert "-v steamhangar-verify_vault-db:/data" in text
 
@@ -252,6 +264,71 @@ def test_step_6m_refuses_a_changed_block(tmp_path: Path, name: str, old: str, ne
     assert "BAD " in out and "Look at the block before" in out
     assert out.endswith("REFUSED\n")
     assert not runnable.exists()
+
+
+OLD = "steam" "hangar"  # in two parts for the allowlist test of ADR-0033
+STOP = "docker compose stop vault-api vault-runner"
+
+
+@pytest.mark.parametrize("name", ["backup", "restore"])
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        # The guide and the substitution no longer fit together.
+        ("gamehangar_", f"{OLD}_"),
+        ("gamehangar_", "GameHangar_"),
+        ("gamehangar_", "other_"),
+        # One name only, the rest is right.
+        ("filter volume=gamehangar_", f"filter volume={OLD}_"),
+        ("-v gamehangar_", f"-v {OLD}_"),
+        ("inspect gamehangar_", "inspect other_"),
+        ("filter volume=gamehangar_vault-db", "filter name=vault-db"),
+        # The project of the compose command.
+        (STOP, f"docker  compose stop vault-api vault-runner && {STOP}"),
+        (STOP, f"{STOP}; docker compose stop"),
+        (STOP, f"docker compose -p {OLD} stop vault-api vault-runner"),
+        (STOP, "docker compose -p gamehangar stop vault-api vault-runner"),
+        (STOP, "docker compose down -v"),
+        # Containers, other mounts, other docker commands.
+        (STOP, f"docker stop {OLD}-vault-api-1; {STOP}"),
+        (STOP, f"docker stop gamehangar-vault-api-1; {STOP}"),
+        ("docker run --rm", "docker run --rm -v /srv:/srv"),
+        ("docker run --rm", "docker run --rm --volumes-from x"),
+        ("alpine:", "-v /srv:/srv alpine:"),
+        ("alpine:", "-iv /srv:/srv alpine:"),
+        ("alpine:", "-itv/srv:/srv alpine:"),
+        ("docker volume inspect", "docker volume rm"),
+    ],
+)
+def test_step_6m_refuses_a_foreign_name_even_when_the_pin_was_updated(
+    tmp_path: Path, name: str, old: str, new: str
+) -> None:
+    readme = README.replace(_block(name), _block(name).replace(old, new))
+    assert readme != README
+    out, runnable = _br_block(tmp_path, name, readme, repin=True)
+    assert "BAD " in out and "would reach outside the project" in out
+    assert out.endswith("REFUSED\n")
+    assert not runnable.exists()
+
+
+def test_step_6m_accepts_its_own_absent_project(tmp_path: Path) -> None:
+    """The "wrong project name" case of step 6m, whose volumes do not exist."""
+    out, runnable = _br_block(tmp_path, "backup", README, prefix="steamhangar-verify-absent")
+    assert out == "RUN\n"
+    assert "-v steamhangar-verify-absent_vault-db:/data" in runnable.read_text()
+
+
+def test_step_6m_checks_both_blocks_before_it_runs_anything() -> None:
+    step = VERIFY.split('mkdir "$work/br"\n')[1]
+    check = step.index('br_block backup "$PROJECT" && br_block restore "$PROJECT" ||\n    fatal ')
+    # A refusal ends the run; it is not one failed check among many.
+    assert check < step.index("br_put 9") and check < step.index("br_run ")
+    assert "exit 2" in _shell_function("fatal")
+
+
+def test_the_callers_compose_variables_are_dropped_at_the_start() -> None:
+    line = "\nunset COMPOSE_PROJECT_NAME COMPOSE_FILE COMPOSE_PROFILES VAULT_CACHE_PATH\n"
+    assert VERIFY.index(line) < VERIFY.index("\nPROJECT=")
 
 
 def test_step_6m_ignores_the_callers_compose_variables() -> None:

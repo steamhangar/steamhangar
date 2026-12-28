@@ -246,6 +246,9 @@ move only one of them with this variable, by design.
 `docker compose up -d` (or the equivalent Dockge "Start"/"Restart" button)
 picks it up on next start.
 
+Upgrading a stack from before 0.2.0? Add its project name to `.env` before you
+start the new `compose.yaml`: ["0.2.0: keep your project name"](../README.md#020-keep-your-project-name).
+
 ### 4.4 A quota note about the cache-event log
 
 `VAULT_EVENT_LOG` / `VAULT_EVENT_LOG_PATH` (`deploy/README.md` "Phase-3

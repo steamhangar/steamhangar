@@ -45,6 +45,9 @@ set -u
 # VAULT_RESOLVER (WP CORE-FEAT-1c): section 10 points it at a fake resolver
 # through the env file; a caller's export would win over that line.
 unset TZ VAULT_SCHEDULE_WINDOW VAULT_UPSTREAM_RATE VAULT_UPSTREAM_RATE_WINDOW VAULT_UPSTREAM_POOL_HOSTS VAULT_UPSTREAM_EDGE VAULT_UPSTREAM_MAX_CONNS VAULT_PREFILL_MAX_THREADS VAULT_EGRESS_SUBNET VAULT_RESOLVER VAULT_TLS_PASSTHROUGH VAULT_TLS_CLIENT_MAX_CONNS VAULT_TLS_MAX_CONNS VAULT_TLS_BIND VAULT_TLS_PORT
+# WP RN2-9: a real stack's project name, compose file, profiles or cache folder
+# exported in the calling shell must not reach this run either.
+unset COMPOSE_PROJECT_NAME COMPOSE_FILE COMPOSE_PROFILES VAULT_CACHE_PATH
 
 # --- where things are --------------------------------------------------------
 script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
@@ -1025,6 +1028,26 @@ say "($PROJECT), not a bare literal that would collide with a real deployment"
 say 'sharing this host -- exactly the isolation this script promises in its own'
 say 'header comment.'
 assert_contains "$rendered_default" "container_name: $PROJECT-vault-runner" "rendered config's vault-runner container_name is project-scoped to $PROJECT"
+say ''
+say 'WP RN2-9 (ADR-0033): without -p, the project is `gamehangar`; one line in'
+say '.env pins the old name for an existing server. `config` only renders. No'
+say 'other compose command in this script may run without -p.'
+pin_line=COMPOSE_PROJECT_NAME=steamhangar
+pin_env_file="$work/verify-project-pin.env"
+cp "$env_file" "$pin_env_file"
+printf '%s\n' "$pin_line" >> "$pin_env_file"
+for pin_case in "gamehangar $env_file" "${pin_line#*=} $pin_env_file"; do
+    pin_want=${pin_case%% *}
+    pin_render=$(unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES
+        docker compose --env-file "${pin_case#* }" -f "$compose_file" config 2>/dev/null)
+    printf '%s\n' "$pin_render" | grep -E '^name:|container_name:|^    name:' | sed 's/^/    /'
+    assert_eq "name: $pin_want" "$(printf '%s\n' "$pin_render" | grep '^name:')" "the check of the upgrade guide prints $pin_want"
+    assert_contains "$pin_render" "container_name: $pin_want-vault-runner" "...the vault-runner container is named after it"
+    for pin_vol in vault-cache vault-db vault-steamprefill vault-steamprefill-home vault-settings; do
+        printf '%s\n' "$pin_render" | grep -qx "    name: ${pin_want}_$pin_vol" &&
+            ok "...the volume is ${pin_want}_$pin_vol" || bad "...no volume ${pin_want}_$pin_vol in the rendered config"
+    done
+done
 
 step "3k. WP EG-1 (ADR-0011): the egress-lock networks render, with the configured subnet and masquerade disabled"
 say 'The top-level networks: block (distinct from any SERVICE'"'"'s own 4-indent'
@@ -2603,19 +2626,49 @@ if vs_step 6m; then
 step "6m. Backup and restore exactly as deploy/README.md documents them (WP BACKUP-RESTORE-1)"
 say 'The two command blocks are read out of deploy/README.md ("Back up" and'
 say '"Restore, or go back to an older version") and run as they stand. Changed'
-say "are only the volume prefix (steamhangar_ -> ${PROJECT}_), the compose flags"
+say "are only the volume prefix (gamehangar_ -> ${PROJECT}_), the compose flags"
 say 'of this run and the name of the backup file.'
 
-# SHA-256 of each README block, unmodified. The substitutions below only keep
-# THIS text away from a real `steamhangar` project on the same host, so a
-# changed block must not run. Before you store a new value, read the block and
-# check that every docker command in it still ends up on $PROJECT.
-BR_SHA_BACKUP=3d349800062677fde643848da0cb6cd853bbfe61e8974eb5921d9afd705fb0ee
-BR_SHA_RESTORE=a7d24e56868d52bcfd25abe4bcd51fcec50fcc7735503dd7172d49cb7f7bc6cd
+# SHA-256 of each README block, unmodified: a changed block must not run.
+# br_stray below is the second lock. It reads the finished script, so it also
+# holds when the guide and the substitutions no longer fit together. Before you
+# store a new value, read the block and check that every docker command in it
+# still ends up on $PROJECT.
+BR_SHA_BACKUP=e75aa112e331373823c4708b7e9d31d65da6e221e482387fd7e1386ce80851de
+BR_SHA_RESTORE=e0ad5ed23beb7c50739b153d5ae3ff1c95eaf3bd58fc7bc6dbd734a6f1a8f1b1
 
+# br_stray <script> <volume prefix>: print every line that could reach anything
+# but this run's project. Allowlist: the exact docker commands below, with this
+# project and this prefix, are cut out; what is left must not name docker, a
+# project, a volume or a mount. The old and the new product name both count.
+# It catches mistakes in plain docker commands. It does not judge commands on
+# the host itself (rm, tar) or names put together at run time: the SHA-256 pin
+# and a person reading the block stay the real lock.
+br_stray() {
+    BR_COMPOSE="docker compose --env-file '$env_file' -f '$compose_file' -p '$PROJECT' stop vault-api vault-runner " \
+        awk -v p="$2" '
+        function cut(s,    i) {
+            while ((i = index(line, s)) > 0)
+                line = substr(line, 1, i - 1) " " substr(line, i + length(s))
+        }
+        {
+            line = $0 " "
+            sub(/^file=gamehangar-state-/, "file=", line)
+            cut(ENVIRON["BR_COMPOSE"])
+            cut("docker volume inspect " p "_vault-db " p "_vault-steamprefill > /dev/null ")
+            cut("docker volume inspect " p "_vault-db > /dev/null ")
+            cut("$(docker ps -q --filter volume=" p "_vault-db) ")
+            cut("docker run --rm -v " p "_vault-db:/data:ro ")
+            cut("docker run --rm -v " p "_vault-db:/data ")
+            cut("-v " p "_vault-steamprefill:/cfg:ro ")
+            cut("-v \"$PWD:/backup:ro\" ")
+            if (tolower(line) ~ /docker|compose|(game|steam)hangar|_vault-|volume|--|(^|[^a-z0-9])-[a-z0-9]*v/) print
+        }' "$1"
+}
 # br_block <name> <volume prefix> [backup file]: write the README block marked
 # <name> to $work/br/<name>.sh. Reports a failed check, returns 1 and leaves
-# nothing runnable when the block is not the pinned one.
+# nothing runnable when the block is not the pinned one or br_stray finds
+# something in the finished script.
 br_block() {
     rm -f "$work/br/$1.sh"
     case "$1" in
@@ -2632,9 +2685,14 @@ br_block() {
         bad "the $1 block in deploy/README.md is not the pinned one (sha256 $br_got): not run. Look at the block before you change the value in verify-stack.sh"
         return 1
     fi
-    sed -e "s|steamhangar_|$2_|g" \
+    sed -e "s|gamehangar_|$2_|g" \
         -e "s|docker compose |docker compose --env-file '$env_file' -f '$compose_file' -p '$PROJECT' |" \
         ${3:+-e "s|^file=.*|file=$3|"} "$work/br/$1.raw" > "$work/br/$1.sh"
+    if ! br_left=$(br_stray "$work/br/$1.sh" "$2") || [ -n "$br_left" ] || [ ! -s "$work/br/$1.sh" ]; then
+        bad "the $1 block would reach outside the project $2: not run. Offending: ${br_left:-(could not be checked)}"
+        rm -f "$work/br/$1.sh"
+        return 1
+    fi
 }
 # br_run <name>: run that block in $work/br (the README's deploy/), print its
 # output, set $br_out and $br_rc.
@@ -2657,6 +2715,11 @@ br_put() {
 br_mapping() { curl -s --max-time 10 -H "X-Api-Key: $TEST_API_KEY" "$API_URL/v1/mapping"; }
 
 mkdir "$work/br"
+# Both blocks are checked before the first command of this step. A refusal ends
+# the whole run (exit 2): it is a safety finding, not one failed check.
+br_block backup "$PROJECT" && br_block restore "$PROJECT" ||
+    fatal "step 6m refused a command block of deploy/README.md (reason above). Nothing of it was run."
+ok "the backup and restore blocks name only volumes and the project of this run ($PROJECT)"
 assert_contains "$(br_put 99994297 4297)" '"depotid":99994297' "a mapping is stored before the backup"
 if [ -n "$(docker ps -q --filter "volume=${PROJECT}_vault-db")" ]; then
     ok "docker ps --filter volume= finds the running containers (the README's check that nothing uses the database)"
@@ -2685,7 +2748,7 @@ if br_block backup "$PROJECT"; then
     br_run backup
     assert_eq "0" "$br_rc" "the documented backup commands succeed"
     assert_contains "$br_out" "data/vault.db" "the documented check lists data/vault.db"
-    br_file=$(cd "$work/br" && ls steamhangar-state-*.tar.gz 2>/dev/null | head -1)
+    br_file=$(cd "$work/br" && ls gamehangar-state-*.tar.gz 2>/dev/null | head -1)
     assert_eq "600" "$(stat -c '%a' "$work/br/$br_file" 2>/dev/null)" "the backup file is readable by its owner only (it holds the Steam login)"
 fi
 run "docker compose --env-file '$env_file' -f '$compose_file' -p '$PROJECT' start vault-api vault-runner"
