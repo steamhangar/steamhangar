@@ -224,8 +224,10 @@ const untimed = {
   request: (method, path, opts = {}) => request(method, path, { ...opts, timeoutMs: NO_TIMEOUT }),
 };
 
-/** WP LP-5: shown when the server's games have no `game_id`. */
-export const NO_GAME_ID_TEXT = "The server runs another version than this page. Reload the page.";
+/** WP LP-5: shown when the server's games have no `game_id`. Five minutes: a
+ * reload may still reuse files the browser cached (`max-age=300`). */
+export const NO_GAME_ID_TEXT =
+  "The server runs another version than this page. Reload the page. If this stays, try again in five minutes.";
 
 /**
  * Every row must have the `game_id` it is keyed by (ADR-0034). The server

@@ -134,7 +134,7 @@
  */
 
 import { store } from "../store-singleton.js";
-import { api, getStoredApiKey, isDemoMode } from "../api.js";
+import { api, getStoredApiKey, isDemoMode, NO_GAME_ID_TEXT } from "../api.js";
 import { UNKNOWN_APP_NAME } from "../lib/app-names.js";
 import { showToast } from "../components/toast.js";
 import { buildCard, cardCompletenessKey, cardStructuralKey, patchCardVolatile } from "../components/game-card.js";
@@ -351,6 +351,7 @@ const state = {
   // WP STATE-TRUTH-1: the last failed poll's text while no answer is in;
   // null = still loading.
   gamesError: null,
+  otherVersion: false, // WP LP-5: the last games answer had no game ids
   parentOf: new Map(),
   jobs: store.snapshot("jobs") || [],
   query: "",
@@ -891,7 +892,9 @@ const NOTICE_BUTTON_LABEL = {
 
 function renderOwnedNotice() {
   const owned = ownedLibrary.current();
-  const notice = ownedNotice(owned);
+  // A page older or newer than the server cannot refresh its list: said here
+  // while the last list stays (WP LP-5). No "Reload Steam library" next to it.
+  const notice = state.otherVersion ? { text: NO_GAME_ID_TEXT, actions: [], warn: true } : ownedNotice(owned);
   const { statLine, ownedText, ownedSettingsBtn, ownedReloadBtn } = els;
   // The nodes are built once per mount (buildSection) and only UPDATED
   // here — never replaced — so a focused "Reload" button keeps focus across
@@ -1765,6 +1768,10 @@ store.subscribe("games", ({ items, diff, error }) => {
     // {error} payload: games already on screen stay. WP STATE-TRUTH-1: with
     // none ever received, say so instead of "loading" for good.
     const text = errorText(error);
+    if (state.gamesKnown && text === NO_GAME_ID_TEXT && !state.otherVersion) {
+      state.otherVersion = true;
+      if (mounted()) renderOwnedNotice();
+    }
     if (state.gamesKnown || state.gamesError === text) return;
     state.gamesError = text;
     fullRender();
@@ -1774,10 +1781,13 @@ store.subscribe("games", ({ items, diff, error }) => {
   const firstAnswer = !state.gamesKnown;
   state.gamesKnown = true;
   state.gamesError = null;
+  const wasOtherVersion = state.otherVersion;
+  state.otherVersion = false;
   // Re-merge with the owned list the loader already holds — a games tick
   // never re-fetches it (WP WEB-FEAT-1, no relay polling).
   remerge();
   if (!mounted()) return;
+  if (wasOtherVersion) renderOwnedNotice();
   // The first answer replaces the loading state everywhere (chips,
   // subtitle, grid), whatever the diff says.
   if (firstAnswer) fullRender();

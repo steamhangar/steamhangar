@@ -15,7 +15,7 @@
  * no name). Steam tool apps never appear (`POST /v1/prefill` answers 422
  * for them, so there is nothing honest to offer).
  *
- * **Update now / Update all** send `POST /v1/prefill` with the listed app
+ * **Update now / Update all** send `POST /v1/prefill` with the listed game
  * ids — the same enqueue `POST /v1/prefill/cached` ("Check & update")
  * uses (api/vault_api/routers/jobs.py: one `enqueue_prefill`, same dedupe).
  * There is no force flag on that route: whether a run passes `--force` is
@@ -23,7 +23,7 @@
  * non-forced, changed-chunks-only run unless a deletion or GC touched the
  * app's depots — the toast says so, as "Check & update" does.
  *
- * **Detail sheet (review fix).** `sheetUpdateGameIds` picks the app ids the
+ * **Detail sheet (review fix).** `sheetUpdateGameIds` picks the game ids the
  * detail sheet's "Update now" sends for one game: the game itself and, for
  * a group, its content packages — each only while flagged and without an
  * active job, the same rule as the list.
@@ -73,8 +73,8 @@ export function pendingUpdates(games, jobs, titleOf = (g) => String(g.name ?? ""
 }
 
 /**
- * The app ids the detail sheet's "Update now" sends (module header): the
- * flagged members without an active job, in game_id order.
+ * The game ids the detail sheet's "Update now" sends (module header): the
+ * flagged members without an active job, in order of their `appid` number.
  * @param {object[]} members the game's raw row, plus its packages' raw rows for a group
  * @param {object[] | null | undefined} jobs `GET /v1/jobs` rows
  * @returns {string[]}

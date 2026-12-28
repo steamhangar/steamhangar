@@ -396,12 +396,12 @@ function nameFor(gameId, gamesByGameId) {
   // own reads "<parent name> · content <appid>", not "App <appid>".
   if (game && !hasText(game.name)) {
     const grouped = contentPackageFallbackTitle(game, (p) =>
-      gamesByGameId.has(p) ? vaultRowTitle(p, gamesByGameId.get(p)) : null,
+      gamesByGameId.has(p) ? vaultRowTitle(gamesByGameId.get(p)) : null,
     );
     if (grouped) return grouped;
   }
   // WP API-FIX-4: vaultRowTitle adds the Steam tool app's server-sent name.
-  const title = vaultRowTitle(gameId, gamesByGameId.get(gameId));
+  const title = vaultRowTitle(gamesByGameId.get(gameId));
   // WP WEB-FIX-20.2: no name YET is not an unknown app. Until the first
   // games answer is in, or while the owned list may still arrive (its first
   // load, or a retry after a vault-api restart), say so; patchNames swaps

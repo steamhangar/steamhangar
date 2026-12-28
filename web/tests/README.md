@@ -4369,3 +4369,8 @@ store, the oracle and the order of equal names (`web/js/lib/game-id.js`).
 - Fixtures carry `game_id` where the server sends it and none where it does
   not (owned games, `/v1/mapping`, `shared_with`), so a missed conversion
   shows.
+- `library-loading-state.test.js`: with a list on screen, an answer without
+  game ids keeps the list and says "another version" in the status line until
+  a good answer arrives.
+- When the guard flags a line that needs the number, add it to
+  `APPID_ON_PURPOSE` with the reason.

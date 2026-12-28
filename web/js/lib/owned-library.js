@@ -158,12 +158,11 @@ export function ownedNamesByGameId(ownedGames) {
  * with `name = NULL` (api/vault_api/jobs.py), and only a depot mapping
  * names it. A job for an owned-only game therefore has a vault row with no
  * name, and the job itself carries none (`JobSummary` has no name field).
- * @param {string} gameId
  * @param {unknown} vaultName
  * @param {unknown} [ownedName]
  * @returns {string}
  */
-export function appTitle(gameId, vaultName, ownedName) {
+export function appTitle(vaultName, ownedName) {
   if (hasText(vaultName)) return vaultName.trim();
   if (hasText(ownedName)) return ownedName.trim();
   return UNKNOWN_APP_NAME;
@@ -173,13 +172,12 @@ export function appTitle(gameId, vaultName, ownedName) {
  * WP API-FIX-4: the title of an app from its `GET /v1/games` row — the
  * vault name, else the Steam tool app's name the server sends on that row
  * (`tool_app_name`; `JobSummary` itself carries no flag), else
- * `App <id>`. No client-side tool list: without the row there is no name.
- * @param {string} gameId
+ * "Unknown app". No client-side tool list: without the row there is no name.
  * @param {object | undefined} game
  * @returns {string}
  */
-export function vaultRowTitle(gameId, game) {
-  return appTitle(gameId, game?.name, isToolApp(game) ? game.tool_app_name : undefined);
+export function vaultRowTitle(game) {
+  return appTitle(game?.name, isToolApp(game) ? game.tool_app_name : undefined);
 }
 
 /**

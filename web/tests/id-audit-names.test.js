@@ -23,7 +23,7 @@ test("every title helper uses the fallback, with or without an app id", () => {
   assert.equal(appLabel({ appid: 3419430, game_id: "steam:3419430", name: "  " }), UNKNOWN_APP_NAME);
   assert.equal(gameDisplayName({ appid: 1465470, game_id: "steam:1465470", name: null }), UNKNOWN_APP_NAME);
   assert.equal(gameDisplayName(undefined), UNKNOWN_APP_NAME);
-  assert.equal(appTitle(1962700, null, null), UNKNOWN_APP_NAME);
+  assert.equal(appTitle(null, null), UNKNOWN_APP_NAME);
   assert.equal(packageFullName({ appid: 7, game_id: "steam:7" }), CONTENT_PACKAGE_NAME);
   const p = buildDepotPresentation({ depotid: 1, sizeBytes: 1, shared: true, others: [42], holderGameIds: [] }, new Map(), false);
   assert.equal(p.coOwners[0].name, UNKNOWN_APP_NAME);
@@ -31,7 +31,7 @@ test("every title helper uses the fallback, with or without an app id", () => {
 
 test("a name from the server still wins over the fallback", () => {
   assert.equal(appLabel({ appid: 1, game_id: "steam:1", name: "Real Game" }), "Real Game");
-  assert.equal(appTitle(1, null, "Owned Name"), "Owned Name");
+  assert.equal(appTitle(null, "Owned Name"), "Owned Name");
 });
 
 test("Clients card chips and now box never print a bare id for an unnamed app", () => {

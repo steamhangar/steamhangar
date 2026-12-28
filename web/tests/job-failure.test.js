@@ -183,11 +183,11 @@ test("DRIFT GUARD: the public-IP hint's README section heading exists (backticks
 });
 
 test("appTitle order: vault name, then owned name, then 'Unknown app'; blank counts as missing", () => {
-  assert.equal(appTitle(5, "Vault Five", "Steam Five"), "Vault Five");
-  assert.equal(appTitle(5, null, "Steam Five"), "Steam Five");
-  assert.equal(appTitle(5, "   ", "Steam Five"), "Steam Five");
-  assert.equal(appTitle(5, undefined, undefined), "Unknown app");
-  assert.equal(appTitle(5, "", " "), "Unknown app");
+  assert.equal(appTitle("Vault Five", "Steam Five"), "Vault Five");
+  assert.equal(appTitle(null, "Steam Five"), "Steam Five");
+  assert.equal(appTitle("   ", "Steam Five"), "Steam Five");
+  assert.equal(appTitle(undefined, undefined), "Unknown app");
+  assert.equal(appTitle("", " "), "Unknown app");
 });
 
 test("fillMissingNames fills a missing vault name only, adds no rows, and never mutates its input", () => {
