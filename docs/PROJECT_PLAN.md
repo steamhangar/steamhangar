@@ -914,6 +914,8 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       without errors). Open: three days without a new fault, counted from the
       rc25 rollout on 2026-12-28 evening, so until 2026-12-31 evening; the agent
       install as a normal Windows user.
+      - [ ] FINAL-DOCS-1 (docs only): README status and roadmap, SECURITY.md
+        and the release notes say what is true for the final release
     - **v0.1.x:** bug fixes only. The public announcement (WP 5.6,
       r/selfhosted) is NOT made at 0.1.0; it waits for 0.8.0 (ADR-0029
       amendment 2026-12-27).
