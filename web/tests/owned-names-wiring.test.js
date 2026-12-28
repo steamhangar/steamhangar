@@ -34,7 +34,7 @@ function functionBody(src, signature) {
 test("notification panel: gameNameFor falls back to the owned list through appTitle", () => {
   const body = functionBody(read("components/notifications.js"), "function gameNameFor(gameId) {");
   assert.ok(body, "gameNameFor not found");
-  assert.match(body, /appTitle\(gameId, game && game\.name, ownedNamesByGameId\(ownedLibrary\.current\(\)\.games\)\.get\(gameId\)\)/);
+  assert.match(body, /appTitle\(game && game\.name, ownedNamesByGameId\(ownedLibrary\.current\(\)\.games\)\.get\(gameId\)\)/);
 });
 
 test("detail sheet: openDetail takes the owned name when the opener has none; all three delete plans (plain, grouped) use the named map", () => {

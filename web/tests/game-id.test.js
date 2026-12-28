@@ -200,13 +200,89 @@ test("demo: both request forms work, a mix of them is refused like the server's 
 const jsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "js");
 /** The demo is the server's stand-in: numbers inside, see its game id block. */
 const NUMBERS_INSIDE = new Set(["demo-data.js", "demo-traffic.js"]);
-/** Lines that look up or compare an app id on purpose. */
+/** Lines that use an app id where the guard would expect a game id. */
 const APPID_ON_PURPOSE = new Set([
+  "return `steam:${appid}`;", // steamGameId itself
   "if (generation !== myGeneration || state.appid !== myAppid) return;", // oracle and store answers of the open sheet
+  "const myAppid = appid;", // the same
   "if (match === null || match[1] !== String(appid)) return null;", // cover file name
+  // countOwned counts distinct Steam entries; nothing is looked up by them.
+  "return new Set(validOwnedEntries(ownedGames).map((g) => g.appid)).size;",
 ]);
 
-test("MUTATION PIN: no list, map, comparison or data attribute in web/js uses the bare app id as a key", () => {
+const AS_KEY = [
+  /\.(get|has|set|add|delete|includes|indexOf|push)\([^()]*\bappids?\b/i, // lookups and id lists
+  /\bappids\.\w+\(/,
+  /[!=]==?\s*(\w+\??\.)*appid\b|\bappid\s*[!=]==?/, // comparisons
+  /\[\s*(\w+\.)*appid\s*[,\]]/, // entries, computed names
+  /=>\s*(\w+\.)*appid\s*([),;]|$)/, // id lists by map()
+  /\bconst (\w*[iI]d|key) = (\w+\??\.)*appid\b|\bconst appids? of\b/,
+  /:\$\{[^}]*\bappid\b/, // `delete:${item.appid}`
+  /dataset\.\w*appid|data-[\w-]*appid/i,
+  /ByAppid\b|\.parent_appid\b/,
+  /\bapi\.(?!depotPreview\b|storeDetails\b)\w+\([^()]*\bappids?\b/, // the two Steam functions take the number
+  /\bstartRepair\(\{[^}]*\bappid\b/,
+  /\b(Number|parseInt)\([^()]*game_?ids?\b/i, // a game id made a number
+  /(^|[\s=(,:[])\+[\w.?]*game_?ids?\b/i,
+];
+/** Whether a line of code uses the bare app id as a key, or a game id as a number. */
+function usesAppidAsKey(raw) {
+  const line = raw
+    .replace(/(^|\s)\/\/.*$/, "")
+    .trim()
+    .replace(/steamGameId\([^()]*\)/g, ""); // converted
+  return AS_KEY.some((re) => re.test(line));
+}
+
+test("the guard catches every known form of a bare app id as a key, and only that", () => {
+  const caught = [
+    "map.get(g.appid)",
+    "games.find((g) => g.appid === id)",
+    "if (job?.appid === game?.appid)",
+    "g.appid == id",
+    "new Map(games.map((g) => [g.appid, g]))",
+    "byId[g.appid] = g;",
+    "const m = { [g.appid]: g };",
+    "list.map((j) => j.appid),",
+    "rows.map((g) => g.appid);",
+    "rows.map(({ appid }) => appid)",
+    "out.push(g.appid);",
+    "appids.includes(x)",
+    "row.appids.some((a) => a === g.game_id)",
+    "for (const appid of m.keys())",
+    "const id = game.appid;",
+    "const key = `delete:${item.appid}`;",
+    "`game:${curr.appid}:stale`",
+    "row.dataset.updateAppid = String(g.appid);",
+    "btn.dataset.retryAppid",
+    "querySelector('[data-update-appid]')",
+    "api.game(state.appid)",
+    "api.deleteCache(item.appid)",
+    "api.prefill([game.appid])",
+    "api.gc(appid, true)",
+    "startRepair({ appid: g.appid })",
+    "const id = +card.dataset.gameId;",
+    "+card.dataset.gameId",
+    "Number(btn.dataset.updateGameId)",
+  ];
+  const fine = [
+    "map.get(g.game_id)",
+    "owners.push(steamGameId(row.appid));",
+    "const text = `App ${pkg.appid}`;",
+    "api.depotPreview(myAppid)",
+    "api.storeDetails(state.appid)",
+    "a.g.appid - b.g.appid",
+    "coverCandidates(game.appid, game.cover_url)",
+    "`job #${job.id} · appid ${job.appid}`",
+    "openDetail({ game_id: id, appid: g.appid }, g.name)",
+    'label + gameIds.join(", ")',
+    "map.get(g.game_id); // never by g.appid",
+  ];
+  assert.deepEqual(caught.filter((l) => !usesAppidAsKey(l)), [], "missed");
+  assert.deepEqual(fine.filter(usesAppidAsKey), [], "false hits");
+});
+
+test("MUTATION PIN: no list, map, comparison, request or data attribute in web/js uses the bare app id as a key", () => {
   const files = readdirSync(jsDir, { recursive: true }).filter((f) => f.endsWith(".js") && !NUMBERS_INSIDE.has(f));
   assert.ok(files.length > 50, "the reader finds the modules");
   const found = [];
@@ -214,19 +290,8 @@ test("MUTATION PIN: no list, map, comparison or data attribute in web/js uses th
     const code = readFileSync(path.join(jsDir, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ""));
     code.split("\n").forEach((raw, i) => {
       const line = raw.replace(/(^|\s)\/\/.*$/, "").trim();
-      const bare = line.replace(/steamGameId\([^()]*\)/g, ""); // converted
-      const asKey =
-        /\.(get|has|set|add|delete|includes|indexOf)\([^()]*\b(\w+\.)?appids?\b/i.test(bare) ||
-        /[!=]==?\s*(\w+\.)*appid\b|\bappid\s*[!=]==?/.test(bare) ||
-        /\[\s*\w+\.appid\s*[,\]]/.test(bare) ||
-        /dataset\.appid|data-appid|ByAppid\b|\.parent_appid\b/.test(bare) ||
-        /=>\s*\w+\.appid\s*\)/.test(bare) ||
-        /\b(Number|parseInt)\([^()]*(game_?ids?)\b/i.test(bare);
-      if (asKey && !APPID_ON_PURPOSE.has(line)) found.push(`${f}:${i + 1}: ${line}`);
+      if (usesAppidAsKey(raw) && !APPID_ON_PURPOSE.has(line)) found.push(`${f}:${i + 1}: ${line}`);
     });
   }
-  // countOwned counts distinct Steam entries; nothing is looked up by them.
-  assert.deepEqual(found.map((l) => l.replace(/:\d+:/, ":")), [
-    "lib/owned-library.js: return new Set(validOwnedEntries(ownedGames).map((g) => g.appid)).size;",
-  ]);
+  assert.deepEqual(found, []);
 });

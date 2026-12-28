@@ -132,7 +132,7 @@ dialog.body.append(heading, intro, list, closeBtn);
 function gameNameFor(gameId) {
   const games = store.snapshot("games") || [];
   const game = games.find((g) => g.game_id === gameId);
-  return appTitle(gameId, game && game.name, ownedNamesByGameId(ownedLibrary.current().games).get(gameId));
+  return appTitle(game && game.name, ownedNamesByGameId(ownedLibrary.current().games).get(gameId));
 }
 
 function titleFor(entry) {

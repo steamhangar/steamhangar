@@ -227,7 +227,7 @@ function activeJobGameIdsFrom(jobs) {
   return new Set(jobs.filter((j) => ACTIVE_JOB_STATUSES.has(j.status)).map((j) => j.game_id));
 }
 function namesFor(gameIds, gamesByGameId) {
-  return gameIds.map((id) => appTitle(id, gamesByGameId.get(id)?.name)).join(", ");
+  return gameIds.map((id) => appTitle(gamesByGameId.get(id)?.name)).join(", ");
 }
 /** WP WEB-FIX-4: vault rows by game_id with names filled from the owned
  * list (adds no rows, see lib/owned-library.js's fillMissingNames). */
@@ -402,7 +402,7 @@ async function openGroupDeleteConfirm() {
     const plan = await api.deletePlan(gameId);
     if (myGen !== groupPlanGeneration || state.game_id !== gameId) return;
     const gamesByGameId = namedGamesByGameId();
-    const nameFor = (id, serverName) => appTitle(id, gamesByGameId.get(id)?.name || serverName);
+    const nameFor = (id, serverName) => appTitle(gamesByGameId.get(id)?.name || serverName);
     const block = buildGroupDeletePlan(plan, nameFor);
     deleteConfirm.setIntro(groupDeleteIntro(block.subject, block.freedBytes));
     deleteConfirm.setNote([block.node]);
@@ -1163,7 +1163,7 @@ function currentShowsRepair(gameLike) {
 }
 
 /** `POST /v1/prefill/verify` for the sheet's "Verify" (WP
- * CACHE-COMPLETE-1c): a forced prefill per app id. */
+ * CACHE-COMPLETE-1c): a forced prefill per game id. */
 async function startSheetVerify(gameIds) {
   try {
     const refs = await api.prefillVerify(gameIds);

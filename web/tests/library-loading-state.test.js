@@ -146,6 +146,35 @@ test("(d) error with older data: a failed refresh keeps the cards and the counts
   server.gamesFail = false;
 });
 
+test("WP LP-5: a server without game ids is named although a list is loaded; the list stays, a good answer clears it", async () => {
+  const { NO_GAME_ID_TEXT } = await import("../js/api.js");
+  assert.match(NO_GAME_ID_TEXT, /Reload the page\. If this stays, try again in five minutes\.$/);
+  const statLine = () => section.querySelector(".lib-stat");
+  const shown = () => section.textContent.includes(NO_GAME_ID_TEXT);
+  const poll = async (what) => {
+    const before = count("/v1/games");
+    store.refresh("games");
+    await until(() => count("/v1/games") > before, what);
+    await tick(30);
+  };
+  assert.equal(shown(), false, "the 502 above says nothing here");
+  const good = server.games;
+  server.games = good.map(({ game_id: _dropped, ...g }) => g);
+  await poll("the answer without ids");
+  assert.equal(shown(), true);
+  assert.equal(statLine().hidden, false);
+  assert.equal(statLine().classList.contains("warn"), true);
+  assert.equal(section.querySelectorAll(".card").length, 3, "the list stays");
+  navigateTo("downloads");
+  navigateTo("library");
+  section = renderLibrary();
+  assert.equal(shown(), true, "still there after a view change");
+  server.games = good;
+  await poll("the good answer");
+  assert.equal(shown(), false);
+  assert.equal(section.querySelectorAll(".card").length, 3);
+});
+
 test("a remount asks for games, jobs and the cache summary at once", async () => {
   navigateTo("downloads");
   await tick(30);

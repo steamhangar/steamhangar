@@ -315,11 +315,11 @@ test("sheet wiring: the header uses the tool name, the dash glyph and the tool w
 // ---------------------------------------------------------------------
 
 test("MUTATION TARGET -- downloads: a tool app's job is titled from its games row", () => {
-  assert.equal(vaultRowTitle("steam:228980", redist()), "Steamworks Common Redistributables");
-  assert.equal(vaultRowTitle(440, game()), "Team Fortress 2");
+  assert.equal(vaultRowTitle(redist()), "Steamworks Common Redistributables");
+  assert.equal(vaultRowTitle(game()), "Team Fortress 2");
   // No games row (or a row without the flag): no client-side list.
-  assert.equal(vaultRowTitle("steam:228980", undefined), "Unknown app");
-  assert.equal(vaultRowTitle("steam:228980", { appid: 228980, game_id: "steam:228980", name: null, tool_app_name: "X" }), "Unknown app");
+  assert.equal(vaultRowTitle(undefined), "Unknown app");
+  assert.equal(vaultRowTitle({ appid: 228980, game_id: "steam:228980", name: null, tool_app_name: "X" }), "Unknown app");
 });
 
 test("MUTATION TARGET -- downloads: no Retry for a tool app's failed job", () => {
@@ -335,7 +335,7 @@ const historyListJs = readFileSync(path.join(webDir, "js", "components", "histor
 test("downloads wiring: nameFor uses vaultRowTitle; the hint block gates Retry on offersRetryFor", () => {
   assert.match(
     functionBody(downloadsJs, "function nameFor(gameId, gamesByGameId) {"),
-    /vaultRowTitle\(gameId, gamesByGameId\.get\(gameId\)\)/,
+    /vaultRowTitle\(gamesByGameId\.get\(gameId\)\)/,
   );
   // WP DOWNLOADS-2: the view decides the offer (retryOffer -> offersRetryFor)
   // and components/history-list.js renders it.
