@@ -234,4 +234,21 @@ class NotificationPollRunTest {
         poll()
         assertEquals(before, snapshots.load())
     }
+
+    @Test
+    fun `MUTATION PIN -- results forgotten at the switch are gone at once, the new server's own stay (DELETE-BG-1b)`() = runTest {
+        connect(first)
+        first.answer("running")
+        poll()
+        tray.shown += "delete:old"
+
+        connect(second)
+        forgetNotifiedServer(snapshots, tray) // what connecting another server does
+        assertEquals(emptyList<String>(), tray.shown)
+        tray.shown += "delete:new"
+        second.answer("done")
+        poll()
+        poll()
+        assertEquals(listOf("delete:new"), tray.shown)
+    }
 }

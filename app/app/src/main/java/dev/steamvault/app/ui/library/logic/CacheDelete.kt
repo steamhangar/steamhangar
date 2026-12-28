@@ -14,7 +14,7 @@ import java.io.IOException
  *
  * **String-resource rule, exception recorded** (same as `BulkPlan.kt`): the
  * phrases below are a word-for-word port of the web module and stay Kotlin
- * literals; `CacheDeleteWebTwinTest` compares them. The sentences that differ
+ * literals; `CacheDeleteTest` compares them. The sentences that differ
  * on Android ("keep the app open", where the result shows up) are in
  * `strings.xml`.
  */
@@ -89,10 +89,16 @@ private fun isNoAnswer(error: Throwable): Boolean = when (error) {
     else -> false
 }
 
-/** The server's reason, unless it is a page or an object: the client keeps
- * a body it cannot read as a reason as raw text. */
+private const val MAX_DETAIL_CHARS = 300
+private val WHITESPACE = Regex("\\s+")
+
+/** The server's reason on one line and not longer than a notification can
+ * hold, unless it is a page or an object: the client keeps a body it cannot
+ * read as a reason as raw text. */
 private fun plainDetail(error: VaultApiError): String? =
     error.detail?.trim()?.takeIf { it.isNotEmpty() && it.first() !in "<{[" }
+        ?.replace(WHITESPACE, " ")
+        ?.let { if (it.length > MAX_DETAIL_CHARS) it.take(MAX_DETAIL_CHARS - 1).trimEnd() + "…" else it }
 
 /** Why a delete failed, as shown to the user. */
 fun deleteErrorText(error: Throwable): String = when {

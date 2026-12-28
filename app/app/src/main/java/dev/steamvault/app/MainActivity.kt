@@ -485,12 +485,19 @@ class MainActivity : ComponentActivity() {
         // rotation, a new key); another one, or none, ends them.
         if (client == null) {
             PROCESS_DELETES.disconnect()
+            pendingOpenAppid = null
         } else {
-            PROCESS_DELETES.connect(
+            val otherServer = PROCESS_DELETES.connect(
                 client.serverAddress,
                 cacheDeleteSource(VaultCacheRepository(client), VaultGamesRepository(client)),
                 cacheDeleteNotifier(applicationContext),
             )
+            // The old server's results must not open the same appid here.
+            // Before anything of the new one is posted, so that stays.
+            if (otherServer) {
+                pendingOpenAppid = null
+                forgetNotifiedServer(applicationContext)
+            }
         }
         ownedLibraryState = client?.let { OwnedLibraryController(VaultSettingsRepository(it), VaultSteamRelayRepository(it)) }
         clientsControllerState = client?.let {
@@ -536,6 +543,7 @@ class MainActivity : ComponentActivity() {
             settingsViewPreferences,
             DemoCacheRepository(demo),
         )
+        pendingOpenAppid = null
         PROCESS_DELETES.connectDemo(
             cacheDeleteSource(DemoCacheRepository(demo, deleteMs = DEMO_DELETE_MS), DemoGamesRepository(demo)),
         )

@@ -19,6 +19,7 @@ import dev.steamvault.app.repo.GamesRepository
 import dev.steamvault.app.repo.JobsRepository
 import dev.steamvault.app.repo.MappingRepository
 import dev.steamvault.app.storage.InMemoryLibraryPreferences
+import dev.steamvault.app.ui.library.logic.DeleteItem
 import dev.steamvault.app.ui.library.logic.ScriptedUpdates
 import dev.steamvault.app.ui.library.logic.StatusActionType
 import dev.steamvault.app.ui.library.logic.UpdateCheckNotice
@@ -217,5 +218,19 @@ class LibraryControllerDeleteTest {
         games.lists.single().complete(rows)
         advanceUntilIdle()
         assertEquals(fresh, c.games)
+    }
+
+    @Test
+    fun `MUTATION PIN -- a bulk download leaves out what is being deleted`() = runTest {
+        val deletes = owner()
+        val c = controller(deletes)
+        deletes.start(listOf(DeleteItem(1, "One")))
+        c.startBulkDownload(this, listOf(1))
+        advanceUntilIdle()
+        assertEquals("This game is being deleted from the cache. Try again when that is done.", c.toast?.message)
+        c.startBulkDownload(this, listOf(1, 2))
+        advanceUntilIdle()
+        assertEquals(listOf(listOf(2)), jobs.prefills)
+        assertEquals("1 queued", c.toast?.message)
     }
 }
