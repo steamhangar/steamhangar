@@ -3,6 +3,10 @@
 Date: 2026-08-22
 Status: Accepted (operator decision 2026-08-22, WP RN-1)
 
+Superseded in part by [ADR-0033](0033-rename-gamehangar.md) (2026-12-28, rename to
+GameHangar): the new names, the Android application id, the sign-in link and the
+volume copy. ADR-0033 lists what still holds.
+
 ## Context
 
 The working title "SteamVault" collides with existing, unrelated software:
