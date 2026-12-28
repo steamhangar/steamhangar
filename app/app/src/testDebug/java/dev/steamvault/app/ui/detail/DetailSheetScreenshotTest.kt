@@ -32,6 +32,7 @@ import dev.steamvault.app.repo.GamesRepository
 import dev.steamvault.app.repo.OffCardInfoRepository
 import dev.steamvault.app.ui.library.OfflineImageLoader
 import dev.steamvault.app.ui.library.ScreenshotGoldens
+import dev.steamvault.app.ui.library.idleDeletes
 import dev.steamvault.app.ui.library.logic.InstalledBadge
 import dev.steamvault.app.ui.library.logic.RepairWording
 import dev.steamvault.app.ui.library.logic.installedBadgeFor
@@ -145,6 +146,7 @@ class DetailSheetScreenshotTest {
                             DemoCacheRepository(demo),
                             OffCardInfoRepository,
                             AndroidDetailStrings(composeRule.activity.resources),
+                            idleDeletes(),
                         )
                     }
                     LaunchedEffect(controller) { controller.open(scope, appid, parent.name, isKnownToVault = true) }

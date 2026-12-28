@@ -15,12 +15,13 @@ import dev.steamvault.app.repo.JobsRepository
 import dev.steamvault.app.repo.MappingRepository
 import dev.steamvault.app.repo.UpdatesRepository
 import dev.steamvault.app.storage.LibraryPreferences
+import dev.steamvault.app.ui.library.logic.BEING_DELETED_TEXT
 import dev.steamvault.app.ui.library.logic.CheckAndUpdateAction
 import dev.steamvault.app.ui.library.logic.CheckAndUpdateResult
+import dev.steamvault.app.ui.library.logic.DeleteItem
 import dev.steamvault.app.ui.library.logic.LibraryLayout
 import dev.steamvault.app.ui.library.logic.LibrarySort
 import dev.steamvault.app.ui.library.logic.MetaFilter
-import dev.steamvault.app.ui.library.logic.MEMBERS_CHANGED_NOTICE
 import dev.steamvault.app.ui.library.logic.MultiPlan
 import dev.steamvault.app.ui.library.logic.StatusActionType
 import dev.steamvault.app.ui.library.logic.UPDATES_FILTER_KEY
@@ -29,9 +30,7 @@ import dev.steamvault.app.ui.library.logic.buildMultiPlan
 import dev.steamvault.app.ui.library.logic.classifyBulkSelection
 import dev.steamvault.app.ui.library.logic.describeCachedPrefillError
 import dev.steamvault.app.ui.library.logic.findLiveJob
-import dev.steamvault.app.ui.library.logic.formatBytesGB
 import dev.steamvault.app.ui.library.logic.groupGames
-import dev.steamvault.app.ui.library.logic.isMembersMismatch
 import dev.steamvault.app.ui.library.logic.isPlanBlocked
 import dev.steamvault.app.ui.library.logic.normalizeMetaFilter
 import dev.steamvault.app.ui.library.logic.planMemberIds
@@ -67,6 +66,8 @@ class LibraryController(
     private val updatesRepository: UpdatesRepository,
     private val libraryPreferences: LibraryPreferences,
     private val strings: LibraryStrings,
+    /** WP DELETE-BG-1b: the app's running deletes; outlives this controller. */
+    private val deletes: CacheDeletes,
 ) {
     var games by mutableStateOf<List<GameSummary>>(emptyList())
         private set
@@ -149,8 +150,12 @@ class LibraryController(
      * "belt" (button state) went stale. Leaving [checkAndUpdateBusy]
      * untouched on `Skipped` means it stays exactly whatever the ORIGINAL,
      * still-running call set it to.
+     *
+     * WP DELETE-BG-1b: not while a delete runs ([deleteActive]; the menu item
+     * is disabled then) -- the server would download the game again.
      */
     fun checkAndUpdateCachedGames(scope: CoroutineScope) {
+        if (deleteActive) return
         scope.launch {
             checkAndUpdateBusy = true
             val result = checkAndUpdateAction.run()
@@ -323,14 +328,32 @@ class LibraryController(
     }
 
     suspend fun refreshGamesOnce() {
+        val epoch = gamesEpoch
         try {
-            games = gamesRepository.list()
+            val rows = gamesRepository.list()
+            // Asked for before a delete ended, answered after its fresh list:
+            // it would show the deleted game as cached again.
+            if (epoch == gamesEpoch) games = rows
             gamesKnown = true
             loadError = null
         } catch (e: VaultApiError) {
             loadError = e.message
         }
     }
+
+    private var gamesEpoch = 0
+
+    /** WP DELETE-BG-1b: the games list [CacheDeletes] read after a delete,
+     * taken over in the same step that ends the "Deleting…" mark. */
+    fun applyFreshGames(rows: List<GameSummary>) {
+        gamesEpoch++
+        games = rows
+        gamesKnown = true
+        loadError = null
+    }
+
+    /** A cache delete is running or waiting. */
+    val deleteActive: Boolean get() = deletes.hasActive
 
     suspend fun refreshJobsOnce() {
         try {
@@ -365,6 +388,10 @@ class LibraryController(
     // ---- per-card action (capsule pill / list-row icon) -------------------
 
     fun onCardAction(scope: CoroutineScope, appid: Int, actionType: StatusActionType) {
+        if (deletes.isDeleting(appid)) { // the card offers no action; a tap can still race the mark
+            toast = LibraryToast(BEING_DELETED_TEXT)
+            return
+        }
         scope.launch {
             try {
                 when (actionType) {
@@ -418,11 +445,15 @@ class LibraryController(
      * content packages, [groupGames] over the vault rows) is previewed by the
      * SERVER (`GET /v1/cache/{appid}/delete-plan?with_packages=true`) and
      * later deleted with exactly that plan's members; every other id keeps
-     * the set-aware [buildMultiPlan] preview. [notice] is the re-confirm
-     * message after a 409 "members differ".
+     * the set-aware [buildMultiPlan] preview.
+     *
+     * WP APP-DELETE-STALE-1: a plan (or its error) that arrives after its
+     * dialog was closed is dropped -- it must not reopen the dialog or replace
+     * the one opened since.
      */
-    fun openDeleteConfirm(scope: CoroutineScope, ids: List<Int>, notice: String? = null) {
+    fun openDeleteConfirm(scope: CoroutineScope, ids: List<Int>) {
         if (ids.isEmpty()) return
+        val request = ++deletePlanRequest
         deletePlan = DeletePlanUiState.Loading(ids)
         val grouped = groupGames(games)
         val groupIds = ids.filter { grouped.packagesOf(it).isNotEmpty() }
@@ -439,65 +470,43 @@ class LibraryController(
                     val activeJobAppids = classifyBulkSelection(games, jobs).busy.mapTo(HashSet()) { it.appid }
                     buildMultiPlan(plainIds, details, mapping, gamesByAppid, activeJobAppids)
                 }
-                deletePlan = DeletePlanUiState.Ready(ids, plan, groupPlans, notice)
+                if (request == deletePlanRequest) deletePlan = DeletePlanUiState.Ready(ids, plan, groupPlans)
             } catch (e: VaultApiError) {
-                deletePlan = DeletePlanUiState.Error(ids, e.message ?: strings.deletePlanErrorFallback())
+                if (request == deletePlanRequest) {
+                    deletePlan = DeletePlanUiState.Error(ids, e.message ?: strings.deletePlanErrorFallback())
+                }
             }
         }
     }
 
+    /** Raised by every open and close of the dialog. */
+    private var deletePlanRequest = 0
+
     fun closeDeleteConfirm() {
+        deletePlanRequest++
         deletePlan = DeletePlanUiState.Hidden
     }
 
     /**
-     * Issues one `DELETE /v1/cache/{appid}` per id (mirrors `library.js`'s
-     * `confirmDelete`: "no batch endpoint... one DELETE per selected app",
-     * mockup-notes.md round 6's documented backend-implication note). The
-     * toast reports what the SERVER actually freed
-     * (`CacheDeletionOut.total_bytes_freed`), not [DeletePlanUiState.Ready]'s
-     * preview -- the server re-checks every depot's co-owner state
-     * immediately before removing it and is the authority, per
-     * `MultiPlan.kt`'s kdoc.
+     * WP DELETE-BG-1b: hands the previewed deletes to [deletes] and closes the
+     * dialog at once; the result is reported when the server has answered. One
+     * `DELETE /v1/cache/{appid}` per id ("no batch endpoint"), a group card
+     * with exactly the members its plan listed. The freed space reported is
+     * the SERVER's figure, not [DeletePlanUiState.Ready]'s preview -- it
+     * re-checks every depot's co-owner state right before removing it.
+     * @param nameFor display name of an app, for the result entries.
      */
-    fun confirmDelete(scope: CoroutineScope, ids: List<Int>) {
-        // WP TOOL-APPS-2d: a group card is deleted with exactly the members
-        // its plan listed; every other pick as before.
-        val groupPlans = (deletePlan as? DeletePlanUiState.Ready)?.groupPlans.orEmpty().associateBy { it.appid }
-        scope.launch {
-            var freedTotal = 0L
-            var failedCount = 0
-            val changed = mutableListOf<Int>()
-            for (id in ids) {
-                val groupPlan = groupPlans[id]
-                try {
-                    freedTotal += if (groupPlan != null) {
-                        cacheRepository.deleteWithPackages(id, planMemberIds(groupPlan)).total_bytes_freed
-                    } else {
-                        cacheRepository.delete(id).total_bytes_freed
-                    }
-                } catch (e: VaultApiError) {
-                    if (groupPlan != null && isMembersMismatch(e)) changed.add(id) else failedCount++
-                }
-            }
-            refreshNow(scope)
-            if (changed.isNotEmpty()) {
-                // A group whose package list changed since the preview (409,
-                // nothing deleted for it): show its new plan and ask again.
-                refreshGamesOnce()
-                openDeleteConfirm(scope, changed, MEMBERS_CHANGED_NOTICE)
-                if (changed.size < ids.size) {
-                    toast = LibraryToast(strings.freed(formatFreed(freedTotal), failedCount))
-                }
-                return@launch
-            }
-            deletePlan = DeletePlanUiState.Hidden
-            exitSelect()
-            toast = LibraryToast(strings.freed(formatFreed(freedTotal), failedCount))
-        }
+    fun confirmDelete(nameFor: (Int) -> String) {
+        val ready = deletePlan as? DeletePlanUiState.Ready ?: return
+        if (ready.blocked) return
+        val groupPlans = ready.groupPlans.associateBy { it.appid }
+        closeDeleteConfirm()
+        exitSelect()
+        val accepted = deletes.start(
+            ready.ids.map { id -> DeleteItem(id, nameFor(id), groupPlans[id]?.let { planMemberIds(it) }) },
+        )
+        toast = LibraryToast(deletes.startText(accepted))
     }
-
-    private fun formatFreed(bytes: Long): String = formatBytesGB(bytes) ?: ZERO_GB_LABEL
 
     companion object {
         /** Unchanged from the Snackbar auto-dismiss cadence `LibraryScreen.kt`
@@ -514,13 +523,6 @@ class LibraryController(
         internal const val CHECK_UPDATE_WARN_TOAST_MS = 6000L
     }
 }
-
-/** "0 GB" is not localizable copy in the same sense the rest of this file's
- * strings are -- it is [formatBytesGB]'s own unit suffix (already a plain
- * Kotlin literal there, ported from `web/js/lib/format.js`'s `gb()`), used
- * here only as the floor value when nothing was freed. Kept as a constant
- * next to its only caller rather than a resource for that reason. */
-private const val ZERO_GB_LABEL = "0 GB"
 
 /**
  * A queued Snackbar message plus how long it stays up and whether it reads
@@ -545,13 +547,11 @@ sealed class DeletePlanUiState {
     /** @property plan the [buildMultiPlan] preview of the PLAIN picks (empty
      *   when every pick is a group).
      * @property groupPlans WP TOOL-APPS-2d: the server's plan per picked
-     *   group card (deleted with exactly its members).
-     * @property notice the re-confirm message after a 409 "members differ". */
+     *   group card (deleted with exactly its members). */
     data class Ready(
         val ids: List<Int>,
         val plan: MultiPlan,
         val groupPlans: List<DeletePlanOut> = emptyList(),
-        val notice: String? = null,
     ) : DeletePlanUiState() {
         /** Delete stays disabled while a group member has a job in flight. */
         val blocked: Boolean get() = groupPlans.any { isPlanBlocked(it) }

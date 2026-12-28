@@ -21,7 +21,7 @@ import dev.steamvault.app.ui.library.logic.UpdateCheckNotice
  * `LibraryScreen.kt` and handed down as a pre-resolved `data class`: every
  * one of these strings is only known AFTER a suspend network call returns
  * inside a `scope.launch { }` block in [LibraryController] (job counts,
- * freed bytes, failure counts) -- that is not composition time, so the
+ * the wording of a result) -- that is not composition time, so the
  * `@Composable` resource-resolution functions cannot be called there.
  * Resolving per-call through `Resources.getString`/`getQuantityString`
  * (which are plain, non-Composable Android APIs) is the correct fix, not a
@@ -34,8 +34,6 @@ interface LibraryStrings {
     fun actionFailedFallback(): String
     fun deletePlanErrorFallback(): String
     fun jobsQueued(count: Int): String
-    /** @param failedCount 0 when every delete in the batch succeeded. */
-    fun freed(freedText: String, failedCount: Int): String
     /** WP UPD-3: the "Check updates" result toast. */
     fun updateCheckNotice(notice: UpdateCheckNotice): String
 }
@@ -50,12 +48,6 @@ class AndroidLibraryStrings(private val resources: Resources) : LibraryStrings {
 
     override fun jobsQueued(count: Int): String =
         resources.getQuantityString(R.plurals.library_toast_jobs_queued, count, count)
-
-    override fun freed(freedText: String, failedCount: Int): String = if (failedCount > 0) {
-        resources.getQuantityString(R.plurals.library_toast_freed_with_failures, failedCount, freedText, failedCount)
-    } else {
-        resources.getString(R.string.library_toast_freed, freedText)
-    }
 
     override fun updateCheckNotice(notice: UpdateCheckNotice): String = when (notice) {
         is UpdateCheckNotice.Found -> withUncheckedCount(

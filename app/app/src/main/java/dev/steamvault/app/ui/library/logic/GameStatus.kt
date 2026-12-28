@@ -247,6 +247,7 @@ data class StatusAction(val type: StatusActionType)
  */
 fun statusAction(game: GameSummary, liveJob: JobSummary?, selecting: Boolean): StatusAction? {
     if (selecting) return null
+    if (game.deleteMark != null) return null // WP DELETE-BG-1b
     if (liveJob != null) {
         return when (liveJob.status) {
             "running" -> StatusAction(StatusActionType.PAUSE)

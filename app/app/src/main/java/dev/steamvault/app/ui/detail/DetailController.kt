@@ -29,9 +29,10 @@ import dev.steamvault.app.ui.downloads.logic.describeVerifyStartError
 import dev.steamvault.app.ui.downloads.logic.summarizeVerifyStart
 import dev.steamvault.app.ui.downloads.logic.summarizeUpdateStart
 import dev.steamvault.app.net.model.DeletePlanOut
-import dev.steamvault.app.ui.library.logic.MEMBERS_CHANGED_NOTICE
-import dev.steamvault.app.ui.library.logic.formatBytesGB
-import dev.steamvault.app.ui.library.logic.isMembersMismatch
+import dev.steamvault.app.ui.library.CacheDeletes
+import dev.steamvault.app.ui.library.logic.BEING_DELETED_TEXT
+import dev.steamvault.app.ui.library.logic.DeleteItem
+import dev.steamvault.app.ui.library.logic.UNKNOWN_APP_NAME
 import dev.steamvault.app.ui.library.logic.isPlanBlocked
 import dev.steamvault.app.ui.library.logic.planMemberIds
 import kotlinx.coroutines.CoroutineScope
@@ -81,6 +82,8 @@ class DetailController(
     private val cacheRepository: CacheRepository,
     private val cardInfoRepository: CardInfoRepository,
     private val strings: DetailStrings,
+    /** WP DELETE-BG-1b: the app's running deletes; outlives this controller. */
+    val deletes: CacheDeletes,
 ) {
     var openAppid by mutableStateOf<Int?>(null)
         private set
@@ -164,7 +167,7 @@ class DetailController(
      * re-reads games and jobs after an answer that changed them.
      */
     fun startRepair(scope: CoroutineScope, appid: Int, title: String, onLibraryChanged: () -> Unit) {
-        if (repairInFlight) return
+        if (repairInFlight || blockedByDelete(listOf(appid))) return
         repairInFlight = true
         scope.launch {
             try {
@@ -176,6 +179,10 @@ class DetailController(
     }
 
     // ---- open/close -------------------------------------------------------
+
+    /** Raised by every [open] and [close]: a slower answer for the game shown
+     * before is dropped. */
+    private var openRequest = 0
 
     /**
      * @param isKnownToVault [dev.steamvault.app.ui.library.logic.isKnownToVault]'s
@@ -191,6 +198,7 @@ class DetailController(
         cardInfoJob = null
         preview = null
         store = null
+        val request = ++openRequest
         openAppid = appid
         openName = name
         detail = null
@@ -198,7 +206,7 @@ class DetailController(
         notTracked = !isKnownToVault
         loadError = null
         showDeleteConfirm = false
-        groupDelete = GroupDeleteUiState.Hidden
+        closeGroupDeleteConfirm()
         gcState = GcFlowState.Idle
 
         if (!isKnownToVault) {
@@ -210,6 +218,7 @@ class DetailController(
             try {
                 val fetchedDetail = gamesRepository.detail(appid)
                 val fetchedMapping = mappingRepository.list()
+                if (request != openRequest) return@launch // another game is open by now
                 // Assigned together, only on full success -- see class kdoc.
                 detail = fetchedDetail
                 mapping = fetchedMapping
@@ -219,8 +228,10 @@ class DetailController(
                 // between the poll tick that built the card and this
                 // fetch) -- fall back to the same honest empty state rather
                 // than a scary error banner.
+                if (request != openRequest) return@launch
                 notTracked = true
             } catch (e: VaultApiError) {
+                if (request != openRequest) return@launch
                 loadError = e.message ?: strings.loadErrorFallback()
             }
             // WP D19: never asked before the card's own data has loaded, nor
@@ -285,6 +296,7 @@ class DetailController(
         cardInfoJob = null
         preview = null
         store = null
+        openRequest++
         openAppid = null
         openName = null
         detail = null
@@ -292,7 +304,7 @@ class DetailController(
         notTracked = false
         loadError = null
         showDeleteConfirm = false
-        groupDelete = GroupDeleteUiState.Hidden
+        closeGroupDeleteConfirm()
         gcState = GcFlowState.Idle
         // WP ANDROID-DL-2 (web `closeRepair` on sheet close): the dialog goes
         // with the sheet; an execute already sent still finishes on the server.
@@ -303,6 +315,7 @@ class DetailController(
 
     fun startDownload(scope: CoroutineScope) {
         val appid = openAppid ?: return
+        if (blockedByDelete(listOf(appid))) return
         scope.launch {
             try {
                 jobsRepository.prefill(listOf(appid))
@@ -327,7 +340,7 @@ class DetailController(
      * @param games `GET /v1/games` snapshot, for the forced-run note.
      */
     fun startUpdate(scope: CoroutineScope, appids: List<Int>, games: List<GameSummary>) {
-        if (updateInFlight || appids.isEmpty()) return
+        if (updateInFlight || appids.isEmpty() || blockedByDelete(appids)) return
         updateInFlight = true
         scope.launch {
             try {
@@ -356,7 +369,7 @@ class DetailController(
      * job as "verifies on the next run" (`summarizeVerifyStart`).
      */
     fun startVerify(scope: CoroutineScope, appids: List<Int>) {
-        if (verifyInFlight || appids.isEmpty()) return
+        if (verifyInFlight || appids.isEmpty() || blockedByDelete(appids)) return
         verifyInFlight = true
         scope.launch {
             try {
@@ -410,28 +423,55 @@ class DetailController(
     }
 
     /**
-     * Mirrors `LibraryController.confirmDelete`: the toast reports what the
-     * SERVER actually freed (`CacheDeletionOut.total_bytes_freed`), never
-     * the preview plan the confirm dialog showed -- the server re-checks
-     * every depot's co-owner state immediately before removing it and is
-     * the authority, per `MultiPlan.kt`'s kdoc. [onLibraryChanged] lets the
-     * caller (`LibraryScreen.kt`) kick an out-of-cadence
-     * `LibraryController.refreshNow()`-equivalent so the grid doesn't wait
-     * out the ambient poll interval to reflect the deletion.
+     * WP DELETE-BG-1b: hands the delete to [deletes] and closes the dialog at
+     * once (like `LibraryController.confirmDelete`); the sheet stays open and
+     * says "Deleting…". The result reports what the SERVER freed, never the
+     * preview the dialog showed.
      */
-    fun confirmDelete(scope: CoroutineScope, onLibraryChanged: () -> Unit) {
+    fun confirmDelete() {
         val appid = openAppid ?: return
-        scope.launch {
-            try {
-                val result = cacheRepository.delete(appid)
-                showDeleteConfirm = false
-                toast = strings.freed(formatBytesGB(result.total_bytes_freed) ?: strings.zeroBytesLabel())
-                onLibraryChanged()
-                close()
-            } catch (e: VaultApiError) {
-                showDeleteConfirm = false
-                toast = e.message ?: strings.actionFailedFallback()
-            }
+        showDeleteConfirm = false
+        startDelete(DeleteItem(appid, displayName))
+    }
+
+    private fun startDelete(item: DeleteItem) {
+        resetGc() // a plan shown now is about bytes that are going away
+        toast = deletes.startText(deletes.start(listOf(item)))
+    }
+
+    /** The open game's name: its own, a Steam tool app's from the server's
+     * list (WP API-FIX-4), the name its card had. */
+    val displayName: String
+        get() = detail?.name?.takeIf { it.isNotBlank() }
+            ?: detail?.takeIf { it.tool_app }?.tool_app_name?.takeIf { it.isNotBlank() }
+            ?: openName?.takeIf { it.isNotBlank() }
+            ?: UNKNOWN_APP_NAME
+
+    /** No download, verify or repair of an app that is being deleted. The
+     * sheet does not offer them then; a tap can still race the mark. */
+    private fun blockedByDelete(appids: List<Int>): Boolean {
+        if (appids.none { deletes.isDeleting(it) }) return false
+        toast = BEING_DELETED_TEXT
+        return true
+    }
+
+    /**
+     * A delete of the open game ended: take [row]'s status and size over at
+     * once, then read the depots again. No spinner and no error text -- what
+     * is shown stays when the read fails.
+     */
+    suspend fun reloadAfterDelete(row: GameSummary?) {
+        val appid = openAppid ?: return
+        val request = openRequest
+        if (row != null) detail = detail?.copy(status = row.status, size_bytes = row.size_bytes)
+        try {
+            val fetchedDetail = gamesRepository.detail(appid)
+            val fetchedMapping = mappingRepository.list()
+            if (request != openRequest) return
+            detail = fetchedDetail
+            mapping = fetchedMapping
+        } catch (e: VaultApiError) {
+            if (e is VaultApiError.NotFound && request == openRequest) notTracked = true
         }
     }
 
@@ -442,7 +482,7 @@ class DetailController(
     fun retryPackage(scope: CoroutineScope, packageAppid: Int, onLibraryChanged: () -> Unit) {
         // In-flight guard: a second tap while the request is pending does
         // nothing (the button is disabled too, see [retryingAppids]).
-        if (packageAppid in retryingAppids) return
+        if (packageAppid in retryingAppids || blockedByDelete(listOf(packageAppid))) return
         retryingAppids = retryingAppids + packageAppid
         scope.launch {
             try {
@@ -461,48 +501,44 @@ class DetailController(
     var retryingAppids by mutableStateOf<Set<Int>>(emptySet())
         private set
 
-    /** Fetch the server's grouped-delete plan for the open game and show
-     * it. Also the re-confirm step after a 409 "members differ" ([notice]). */
-    fun openGroupDeleteConfirm(scope: CoroutineScope, notice: String? = null) {
+    /**
+     * Fetch the server's grouped-delete plan for the open game and show it.
+     *
+     * WP APP-DELETE-STALE-1: a plan (or its error) that arrives after its
+     * dialog or its sheet was closed is dropped -- it must not reopen the
+     * dialog or replace that of another game.
+     */
+    fun openGroupDeleteConfirm(scope: CoroutineScope) {
         val appid = openAppid ?: return
+        val request = ++groupPlanRequest
         groupDelete = GroupDeleteUiState.Loading
         scope.launch {
-            groupDelete = try {
-                GroupDeleteUiState.Ready(cacheRepository.deletePlan(appid), notice)
+            val answer = try {
+                GroupDeleteUiState.Ready(cacheRepository.deletePlan(appid))
             } catch (e: VaultApiError) {
                 GroupDeleteUiState.Error(e.message ?: strings.actionFailedFallback())
             }
+            if (request == groupPlanRequest) groupDelete = answer
         }
     }
 
+    /** Raised by every open and close of the grouped dialog. */
+    private var groupPlanRequest = 0
+
     fun closeGroupDeleteConfirm() {
+        groupPlanRequest++
         groupDelete = GroupDeleteUiState.Hidden
     }
 
-    /** Delete the game with exactly the confirmed members; on a 409 "members
-     * differ" fetch the plan again and ask again (nothing was deleted). */
-    fun confirmGroupDelete(scope: CoroutineScope, onLibraryChanged: () -> Unit) {
+    /** Delete the game with exactly the confirmed members, in the background
+     * (WP DELETE-BG-1b, see [confirmDelete]). A 409 "members differ" deletes
+     * nothing and becomes an entry that leads back to the game. */
+    fun confirmGroupDelete() {
         val appid = openAppid ?: return
         val ready = groupDelete as? GroupDeleteUiState.Ready ?: return
         if (isPlanBlocked(ready.plan)) return
-        groupDelete = GroupDeleteUiState.Loading
-        scope.launch {
-            try {
-                val result = cacheRepository.deleteWithPackages(appid, planMemberIds(ready.plan))
-                groupDelete = GroupDeleteUiState.Hidden
-                toast = strings.freed(formatBytesGB(result.total_bytes_freed) ?: strings.zeroBytesLabel())
-                onLibraryChanged()
-                close()
-            } catch (e: VaultApiError) {
-                if (isMembersMismatch(e)) {
-                    onLibraryChanged()
-                    openGroupDeleteConfirm(scope, MEMBERS_CHANGED_NOTICE)
-                } else {
-                    groupDelete = GroupDeleteUiState.Hidden
-                    toast = e.message ?: strings.actionFailedFallback()
-                }
-            }
-        }
+        closeGroupDeleteConfirm()
+        startDelete(DeleteItem(appid, displayName, planMemberIds(ready.plan)))
     }
 
     // ---- garbage collection ---------------------------------------------------
@@ -614,6 +650,6 @@ class DetailController(
 sealed class GroupDeleteUiState {
     data object Hidden : GroupDeleteUiState()
     data object Loading : GroupDeleteUiState()
-    data class Ready(val plan: DeletePlanOut, val notice: String? = null) : GroupDeleteUiState()
+    data class Ready(val plan: DeletePlanOut) : GroupDeleteUiState()
     data class Error(val message: String) : GroupDeleteUiState()
 }

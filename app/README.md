@@ -1696,6 +1696,9 @@ without that, returning to the background would replay every event that
 happened while the user was already looking at the live Library/Downloads
 polling loops (`polling/PollingIntervals.kt`).
 
+One exception since WP DELETE-BG-1b: the result of a cache delete is
+posted in the foreground too (see "Cache deletes in the background").
+
 ### WorkManager scheduling and Doze (`NotificationScheduler.kt`, `VaultApplication.kt`)
 
 A single `PeriodicWorkRequest` at `PeriodicWorkRequest.MIN_PERIODIC_
@@ -4186,6 +4189,55 @@ Tests: `ClientRemoveTest`, `ClientNamesTest`, `HistoryDeleteTest`,
 (MockWebServer), `DemoClientGapsTest`, the twin `ClientGapsWebTwinTest`
 and the wiring pins in `AndroidGaps1WiringTest`. The Clients goldens show
 the Rename buttons; the PCs sheet and the dialogs have no screenshot.
+
+## Cache deletes in the background (WP DELETE-BG-1b)
+
+Twin of the web's DELETE-BG-1a (`web/js/lib/cache-delete.js`,
+`web/js/delete-singleton.js`): "Delete" closes the dialog at once, the
+result comes as a notification.
+
+- **One owner per process.** `ui/library/CacheDeletes.kt`, held by
+  `MainActivity`'s companion (`CacheDeletesHolder`), not by a screen or a
+  composition: leaving the Library, closing the sheet or a rotation changes
+  nothing. It sends one `DELETE` at a time, in the order confirmed; a
+  failure does not stop the rest. The same server keeps the owner when it
+  gets a new client; another server, Disconnect and every demo session
+  start over (waiting deletes are dropped, never sent to the new server).
+- **Marks.** Card, list row, sheet and package row say "Delete queued",
+  then "Deleting…". Meanwhile there is no second delete, download, update,
+  Verify, Repair or package retry for the game, and "Check & update all
+  cached games" waits. The mark is `GameSummary.deleteMark`, set by
+  `markDeleting` on the server's rows and never on the wire. It ends when a
+  `GET /v1/games` asked for after the answer is there; that list replaces
+  the screen's in the same step.
+- **Results** (`ui/library/logic/CacheDelete.kt`, texts pinned against the
+  web in `CacheDeleteTest`): deleted with the server's freed space, partly
+  deleted, failed, "No answer" (network, timeout, 502, 504), "Files kept".
+  The first five problems of a run have an entry each, at once; the rest
+  and the successes are summed up at the end. A changed package list (409)
+  deletes nothing; its entry opens the game, where the new list is
+  confirmed.
+- **Where they show.** As a system notification on the existing Downloads
+  channel, also while the app is open (the tray is the app's only list),
+  and as a snackbar until it was on screen for 6 seconds. So a result is
+  there on return without the notification permission. Demo mode posts no
+  system notification.
+- **Timeout.** The two cache deletes wait up to 10 minutes
+  (`VaultApiClient.deleteClient`); every other call keeps 45 seconds.
+- **App in the background.** No foreground service and no WorkManager: the
+  deletes go on as long as Android keeps the process and its network. If
+  Android ends the process, the server finishes the delete it already has;
+  the waiting ones and the entries are lost. The dialog says to keep the
+  app open when more than one game is picked.
+- **Late plans (APP-DELETE-STALE-1).** A delete plan, or its error, that
+  arrives after its dialog was closed is dropped, in the Library and in the
+  sheet.
+
+Tests: `CacheDeleteTest`, `CacheDeletesTest`, `LibraryControllerDeleteTest`,
+`DetailControllerDeleteTest`, `NotificationRoutingTest`,
+`VaultApiClientTest` (timeouts) and the wiring pins in
+`DeleteBg1bWiringTest`. Not covered by a test: the notification itself and
+what a real device does with the process in the background.
 
 ## Fixed list columns and cache completeness (APP-17b: LIB-LIST-1, CACHE-COMPLETE-1c)
 

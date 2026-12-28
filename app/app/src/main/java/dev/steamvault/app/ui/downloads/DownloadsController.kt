@@ -16,6 +16,7 @@ import dev.steamvault.app.repo.GamesRepository
 import dev.steamvault.app.repo.JobsRepository
 import dev.steamvault.app.repo.ScheduleRepository
 import dev.steamvault.app.repo.SettingsRepository
+import dev.steamvault.app.ui.library.logic.BEING_DELETED_TEXT
 import dev.steamvault.app.ui.downloads.logic.BULK_TOAST_MS
 import dev.steamvault.app.ui.downloads.logic.CLIENT_PRIORITY_POLL_MS
 import dev.steamvault.app.ui.downloads.logic.BulkKind
@@ -80,6 +81,9 @@ class DownloadsController(
     cacheRepository: CacheRepository? = null,
     /** WP CAP503-NITS-1: the clock behind [clientPriorityReadAt] (tests). */
     private val now: () -> Instant = { Instant.now() },
+    /** WP DELETE-BG-1b: whether an app is being deleted from the cache
+     * (`CacheDeletes.isDeleting`): no Retry for it then. */
+    private val isDeleting: (Int) -> Boolean = { false },
 ) {
     /** WP ANDROID-DL-2: the Repair flow of the "Incomplete" rows
      * (`RepairFlow.kt`), `null` without a cache repository. */
@@ -279,9 +283,21 @@ class DownloadsController(
         return true
     }
 
+    private var gamesEpoch = 0
+
+    /** WP DELETE-BG-1b: the games list read after a delete ended, see
+     * `LibraryController.applyFreshGames`. */
+    fun applyFreshGames(rows: List<GameSummary>) {
+        gamesEpoch++
+        games = rows
+        gamesKnown = true
+    }
+
     suspend fun refreshGamesOnce() {
+        val epoch = gamesEpoch
         try {
-            games = gamesRepository.list()
+            val rows = gamesRepository.list()
+            if (epoch == gamesEpoch) games = rows // an older answer never replaces a fresh list
             gamesKnown = true
         } catch (_: VaultApiError) {
             // A games-poll hiccup degrades name lookups to "Unknown app"
@@ -330,6 +346,7 @@ class DownloadsController(
      */
     fun retry(scope: CoroutineScope, appid: Int) {
         if (appid in retryBusyAppids) return
+        if (isDeleting(appid)) return showToast(BEING_DELETED_TEXT)
         retryBusyAppids = retryBusyAppids + appid
         scope.launch {
             try {

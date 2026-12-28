@@ -120,7 +120,7 @@ fun LibraryBulkBar(
 /**
  * WP TOOL-APPS-2d: which picked CARDS the bulk delete offers. A plain card
  * as before ([classifyBulkDeleteEligibility]); a group card when any member
- * has bytes and no member is busy (the grouped delete answers 409
+ * has bytes and no member is busy or being deleted (the grouped delete answers 409
  * otherwise). Twin of web `syncBulk`'s TOOL-APPS-2c branch.
  */
 internal fun bulkDeletableCards(
@@ -133,7 +133,8 @@ internal fun bulkDeletableCards(
     val (groups, plain) = picked.partition { grouped.packagesOf(it.appid).isNotEmpty() }
     return classifyBulkDeleteEligibility(plain, jobs) + groups.filter { g ->
         val packages = grouped.packagesOf(g.appid)
-        groupHasCacheContent(g, packages) && (listOf(g) + packages).none { it.appid in busy }
+        groupHasCacheContent(g, packages) &&
+            (listOf(g) + packages).none { it.appid in busy || it.deleteMark != null }
     }
 }
 
@@ -144,7 +145,7 @@ internal fun bulkDeletableCards(
  * preview; Delete stays disabled while a group member has a job in flight.
  * @param allGames the merged (ungrouped) rows, for display names. */
 @Composable
-fun DeleteConfirmDialog(controller: LibraryController, allGames: List<GameSummary>, scope: CoroutineScope) {
+fun DeleteConfirmDialog(controller: LibraryController, allGames: List<GameSummary>) {
     val state = controller.deletePlan
     val ids = when (state) {
         is DeletePlanUiState.Hidden -> emptyList()
@@ -166,10 +167,24 @@ fun DeleteConfirmDialog(controller: LibraryController, allGames: List<GameSummar
                     Text(stringResource(R.string.library_delete_calculating))
                 }
                 is DeletePlanUiState.Error -> Text(stringResource(R.string.library_delete_error, state.message))
-                is DeletePlanUiState.Ready -> if (state.groupPlans.isEmpty()) {
-                    DeletePlanBody(state)
-                } else {
-                    GroupedDeletePlanBody(state, allGames)
+                is DeletePlanUiState.Ready -> Column {
+                    // The plan scrolls in what the note below leaves.
+                    Column(modifier = Modifier.weight(1f, fill = false)) {
+                        if (state.groupPlans.isEmpty()) {
+                            DeletePlanBody(state)
+                        } else {
+                            GroupedDeletePlanBody(state, allGames)
+                        }
+                    }
+                    // WP DELETE-BG-1b: what waits is lost with the app.
+                    if (state.ids.size > 1) {
+                        Text(
+                            text = stringResource(R.string.library_delete_keep_open),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
                 }
                 is DeletePlanUiState.Hidden -> {}
             }
@@ -177,7 +192,9 @@ fun DeleteConfirmDialog(controller: LibraryController, allGames: List<GameSummar
         confirmButton = {
             TextButton(
                 enabled = state is DeletePlanUiState.Ready && !state.blocked,
-                onClick = { controller.confirmDelete(scope, ids) },
+                onClick = {
+                    controller.confirmDelete { id -> appTitle(id, allGames.firstOrNull { it.appid == id }?.name) }
+                },
             ) {
                 Text(stringResource(R.string.library_delete_confirm))
             }
@@ -191,21 +208,13 @@ fun DeleteConfirmDialog(controller: LibraryController, allGames: List<GameSummar
 }
 
 /** WP TOOL-APPS-2d: the dialog body when the selection holds group cards --
- * the notice (re-confirm after a 409), the plain picks' preview, then one
- * [GroupDeletePlanBlock] per group. Scrolls: a group can list many apps. */
+ * the plain picks' preview, then one [GroupDeletePlanBlock] per group.
+ * Scrolls: a group can list many apps. */
 @Composable
 private fun GroupedDeletePlanBody(state: DeletePlanUiState.Ready, allGames: List<GameSummary>) {
     val namesByAppid = remember(allGames) { allGames.associate { it.appid to it.name } }
     val nameFor: (Int, String?) -> String = { appid, serverName -> appTitle(appid, namesByAppid[appid], serverName) }
     Column(modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-        state.notice?.let { notice ->
-            Text(
-                text = notice,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(bottom = 6.dp),
-            )
-        }
         val first = state.groupPlans.first()
         Text(
             text = if (state.ids.size == 1) {

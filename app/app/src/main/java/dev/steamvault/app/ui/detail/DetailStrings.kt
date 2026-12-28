@@ -26,12 +26,6 @@ interface DetailStrings {
     fun cancelRequested(): String
     fun actionFailedFallback(): String
     fun loadErrorFallback(): String
-    fun freed(freedText: String): String
-    /** The floor value when a delete freed nothing -- mirrors
-     * `ui/library/LibraryController.kt`'s `ZERO_GB_LABEL` constant, exposed
-     * through this interface instead since it is only ever consumed from
-     * [DetailController]'s own non-`@Composable` code. */
-    fun zeroBytesLabel(): String
 }
 
 class AndroidDetailStrings(private val resources: Resources) : DetailStrings {
@@ -41,6 +35,4 @@ class AndroidDetailStrings(private val resources: Resources) : DetailStrings {
     override fun cancelRequested(): String = resources.getString(R.string.detail_toast_cancel_requested)
     override fun actionFailedFallback(): String = resources.getString(R.string.detail_toast_action_failed)
     override fun loadErrorFallback(): String = resources.getString(R.string.detail_load_error_fallback)
-    override fun freed(freedText: String): String = resources.getString(R.string.detail_toast_freed, freedText)
-    override fun zeroBytesLabel(): String = resources.getString(R.string.detail_zero_bytes_label)
 }

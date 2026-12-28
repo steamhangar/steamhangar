@@ -74,6 +74,7 @@
          literal lifted from one specific web file. -->
     <string name="library_check_update_button">Check &amp; update all cached games</string>
     <string name="library_check_update_button_busy">Checking &amp; updating…</string>
+    <string name="library_check_update_deletes_running">Possible again when the running deletes are done.</string>
 
     <!-- "Check updates" (WP UPD-3, twin of web UPD-2; D14): asks the vault
          whether cached games have a newer build, downloads nothing. The
@@ -142,6 +143,8 @@
     <string name="library_delete_freed_kept">%1$s freed · %2$s stays on disk</string>
     <string name="library_delete_row_freed">freed</string>
     <string name="library_delete_row_kept">kept</string>
+    <!-- WP DELETE-BG-1b: shown when more than one game is picked. -->
+    <string name="library_delete_keep_open">Games are deleted one after another. Keep the app open until all are done.</string>
 
     <!-- Library toasts/error fallbacks (WP 4b.4 review fix, see
          app/README.md's "String resources" conventions rule): this is
@@ -158,11 +161,6 @@
     <plurals name="library_toast_jobs_queued">
         <item quantity="one">%1$d job queued</item>
         <item quantity="other">%1$d jobs queued</item>
-    </plurals>
-    <string name="library_toast_freed">Freed %1$s</string>
-    <plurals name="library_toast_freed_with_failures">
-        <item quantity="one">Freed %1$s · %2$d delete failed</item>
-        <item quantity="other">Freed %1$s · %2$d deletes failed</item>
     </plurals>
 
     <!-- Installed-state badge (WP AG-3, api/README.md "Installed state per
@@ -398,7 +396,7 @@
          class (WP 4b.8 brief), so the user can silence any one of them
          independently from Android's own per-app notification settings. -->
     <string name="notif_channel_downloads_name">Downloads</string>
-    <string name="notif_channel_downloads_desc">Finished and failed downloads</string>
+    <string name="notif_channel_downloads_desc">Finished and failed downloads, and games deleted from the cache</string>
     <string name="notif_channel_updates_name">Updates</string>
     <string name="notif_channel_updates_desc">Games with an update available to download</string>
     <string name="notif_channel_bypass_name">Cache bypass warnings</string>
@@ -579,6 +577,9 @@
     <string name="detail_tab_depots">Depots</string>
     <string name="detail_tab_maintenance">Maintenance</string>
     <string name="detail_delete_zone_hint">Removes this game\'s chunks from the vault. Depots another cached game still uses stay.</string>
+    <!-- WP DELETE-BG-1b: in place of the button while the delete runs or waits. -->
+    <string name="detail_deleting_note">Deleting… This runs in the background: you can leave this screen, and the app reports the result.</string>
+    <string name="detail_delete_queued_note">Delete queued. It starts when the delete before it is done. Keep the app open until then.</string>
     <string name="detail_maintenance_empty">Nothing to maintain until this game has cached content.</string>
 
     <!-- Depot sharing wording (docs/design/vault-app-mockup-NOTES.md rounds
@@ -650,8 +651,6 @@
     <string name="detail_toast_cancel_requested">Cancel requested</string>
     <string name="detail_toast_action_failed">Action failed</string>
     <string name="detail_load_error_fallback">Could not load this game</string>
-    <string name="detail_toast_freed">Freed %1$s</string>
-    <string name="detail_zero_bytes_label">0 GB</string>
 
     <!-- Spoken name of the grip of both bottom sheets (material3's own word). -->
     <string name="sheet_drag_handle">Drag handle</string>

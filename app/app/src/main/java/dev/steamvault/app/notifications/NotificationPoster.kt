@@ -47,6 +47,10 @@ import dev.steamvault.app.R
  * skipped, so returning to the background does not replay events the user
  * already saw live on screen (see that class's kdoc).
  *
+ * The result of a cache delete is posted in the foreground too (WP
+ * DELETE-BG-1b, `MainActivity` passes `false`): the snackbar is gone after a
+ * few seconds and the tray is this app's only list of notifications.
+ *
  * ## Permission handling (API 33+)
  *
  * `POST_NOTIFICATIONS` (declared in `AndroidManifest.xml`) is a runtime
@@ -81,6 +85,7 @@ class AndroidNotificationPoster(
             if (NotificationRouting.opensClientsSheetFor(event)) {
                 putExtra(NotificationRouting.EXTRA_OPEN_CLIENTS_SHEET, true)
             }
+            NotificationRouting.openAppidFor(event)?.let { putExtra(NotificationRouting.EXTRA_OPEN_APPID, it) }
         }
         val notificationId = NotificationRouting.notificationId(event)
         val pendingIntent = PendingIntent.getActivity(
@@ -97,6 +102,8 @@ class AndroidNotificationPoster(
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(body)
+            // WP DELETE-BG-1b: a delete's reason can be longer than one line.
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             // Review fix S2: makes the documented crash-repost trade-off

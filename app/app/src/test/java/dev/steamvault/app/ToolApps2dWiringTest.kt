@@ -1,6 +1,7 @@
 package dev.steamvault.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -116,14 +117,19 @@ class ToolApps2dWiringTest {
     }
 
     @Test
-    fun `MUTATION PIN -- both delete paths confirm exactly the plan's members and re-ask on a mismatch`() {
+    fun `MUTATION PIN -- both delete paths hand exactly the plan's members to the background deletes`() {
         val lib = "$base/library/LibraryController.kt"
-        assertContains(lib, "cacheRepository.deleteWithPackages(id, planMemberIds(groupPlan))")
-        assertContains(lib, "if (groupPlan != null && isMembersMismatch(e)) changed.add(id) else failedCount++")
-        assertContains(lib, "openDeleteConfirm(scope, changed, MEMBERS_CHANGED_NOTICE)")
+        assertContains(lib, "DeleteItem(id, nameFor(id), groupPlans[id]?.let { planMemberIds(it) })")
+        assertContains(lib, "if (ready.blocked) return")
         val det = "$base/detail/DetailController.kt"
-        assertContains(det, "cacheRepository.deleteWithPackages(appid, planMemberIds(ready.plan))")
-        assertContains(det, "openGroupDeleteConfirm(scope, MEMBERS_CHANGED_NOTICE)")
+        assertContains(det, "startDelete(DeleteItem(appid, displayName, planMemberIds(ready.plan)))")
         assertContains(det, "if (isPlanBlocked(ready.plan)) return")
+        // WP DELETE-BG-1b: the request itself is sent in one place only, so a
+        // closed screen cannot take it along.
+        for (path in listOf(lib, det)) {
+            val code = stripComments(read(path))
+            assertFalse("$path must not send a delete itself", code.contains("cacheRepository.delete(") || code.contains("deleteWithPackages("))
+        }
+        assertContains("$base/library/CacheDeletes.kt", "if (members != null) cache.deleteWithPackages(item.appid, members) else cache.delete(item.appid)")
     }
 }

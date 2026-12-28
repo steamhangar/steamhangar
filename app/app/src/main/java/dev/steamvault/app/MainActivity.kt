@@ -47,6 +47,7 @@ import dev.steamvault.app.net.pairing.PairingRequest
 import dev.steamvault.app.net.pairing.routeIncomingLink
 import dev.steamvault.app.net.steam.PendingLoginState
 import dev.steamvault.app.notifications.NotificationRouting
+import dev.steamvault.app.notifications.cacheDeleteNotifier
 import dev.steamvault.app.notifications.forgetNotifiedServer
 import dev.steamvault.app.repo.OffCardInfoRepository
 import dev.steamvault.app.repo.SteamIdentityRepository
@@ -73,8 +74,11 @@ import dev.steamvault.app.ui.clients.ClientsScreen
 import dev.steamvault.app.ui.clients.ClientsSheet
 import dev.steamvault.app.ui.downloads.DownloadsScreen
 import dev.steamvault.app.ui.downloads.logic.countPending
+import dev.steamvault.app.ui.library.CacheDeletesHolder
+import dev.steamvault.app.ui.library.DeleteNoticeHost
 import dev.steamvault.app.ui.library.LibraryScreen
 import dev.steamvault.app.ui.library.OwnedLibraryController
+import dev.steamvault.app.ui.library.cacheDeleteSource
 import dev.steamvault.app.ui.nav.ConnectionScope
 import dev.steamvault.app.ui.nav.Destination
 import dev.steamvault.app.ui.nav.MainShell
@@ -93,6 +97,7 @@ import dev.steamvault.app.ui.settings.AndroidSettingsStrings
 import dev.steamvault.app.ui.settings.SettingsController
 import dev.steamvault.app.ui.settings.SettingsScreen
 import dev.steamvault.app.ui.theme.SteamVaultTheme
+import dev.steamvault.app.ui.theme.VaultToastMargin
 import dev.steamvault.app.ui.traffic.TrafficRanges
 import kotlinx.coroutines.launch
 
@@ -263,6 +268,10 @@ class MainActivity : ComponentActivity() {
      * (the detail sheet's "Show job" after a repair); cleared by Downloads. */
     private var pendingShowJobId by mutableStateOf<Int?>(null)
 
+    /** WP DELETE-BG-1b: the game whose sheet the Library opens, from a tapped
+     * delete result. */
+    private var pendingOpenAppid by mutableStateOf<Int?>(null)
+
     /** WP ANDROID-DL-2 (web: `navigateTo("downloads")` + `highlightJob`). */
     private fun showJobOnDownloads(jobId: Int) {
         pendingShowJobId = jobId
@@ -349,6 +358,16 @@ class MainActivity : ComponentActivity() {
                                 Destination.CLIENTS -> ClientsDestinationContent()
                                 Destination.DOWNLOADS -> DownloadsDestinationContent()
                                 Destination.SETTINGS -> SettingsDestinationContent()
+                            }
+                        }
+                        // WP DELETE-BG-1b: Library and Downloads show the
+                        // result of a delete in their own snackbar place.
+                        if (destination == Destination.CLIENTS || destination == Destination.SETTINGS) {
+                            PROCESS_DELETES.current?.let { deletes ->
+                                DeleteNoticeHost(
+                                    deletes,
+                                    modifier = Modifier.align(Alignment.BottomCenter).padding(VaultToastMargin),
+                                )
                             }
                         }
                     }
@@ -462,6 +481,17 @@ class MainActivity : ComponentActivity() {
                 forgetServer = { forgetNotifiedServer(applicationContext) },
             )
         }
+        // WP DELETE-BG-1b: the same server keeps its running deletes (a
+        // rotation, a new key); another one, or none, ends them.
+        if (client == null) {
+            PROCESS_DELETES.disconnect()
+        } else {
+            PROCESS_DELETES.connect(
+                client.serverAddress,
+                cacheDeleteSource(VaultCacheRepository(client), VaultGamesRepository(client)),
+                cacheDeleteNotifier(applicationContext),
+            )
+        }
         ownedLibraryState = client?.let { OwnedLibraryController(VaultSettingsRepository(it), VaultSteamRelayRepository(it)) }
         clientsControllerState = client?.let {
             ClientsController(VaultClientsRepository(it), AndroidClientsStrings(resources))
@@ -506,6 +536,9 @@ class MainActivity : ComponentActivity() {
             settingsViewPreferences,
             DemoCacheRepository(demo),
         )
+        PROCESS_DELETES.connectDemo(
+            cacheDeleteSource(DemoCacheRepository(demo, deleteMs = DEMO_DELETE_MS), DemoGamesRepository(demo)),
+        )
         ownedLibraryState = OwnedLibraryController(DemoSettingsRepository(demo), DemoSteamRelayRepository(demo))
         clientsControllerState = ClientsController(DemoClientsRepository(demo), AndroidClientsStrings(resources))
         pendingJobsSnapshot = emptyList()
@@ -523,7 +556,8 @@ class MainActivity : ComponentActivity() {
     private fun LibraryDestinationContent() {
         val demo = demoState
         val owned = ownedLibraryState
-        if (demo != null && owned != null) {
+        val deletes = PROCESS_DELETES.current
+        if (demo != null && owned != null && deletes != null) {
             LibraryScreen(
                 gamesRepository = remember(demo) { DemoGamesRepository(demo) },
                 jobsRepository = remember(demo) { DemoJobsRepository(demo) },
@@ -538,11 +572,12 @@ class MainActivity : ComponentActivity() {
                 onOpenSettings = { destination = Destination.SETTINGS },
                 demoMode = true,
                 onShowJob = ::showJobOnDownloads,
+                deletes = deletes,
             )
             return
         }
         val client = vaultApiClientState
-        if (client == null || owned == null) {
+        if (client == null || owned == null || deletes == null) {
             NotConnectedPlaceholder()
             return
         }
@@ -559,6 +594,9 @@ class MainActivity : ComponentActivity() {
             onOpenSettings = { destination = Destination.SETTINGS },
             demoMode = false,
             onShowJob = ::showJobOnDownloads,
+            deletes = deletes,
+            openAppidRequest = pendingOpenAppid,
+            onOpenAppidHandled = { pendingOpenAppid = null },
         )
     }
 
@@ -566,7 +604,8 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun DownloadsDestinationContent() {
         val demo = demoState
-        if (demo != null) {
+        val deletes = PROCESS_DELETES.current
+        if (demo != null && deletes != null) {
             DownloadsScreen(
                 jobsRepository = remember(demo) { DemoJobsRepository(demo) },
                 gamesRepository = remember(demo) { DemoGamesRepository(demo) },
@@ -581,11 +620,12 @@ class MainActivity : ComponentActivity() {
                 cacheRepository = remember(demo) { DemoCacheRepository(demo) },
                 showJobRequest = pendingShowJobId,
                 onShowJobHandled = { pendingShowJobId = null },
+                deletes = deletes,
             )
             return
         }
         val client = vaultApiClientState
-        if (client == null) {
+        if (client == null || deletes == null) {
             NotConnectedPlaceholder()
             return
         }
@@ -603,6 +643,7 @@ class MainActivity : ComponentActivity() {
             cacheRepository = remember(client) { VaultCacheRepository(client) },
             showJobRequest = pendingShowJobId,
             onShowJobHandled = { pendingShowJobId = null },
+            deletes = deletes,
         )
     }
 
@@ -827,6 +868,12 @@ class MainActivity : ComponentActivity() {
             intent.removeExtra(NotificationRouting.EXTRA_OPEN_CLIENTS_SHEET)
             clientsControllerState?.open(lifecycleScope)
         }
+
+        // WP DELETE-BG-1b, next to the Library destination above. Any app may
+        // send this Activity an Intent: the Library opens only a game it lists.
+        val openAppid = intent.getIntExtra(NotificationRouting.EXTRA_OPEN_APPID, 0)
+        intent.removeExtra(NotificationRouting.EXTRA_OPEN_APPID)
+        if (openAppid > 0) pendingOpenAppid = openAppid
     }
 
     /** Launched from [dev.steamvault.app.ui.settings.SettingsScreen]'s
@@ -868,6 +915,15 @@ class MainActivity : ComponentActivity() {
          * survives rotation without the key ever entering a Bundle. See
          * [PairingController]'s kdoc. */
         private val PROCESS_PAIRING = PairingController()
+
+        /** WP DELETE-BG-1b: the running and waiting cache deletes, process-
+         * scoped like the two above: leaving a screen, a rotation or the app
+         * in the background changes nothing. Nothing is persisted; if Android
+         * ends the process, the waiting ones are gone. */
+        private val PROCESS_DELETES = CacheDeletesHolder()
+
+        /** How long a delete takes in demo mode. */
+        private const val DEMO_DELETE_MS = 2500L
     }
 }
 

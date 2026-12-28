@@ -1,5 +1,7 @@
 package dev.steamvault.app.notifications
 
+import dev.steamvault.app.ui.library.logic.DeleteEvent
+import dev.steamvault.app.ui.library.logic.DeleteEventType
 import dev.steamvault.app.ui.nav.Destination
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -91,5 +93,30 @@ class NotificationRoutingTest {
 
         assertEquals(NotificationRouting.notificationId(a), NotificationRouting.notificationId(b))
         assertNotEquals(NotificationRouting.notificationId(a), NotificationRouting.notificationId(c))
+    }
+
+    // WP DELETE-BG-1b
+    @Test
+    fun `a cache delete result uses the downloads channel and opens its game in the Library`() {
+        val one = cacheDeleteNotification(DeleteEvent(DeleteEventType.FAILED, "Aurora Cascade", "disk error", appid = 42), at = 7L)
+        assertEquals("delete:42", one.key)
+        assertEquals("Delete failed: Aurora Cascade", one.title)
+        assertEquals("disk error", one.text)
+        assertEquals("downloads", NotificationRouting.channelFor(one).id)
+        assertEquals(Destination.LIBRARY, NotificationRouting.destinationFor(one))
+        assertFalse(NotificationRouting.opensClientsSheetFor(one))
+        assertEquals(42, NotificationRouting.openAppidFor(one))
+        assertEquals("dev.steamvault.app.notification.open_appid", NotificationRouting.EXTRA_OPEN_APPID)
+    }
+
+    @Test
+    fun `a summary of several games opens no game and never replaces another run's`() {
+        val event = DeleteEvent(DeleteEventType.BULK_FINISHED, "12 games", "Freed 30.0 GB.")
+        val first = cacheDeleteNotification(event, at = 7L)
+        assertEquals("Deleted: 12 games", first.title)
+        assertNull(NotificationRouting.openAppidFor(first))
+        assertEquals(Destination.LIBRARY, NotificationRouting.destinationFor(first))
+        assertNotEquals(first.key, cacheDeleteNotification(event, at = 8L).key)
+        assertNull(NotificationRouting.openAppidFor(NotificationEvent.UpdateReady(appid = 42, name = null)))
     }
 }

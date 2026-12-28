@@ -21,8 +21,9 @@ import kotlinx.serialization.json.jsonObject
  *      and in-flight jobs (`blocked_by`) that would make the delete a 409.
  *   2. `DELETE /v1/cache/{appid}?with_packages=true&members=<the plan's
  *      member ids>` -- 409 with `{server_members, confirmed_members}` when
- *      the server's set changed since the preview: nothing was deleted, the
- *      plan is fetched again and confirmed again.
+ *      the server's set changed since the preview: nothing was deleted. The
+ *      delete runs in the background (`CacheDelete.kt`), so this is an entry
+ *      that leads to the game, where the user confirms the new list.
  *
  * Pure: wording and decisions only (literal-string exception as in
  * `ContentGroups.kt`).
@@ -37,7 +38,7 @@ fun isPlanBlocked(plan: DeletePlanOut): Boolean = plan.blocked_by.isNotEmpty()
 private val lenientJson = Json { ignoreUnknownKeys = true }
 
 /**
- * True for the 409 "members differ" answer (fetch the plan again). The
+ * True for the 409 "members differ" answer (nothing was deleted). The
  * client keeps a non-string `detail` as its JSON text
  * ([dev.steamvault.app.net.VaultApiClient]'s `extractDetail`), so the
  * object is parsed back here; any other 409 (an in-flight job, a string
@@ -53,8 +54,6 @@ fun isMembersMismatch(error: VaultApiError): Boolean {
     }
 }
 
-const val MEMBERS_CHANGED_NOTICE =
-    "The list of content packages changed since this preview. Nothing was deleted — check the list below and confirm again."
 const val BLOCKED_HEADING = "Not possible right now"
 
 private fun count(n: Int, one: String, many: String): String = "$n ${if (n == 1) one else many}"

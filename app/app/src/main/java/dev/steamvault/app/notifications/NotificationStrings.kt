@@ -53,4 +53,5 @@ fun textsFor(event: NotificationEvent, strings: NotificationStrings): Pair<Strin
         strings.updateReadyTitle() to strings.updateReadyBody(event.name ?: event.appid.toString())
     is NotificationEvent.BypassSuspected -> strings.bypassSuspectedTitle() to strings.bypassSuspectedBody(event.clientId)
     is NotificationEvent.BypassResolved -> strings.bypassResolvedTitle() to strings.bypassResolvedBody(event.clientId)
+    is NotificationEvent.CacheDeleteResult -> event.title to event.text // the web module's texts, see CacheDelete.kt
 }

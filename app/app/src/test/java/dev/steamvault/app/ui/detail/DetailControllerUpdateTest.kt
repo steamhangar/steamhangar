@@ -16,6 +16,7 @@ import dev.steamvault.app.repo.GamesRepository
 import dev.steamvault.app.repo.JobsRepository
 import dev.steamvault.app.repo.MappingRepository
 import dev.steamvault.app.repo.OffCardInfoRepository
+import dev.steamvault.app.ui.library.idleDeletes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -65,14 +66,12 @@ private object Strings : DetailStrings {
     override fun cancelRequested() = "cancel"
     override fun actionFailedFallback() = "failed"
     override fun loadErrorFallback() = "load failed"
-    override fun freed(freedText: String) = "freed $freedText"
-    override fun zeroBytesLabel() = "0 B"
 }
 
 /** WP UPD-6 review fix: the detail sheet's "Update now" (web `startSheetUpdate`). */
 class DetailControllerUpdateTest {
 
-    private fun controller(jobs: JobsRepository) = DetailController(NoGames, jobs, NoMapping, NoCache, OffCardInfoRepository, Strings)
+    private fun controller(jobs: JobsRepository) = DetailController(NoGames, jobs, NoMapping, NoCache, OffCardInfoRepository, Strings, idleDeletes())
 
     @Test
     fun `MUTATION PIN -- sends exactly the given ids and toasts the update wording`() = runTest {

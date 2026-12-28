@@ -1,5 +1,6 @@
 package dev.steamvault.app.ui.library.logic
 
+import dev.steamvault.app.net.model.DeleteMark
 import dev.steamvault.app.net.model.GameSummary
 import dev.steamvault.app.net.model.InstalledOnEntry
 import dev.steamvault.app.net.model.JobSummary
@@ -117,6 +118,10 @@ data class GameCardModel(
      * [installedOnNames]) -- the list row's installed-on column truncates,
      * so its spoken label names them all. Null when none. */
     val installedNames: String? = null,
+    /** WP DELETE-BG-1b: the game is being deleted from the cache -- the card
+     * says so ([deletingWord]) before anything else and offers no action. A
+     * DISPLAY overlay like [updateState]. */
+    val deleteMark: DeleteMark? = null,
 )
 
 /**
@@ -139,13 +144,20 @@ fun showsUpdateState(game: GameSummary, kind: StatusKind): Boolean =
  * draws -- [StatusKind.STALE] (orange refresh glyph) for the update state,
  * otherwise the card's own [GameCardModel.kind]. */
 fun cardIconKind(model: GameCardModel): StatusKind =
-    if (model.updateState) StatusKind.STALE else model.completeness?.icon ?: model.kind
+    model.deleteMark?.let { deletingIconKind(it) }
+        ?: if (model.updateState) StatusKind.STALE else model.completeness?.icon ?: model.kind
+
+/** WP DELETE-BG-1b (twin of web `cardDisplay`): the working glyph while the
+ * request is out, the waiting one before that. */
+private fun deletingIconKind(mark: DeleteMark): StatusKind =
+    if (mark == DeleteMark.QUEUED) StatusKind.PAUSED else StatusKind.VERIFY
 
 /** [cardIconKind] for a raw row and its kind -- the detail sheet's header,
  * which has no [GameCardModel]. WP CACHE-COMPLETE-1c: [isGroup] = the row
  * heads content packages (its completeness is the group's). */
 fun cardIconKind(game: GameSummary, kind: StatusKind, isGroup: Boolean = false): StatusKind =
-    if (showsUpdateState(game, kind)) StatusKind.STALE else completenessOverlay(game, kind, isGroup)?.icon ?: kind
+    game.deleteMark?.let { deletingIconKind(it) }
+        ?: if (showsUpdateState(game, kind)) StatusKind.STALE else completenessOverlay(game, kind, isGroup)?.icon ?: kind
 
 /** WP LIB-LIST-1 (twin of web `installedOnNames`): EVERY client the game
  * is installed on, comma-separated ("Demon, Frame, Laptop"), null when
@@ -208,5 +220,6 @@ fun buildGameCardModel(
             completenessState(game, isGroup) != CompletenessState.PARTIAL,
         completeness = completenessOverlay(game, kind, isGroup),
         installedNames = installedOnNames(game.installed_on),
+        deleteMark = game.deleteMark,
     )
 }

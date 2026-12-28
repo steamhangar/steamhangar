@@ -12,7 +12,8 @@ import dev.steamvault.app.ui.nav.Destination
  * easy to silently break by refactoring an enum name.
  */
 enum class NotificationChannelDef(val id: String) {
-    /** `job_finished` / `job_failed` -- "finished downloads (Cached)... job
+    /** `job_finished` / `job_failed`, and how a cache delete ended (WP
+     * DELETE-BG-1b) -- "finished downloads (Cached)... job
      * Failures" (mockup-notes.md round 5). */
     DOWNLOADS("downloads"),
 
@@ -36,8 +37,16 @@ object NotificationRouting {
      * follows for events it does not apply to. */
     const val EXTRA_OPEN_CLIENTS_SHEET = "dev.steamvault.app.notification.open_clients_sheet"
 
+    /** Intent extra key carrying an app id (Int) whose detail sheet the
+     * Library opens (WP DELETE-BG-1b), next to [EXTRA_DESTINATION]. Set only
+     * where [openAppidFor] names one. */
+    const val EXTRA_OPEN_APPID = "dev.steamvault.app.notification.open_appid"
+
     fun channelFor(event: NotificationEvent): NotificationChannelDef = when (event) {
-        is NotificationEvent.JobFinished, is NotificationEvent.JobFailed -> NotificationChannelDef.DOWNLOADS
+        is NotificationEvent.JobFinished,
+        is NotificationEvent.JobFailed,
+        is NotificationEvent.CacheDeleteResult,
+        -> NotificationChannelDef.DOWNLOADS
         is NotificationEvent.UpdateReady -> NotificationChannelDef.UPDATES
         is NotificationEvent.BypassSuspected, is NotificationEvent.BypassResolved -> NotificationChannelDef.BYPASS
     }
@@ -62,7 +71,7 @@ object NotificationRouting {
      */
     fun destinationFor(event: NotificationEvent): Destination? = when (event) {
         is NotificationEvent.JobFinished, is NotificationEvent.JobFailed -> Destination.DOWNLOADS
-        is NotificationEvent.UpdateReady -> Destination.LIBRARY
+        is NotificationEvent.UpdateReady, is NotificationEvent.CacheDeleteResult -> Destination.LIBRARY
         is NotificationEvent.BypassSuspected, is NotificationEvent.BypassResolved -> null
     }
 
@@ -71,8 +80,16 @@ object NotificationRouting {
      * [Destination] (see [destinationFor]'s kdoc). */
     fun opensClientsSheetFor(event: NotificationEvent): Boolean = when (event) {
         is NotificationEvent.BypassSuspected, is NotificationEvent.BypassResolved -> true
-        is NotificationEvent.JobFinished, is NotificationEvent.JobFailed, is NotificationEvent.UpdateReady -> false
+        is NotificationEvent.JobFinished,
+        is NotificationEvent.JobFailed,
+        is NotificationEvent.UpdateReady,
+        is NotificationEvent.CacheDeleteResult,
+        -> false
     }
+
+    /** The game a tap opens in the Library, or null (WP DELETE-BG-1b: a
+     * changed package list is confirmed again there). */
+    fun openAppidFor(event: NotificationEvent): Int? = (event as? NotificationEvent.CacheDeleteResult)?.appid
 
     /**
      * Stable per-event Android notification id, derived from

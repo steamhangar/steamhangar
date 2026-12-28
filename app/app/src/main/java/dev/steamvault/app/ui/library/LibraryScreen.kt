@@ -46,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -110,6 +111,7 @@ import dev.steamvault.app.ui.library.logic.isKnownToVault
 import dev.steamvault.app.ui.library.logic.OwnedLibraryState
 import dev.steamvault.app.ui.library.logic.OwnedNotice
 import dev.steamvault.app.ui.library.logic.libraryUnknownText
+import dev.steamvault.app.ui.library.logic.markDeleting
 import dev.steamvault.app.ui.library.logic.mergeLibrary
 import dev.steamvault.app.ui.library.logic.noticeOffersReload
 import dev.steamvault.app.ui.library.logic.noticeOffersSettings
@@ -178,6 +180,11 @@ fun LibraryScreen(
     /** WP ANDROID-DL-2: the detail sheet's "Show job" after a repair (the
      * caller switches to Downloads and scrolls to the job). */
     onShowJob: (Int) -> Unit = {},
+    /** WP DELETE-BG-1b: the app's running deletes (process-wide). */
+    deletes: CacheDeletes,
+    /** WP DELETE-BG-1b: a tapped delete result asks for this game's sheet. */
+    openAppidRequest: Int? = null,
+    onOpenAppidHandled: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val resources = LocalContext.current.resources
@@ -190,6 +197,7 @@ fun LibraryScreen(
             updatesRepository,
             libraryPreferences,
             AndroidLibraryStrings(resources),
+            deletes,
         )
     }
     // WP 4b.6: the detail sheet opened from a library card. Shares this
@@ -203,7 +211,13 @@ fun LibraryScreen(
             cacheRepository,
             cardInfoRepository,
             AndroidDetailStrings(resources),
+            deletes,
         )
+    }
+    // WP DELETE-BG-1b: the list a finished delete was checked against.
+    DisposableEffect(controller, deletes) {
+        val unsubscribe = deletes.onFreshGames { controller.applyFreshGames(it) }
+        onDispose { unsubscribe() }
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -228,8 +242,18 @@ fun LibraryScreen(
     LaunchedEffect(controller.jobs) { onJobsSnapshot(controller.jobs) }
 
     val ownedState = ownedLibrary.state
-    val merged = remember(controller.games, ownedState) {
-        mergeLibrary(controller.games, ownedState.ownedGamesOrNull)
+    val merged = remember(controller.games, ownedState, deletes.marks) {
+        markDeleting(mergeLibrary(controller.games, ownedState.ownedGamesOrNull), deletes.marks)
+    }
+    val sheetGames = remember(controller.games, deletes.marks) { markDeleting(controller.games, deletes.marks) }
+    // Once the list is there, so the sheet knows the game; dropped if it is gone.
+    LaunchedEffect(openAppidRequest, controller.gamesKnown) {
+        if (openAppidRequest != null && controller.gamesKnown) {
+            controller.games.firstOrNull { it.appid == openAppidRequest }?.let { game ->
+                detailController.open(scope, game.appid, game.name, isKnownToVault(game))
+            }
+            onOpenAppidHandled()
+        }
     }
     // WP TOOL-APPS-2d (ADR-0022): content packages are grouped under their
     // game -- one card per group, the packages listed in the detail sheet.
@@ -299,7 +323,8 @@ fun LibraryScreen(
         },
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = {
-            controller.toast?.let { toastState ->
+            val toast = controller.toast
+            toast?.let { toastState ->
                 LaunchedEffect(toastState) {
                     delay(toastState.durationMs)
                     controller.dismissToast()
@@ -310,6 +335,10 @@ fun LibraryScreen(
                 // `.toast.warn .toast-key` (theme.css); never Material's baseline
                 // errorContainer red. VaultSnackbar draws both (ANDROID-SHEET-BG-1).
                 VaultSnackbar(toastState.message, modifier = Modifier.padding(VaultToastMargin), warn = toastState.warn)
+            }
+            // WP DELETE-BG-1b: the open sheet shows the results itself.
+            if (toast == null && detailController.openAppid == null) {
+                DeleteNoticeHost(deletes, modifier = Modifier.padding(VaultToastMargin))
             }
         },
         bottomBar = {
@@ -399,13 +428,13 @@ fun LibraryScreen(
     }
 
     if (controller.deletePlan !is DeletePlanUiState.Hidden) {
-        DeleteConfirmDialog(controller = controller, allGames = merged, scope = scope)
+        DeleteConfirmDialog(controller = controller, allGames = merged)
     }
 
     if (detailController.openAppid != null) {
         GameDetailSheet(
             controller = detailController,
-            games = controller.games,
+            games = sheetGames,
             jobs = controller.jobs,
             scope = scope,
             onLibraryChanged = {
@@ -618,15 +647,24 @@ private fun CheckUpdatesMenu(controller: LibraryController, scope: CoroutineScop
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = VaultMenuShape, border = vaultMenuBorder()) {
             DropdownMenuItem(
                 modifier = Modifier.vaultMenuItem(),
-                enabled = !controller.checkAndUpdateBusy,
+                enabled = !controller.checkAndUpdateBusy && !controller.deleteActive,
                 text = {
-                    Text(
-                        if (controller.checkAndUpdateBusy) {
-                            stringResource(R.string.library_check_update_button_busy)
-                        } else {
-                            stringResource(R.string.library_check_update_button)
-                        },
-                    )
+                    Column {
+                        Text(
+                            if (controller.checkAndUpdateBusy) {
+                                stringResource(R.string.library_check_update_button_busy)
+                            } else {
+                                stringResource(R.string.library_check_update_button)
+                            },
+                        )
+                        // WP DELETE-BG-1b: it would download the deleted games again.
+                        if (controller.deleteActive) {
+                            Text(
+                                stringResource(R.string.library_check_update_deletes_running),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
                 },
                 onClick = {
                     open = false
