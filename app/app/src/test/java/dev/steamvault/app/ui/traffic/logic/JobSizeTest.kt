@@ -180,7 +180,7 @@ class JobSizeTest {
         assertEquals(JOB_SPEED_NOTE, jobSpeedNote(null))
         assertTrue(JOB_SPEED_EXPECTED_NOTE.contains("estimate"))
         // WP RUNNER-NAME-1: the runner is named by the product here too.
-        assertTrue(JOB_SPEED_EXPECTED_NOTE.contains("count SteamHangar's own prefill bytes"))
+        assertTrue(JOB_SPEED_EXPECTED_NOTE.contains("count GameHangar's own prefill bytes"))
     }
 
     @Test

@@ -11,24 +11,34 @@ import java.nio.charset.CodingErrorAction
 /**
  * WP APP-PAIR-1: the pairing deep link the web UI shows as a QR code
  * (package PAIR-1, built in parallel). The user scans it with the phone's
- * normal camera app, which opens this app through the `steamhangar://pair`
+ * normal camera app, which opens this app through the `gamehangar://pair`
  * intent filter in `AndroidManifest.xml`. Contract, fixed and shared with
  * the web package:
  *
  * ```
- * steamhangar://pair?v=1&url=<percent-encoded base URL>&key=<percent-encoded API key>
+ * gamehangar://pair?v=1&url=<percent-encoded base URL>&key=<percent-encoded API key>
  * ```
+ *
+ * The same link under the old product name, `steamhangar://pair?...`, comes
+ * from servers older than 0.2.0 and is still read until 1.0.0 (ADR-0033,
+ * group B). Both schemes run through the same checks; the web emits only the
+ * new one.
  *
  * The literal format is pinned in `PairingLinkContractTest` (literal
  * strings, never derived from these constants -- docs/LEARNINGS.md,
  * Android section).
  *
- * Note the scheme differs from the Steam OpenID callback's `steamvault://`
+ * Note both schemes differ from the Steam OpenID callback's `steamvault://`
  * ([dev.steamvault.app.net.steam.SteamOpenIdConfig]): the two links can
  * never be confused, see [routeIncomingLink].
  */
 object PairingLinkContract {
-    const val SCHEME = "steamhangar"
+    const val SCHEME = "gamehangar"
+    const val LEGACY_SCHEME = "steamhangar"
+
+    /** Every scheme a pairing link may carry. */
+    val ACCEPTED_SCHEMES: List<String> = listOf(SCHEME, LEGACY_SCHEME)
+
     const val HOST = "pair"
     const val PARAM_VERSION = "v"
     const val PARAM_URL = "url"
@@ -99,7 +109,8 @@ sealed class PairingParseResult {
  *
  * Checks, in order (the first failure wins, each with its own
  * [PairingRejection]):
- *  1. scheme `steamhangar`, host `pair`, no fragment on the link itself;
+ *  1. scheme one of [PairingLinkContract.ACCEPTED_SCHEMES], host `pair`, no
+ *     fragment on the link itself;
  *  2. the query: `v`, `url`, `key` each at most once (a duplicate is
  *     ambiguous -- which one would win -- so it is refused, not resolved);
  *     unknown parameters are ignored, so a later web version may add some;
@@ -134,7 +145,8 @@ object PairingLink {
 
         // ---- 1. scheme + host -------------------------------------------
         val colon = link.indexOf(':')
-        if (colon <= 0 || !link.substring(0, colon).equals(PairingLinkContract.SCHEME, ignoreCase = true)) {
+        val scheme = if (colon > 0) link.substring(0, colon) else ""
+        if (PairingLinkContract.ACCEPTED_SCHEMES.none { it.equals(scheme, ignoreCase = true) }) {
             return invalid(PairingRejection.NOT_A_PAIRING_LINK)
         }
         val afterScheme = link.substring(colon + 1)
@@ -301,16 +313,16 @@ object PairingLink {
 enum class IncomingLinkRoute { STEAM_OPENID_CALLBACK, PAIRING, NONE }
 
 private val PAIRING_LINK_PREFIX = Regex(
-    "^${PairingLinkContract.SCHEME}://${PairingLinkContract.HOST}/?([?#].*)?$",
+    "^(?:${PairingLinkContract.ACCEPTED_SCHEMES.joinToString("|")})://${PairingLinkContract.HOST}/?([?#].*)?$",
     setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
 )
 
 /**
- * Routes an incoming `Intent.dataString` (WP APP-PAIR-1). The two custom
- * schemes differ (`steamvault://auth/openid-return` vs.
- * `steamhangar://pair`), so the routes are disjoint by construction: the
- * OpenID check is the exact prefix test `MainActivity.handleIntent` always
- * used, and a pairing link needs the `steamhangar` scheme AND the `pair`
+ * Routes an incoming `Intent.dataString` (WP APP-PAIR-1). The custom
+ * schemes differ (`steamvault://auth/openid-return` vs. `gamehangar://pair`
+ * and the old `steamhangar://pair`), so the routes are disjoint by
+ * construction: the OpenID check is the exact prefix test
+ * `MainActivity.handleIntent` always used, and a pairing link needs an accepted scheme AND the `pair`
  * host (any case -- RFC 3986 schemes and hosts are case-insensitive; the
  * parser then refuses whatever is malformed with a message). Anything
  * else is [IncomingLinkRoute.NONE] and ignored, as before this WP.

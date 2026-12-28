@@ -1,6 +1,6 @@
-# SteamHangar Android app (`app/`)
+# GameHangar Android app (`app/`)
 
-Kotlin/Compose Android client for SteamHangar (Phase 4b, `docs/PROJECT_PLAN.md`
+Kotlin/Compose Android client for GameHangar (Phase 4b, `docs/PROJECT_PLAN.md`
 / `docs/WORKPACKAGES.md`). This directory is a fully self-contained Gradle
 project — its own `settings.gradle.kts`, wrapper, and version catalog — and
 does not depend on anything elsewhere in the monorepo at build time. It talks
@@ -789,7 +789,7 @@ vault entirely" (untouched by signing out of Steam).
    `SteamIdentityRepository.completeLogin`.
 3. `SteamOpenIdCallback.parse` extracts the full `openid.*` parameter map
    (shape checks only — this proves nothing about authenticity, since any
-   app can send SteamHangar an `Intent` naming this scheme).
+   app can send GameHangar an `Intent` naming this scheme).
 4. `SteamOpenIdCallback.signedCoversClaimedId` checks that
    `openid.signed` actually lists `claimed_id` — the OpenID 2.0
    requirement that is easy to skip if a caller stops at a bare
@@ -869,7 +869,7 @@ Concretely: a malicious app already installed on the same device could
 capture a **genuine**, Valve-signed OpenID assertion for the ATTACKER's own
 Steam account (e.g. by triggering its own sign-in against this app's exact
 `return_to` scheme+host+path, since nothing was per-attempt-unique) and
-replay it into SteamHangar's intent-filter — `check_authentication` would
+replay it into GameHangar's intent-filter — `check_authentication` would
 legitimately return `is_valid:true` (it IS a genuine, unmodified Valve
 assertion, just not the one THIS app's button press initiated), and the app
 would flip its displayed identity to the attacker's account.
@@ -922,9 +922,9 @@ filters are unverifiable on every Android version (`docs/LEARNINGS.md`,
 `steamvault://auth/openid-return` filter is offered by Android's chooser
 when Valve's page redirects, and if the user picks it, that app receives
 the GENUINE callback — including this attempt's `state`. The state binding
-cannot tell that apart from SteamHangar receiving it, because the value is
+cannot tell that apart from GameHangar receiving it, because the value is
 correct; it was simply delivered to the wrong recipient, and that app can
-forward it to SteamHangar or keep it. Blast radius, unchanged from the
+forward it to GameHangar or keep it. Blast radius, unchanged from the
 original finding: which Steam account is displayed as signed in and
 therefore which PUBLIC Steam library the vault relay is asked for — no
 secret exists in this flow to leak (the OpenID assertion carries no
@@ -1114,7 +1114,7 @@ they can be called confirmed:
    - Does Steam accept a plain-`http` LAN realm/return_to
      (`http://192.168.x.y:8080/`) after sign-in, not only an `https` one?
    - Does the Custom Tab follow the page's `<meta http-equiv="refresh">`
-     into the app on its own, or is a tap on "Open SteamHangar" needed?
+     into the app on its own, or is a tap on the page's button needed?
      (Either is acceptable; record which.)
    - Does Chrome's HTTPS-by-default upgrade, or its Local Network Access
      restriction (a public `https://steamcommunity.com` page navigating to
@@ -2165,9 +2165,9 @@ same app by any device that installed an earlier signed build):**
 
 ```bash
 keytool -genkeypair -v \
-  -keystore /absolute/path/to/steamhangar-release.jks \
+  -keystore /absolute/path/to/gamehangar-release.jks \
   -keyalg RSA -keysize 2048 -validity 10000 \
-  -alias steamhangar
+  -alias gamehangar
 ```
 
 `keytool` (bundled with any JDK — this project's own pinned JDK 17 works)
@@ -3940,15 +3940,20 @@ No in-app scanner, no camera permission, no API change.
 `PairingLinkContractTest`):
 
 ```
-steamhangar://pair?v=1&url=<percent-encoded base URL>&key=<percent-encoded API key>
+gamehangar://pair?v=1&url=<percent-encoded base URL>&key=<percent-encoded API key>
 ```
 
 - **Intent filter.** `MainActivity` carries a third filter: `VIEW`,
-  `DEFAULT` + `BROWSABLE`, scheme `steamhangar`, host `pair`. The Steam
+  `DEFAULT` + `BROWSABLE`, scheme `gamehangar`, host `pair`, and a fourth
+  one with the old scheme `steamhangar`, see "Old scheme" below. The Steam
   OpenID callback uses a different scheme (`steamvault://auth/openid-return`),
   so the two can never overlap; `net/pairing/PairingLink.kt::routeIncomingLink`
   routes an incoming `dataString` to one of them (the OpenID branch is the
   same `RETURN_TO` prefix test as before).
+- **Old scheme** (ADR-0033, until 1.0.0). A server older than 0.2.0 shows
+  the same link as `steamhangar://pair?...`. The app reads both; every check
+  below applies to both alike. On a phone that still has the old app,
+  Android asks which app opens an old link.
 - **Parser** (`net/pairing/PairingLink.kt`, no Android types). Requires
   `v=1` and checks it first (another version: "Update the app"); `url`
   http/https only, `//` authority, no backslash/whitespace/control
@@ -4015,7 +4020,7 @@ steamhangar://pair?v=1&url=<percent-encoded base URL>&key=<percent-encoded API k
 
 **Threat model and residuals.**
 - *Anyone can fire the link.* Any web page (after a user gesture) or any
-  installed app can open `steamhangar://pair?...` with a URL and key of its
+  installed app can open `gamehangar://pair?...` with a URL and key of its
   choosing, e.g. to point the app at a server it controls. Mitigations:
   nothing is applied automatically; the user must press Pair in a dialog
   whose title names the host and whose body shows the exact address that
@@ -4023,9 +4028,9 @@ steamhangar://pair?v=1&url=<percent-encoded base URL>&key=<percent-encoded API k
   be replaced; the arm delay above; and nothing is written before Pair and
   a successful connection check against that server.
 - *Custom schemes are unverifiable.* Another installed app can declare
-  the same `steamhangar://pair` filter. If the user picks it in the
-  chooser (or it is the default handler), that app receives the link, key
-  included. Verified Android App Links would prevent that, but they are
+  the same `gamehangar://pair` (or `steamhangar://pair`) filter. If the
+  user picks it in the chooser (or it is the default handler), that app
+  receives the link, key included. Verified Android App Links would prevent that, but they are
   http/https only and need a public domain serving `assetlinks.json`,
   which a LAN vault does not have; not an option here.
 - *The link is a credential.* The QR content may stay in the camera or
@@ -4038,8 +4043,9 @@ steamhangar://pair?v=1&url=<percent-encoded base URL>&key=<percent-encoded API k
 **Tests (JVM).** `PairingLinkTest` (accept/reject matrix: special
 characters in key and URL, missing `v`, `v=2`, `javascript:`/`file:`/`data:`
 URLs, OkHttp-lenient shapes, userinfo, fragment, path, empty key, duplicate
-and extra parameters, Unicode-digit escapes, routing pair vs OpenID),
-`PairingLinkContractTest` (literal link, wire names, manifest filter),
+and extra parameters, Unicode-digit escapes, routing pair vs OpenID; each
+link is checked under both schemes),
+`PairingLinkContractTest` (literal links, wire names, manifest filters),
 `PairingDecisionsTest` (replace notice, profile choice, continuation,
 re-delivery guard), `PairingControllerTest` (dialog states, busy guard,
 cancellation, key never in `toString`), `OnboardingControllerTest` (the
@@ -4048,7 +4054,7 @@ shared check against MockWebServer, apply + `finish()`), and source pins in
 
 **Not verified** (no Gradle, no device here; CI compiles, lints and runs the
 JVM tests): that a real camera app (Google Camera, Google Lens, Samsung
-Camera) offers to open a `steamhangar://` QR code at all; some only show the
+Camera) offers to open a `gamehangar://` QR code at all; some only show the
 text for custom schemes, and then the user has to copy it into a browser or
 use manual onboarding. The dialog's look on a phone, the cold-start path,
 `onNewIntent` while the app is in the background, rotation with the dialog
@@ -4213,7 +4219,7 @@ Twin of the web's LIB-LIST-1 (`web/css/app.css` list grid,
   non-empty (`ui/downloads/DownloadsIncomplete.kt`,
   `ui/downloads/logic/IncompleteGames.kt`): measured below 100 %, no active
   job, no update flag, no tool app. "Complete now" only with missing chunk
-  files, otherwise "Damaged chunks — SteamHangar can't repair these yet.";
+  files, otherwise "Damaged chunks — GameHangar can't repair these yet.";
   "Verify all" sends exactly the listed completable ids to the verify
   route; a schedule note says whether they complete in the window. Toasts
   say when a verify lands on a running job ("verifies on the next run").

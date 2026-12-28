@@ -1,4 +1,4 @@
-# SteamHangar app — release ProGuard/R8 rules.
+# GameHangar app — release ProGuard/R8 rules.
 # Empty on purpose: release shrinking is OFF (app/build.gradle.kts sets
 # isMinifyEnabled = false; WP 4b.9 shipped the release build without turning
 # it on). This file is still referenced by proguardFiles so a future change

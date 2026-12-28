@@ -10,7 +10,7 @@ import java.io.File
  * WP RUNNER-NAME-1: the product's name is one constant per platform
  * ([PRODUCT_NAME] here, `PRODUCT_NAME` in web `lib/product.js`), and the
  * runner labels read it. Pins: the two constants agree, `app_name` agrees
- * with them (so the D18 rename cannot change one and forget the other), and
+ * with them (so a rename cannot change one and forget the other), and
  * the Kotlin label sources spell neither the name nor the old "Prefill
  * runner" label themselves.
  */
@@ -18,7 +18,7 @@ class ProductNameWebTwinTest {
 
     @Test
     fun `the product name is the web's and the launcher's`() {
-        assertEquals("SteamHangar", PRODUCT_NAME)
+        assertEquals("GameHangar", PRODUCT_NAME)
         val web = File("../../web/js/lib/product.js")
         check(web.exists()) { "No file at ${web.absolutePath}: MOVED -> update this path." }
         assertTrue(

@@ -34,7 +34,7 @@ class ReleaseSplit1cAboutTest {
     @Test
     fun `product line, then server agent app with unchanged since for older components`() {
         val view = aboutReleaseFor(rc23)!!
-        assertEquals("SteamHangar 0.1.0-rc23", view.productLine)
+        assertEquals("GameHangar 0.1.0-rc23", view.productLine)
         assertEquals(
             listOf(
                 Triple(AboutReleaseComponent.SERVER, "0.1.0-rc22", "0.1.0-rc22"),
@@ -102,7 +102,7 @@ class ReleaseSplit1cAboutTest {
         val about = seedAbout()
         val view = aboutReleaseFor(about.release)!!
         val api = about.components.first { it.name == "vault-api" }.version
-        assertEquals("SteamHangar $api", view.productLine)
+        assertEquals("GameHangar $api", view.productLine)
         assertEquals(3, view.rows.size)
     }
 

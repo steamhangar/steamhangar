@@ -47,7 +47,7 @@ class DemoAndroidDl2Test {
         val t = mergeNow(demoThroughput("6h", snapshot(running = true), now))
         val rows = loadingNowModel(t)!!.rows
         assertEquals(listOf("runner", "client", "client"), rows.map { it.kind })
-        assertEquals("SteamHangar", rows[0].name)
+        assertEquals("GameHangar", rows[0].name)
         assertEquals("this server · Wrenfield Static · job #901 · Downloading", rows[0].detail)
         assertEquals("6.4 MB/s", rows[0].speed)
         assertEquals("demo-livingroom-pc", rows[1].name)

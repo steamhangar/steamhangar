@@ -12,6 +12,10 @@ import java.net.URLEncoder
  * WP APP-PAIR-1: accept/reject matrix for [PairingLink.parse] and the
  * routing between the pairing link and the Steam OpenID callback. The
  * literal wire format is pinned separately in `PairingLinkContractTest`.
+ *
+ * The links here are written with the new scheme; [valid] and
+ * [assertRejected] run each one under the old scheme too, so every check
+ * holds for both (ADR-0033, group B).
  */
 class PairingLinkTest {
 
@@ -29,19 +33,35 @@ class PairingLinkTest {
             if (url != null) add("url=$url")
             if (key != null) add("key=$key")
         }
-        return "steamhangar://pair?" + params.joinToString("&") + extra
+        return "gamehangar://pair?" + params.joinToString("&") + extra
     }
 
+    /** [raw] as given and, when it uses the new scheme, the same link under the old one. */
+    private fun bothSchemes(raw: String): List<String> =
+        if (raw.startsWith("gamehangar:")) listOf(raw, "steamhangar:" + raw.removePrefix("gamehangar:")) else listOf(raw)
+
     private fun valid(raw: String): PairingRequest {
-        val result = PairingLink.parse(raw)
-        assertTrue("expected a valid link, got $result", result is PairingParseResult.Valid)
-        return (result as PairingParseResult.Valid).request
+        val requests = bothSchemes(raw).map { candidate ->
+            val result = PairingLink.parse(candidate)
+            assertTrue("expected a valid link, got $result", result is PairingParseResult.Valid)
+            (result as PairingParseResult.Valid).request
+        }
+        val request = requests.first()
+        for (other in requests) {
+            assertEquals(request.baseUrl, other.baseUrl)
+            assertEquals(request.displayHost, other.displayHost)
+            assertEquals(request.usesCleartext, other.usesCleartext)
+            assertEquals(request.apiKey, other.apiKey)
+        }
+        return request
     }
 
     private fun assertRejected(expected: PairingRejection, raw: String) {
-        val result = PairingLink.parse(raw)
-        assertTrue("expected $expected, got $result", result is PairingParseResult.Invalid)
-        assertEquals(expected, (result as PairingParseResult.Invalid).rejection)
+        for (candidate in bothSchemes(raw)) {
+            val result = PairingLink.parse(candidate)
+            assertTrue("expected $expected, got $result", result is PairingParseResult.Invalid)
+            assertEquals(expected, (result as PairingParseResult.Invalid).rejection)
+        }
     }
 
     // ---- accepted ---------------------------------------------------------
@@ -111,7 +131,7 @@ class PairingLinkTest {
 
     @Test
     fun `extra parameters are ignored wherever they appear`() {
-        val request = valid("steamhangar://pair?utm=qr&" + link().substringAfter('?') + "&future=1&flag")
+        val request = valid("gamehangar://pair?utm=qr&" + link().substringAfter('?') + "&future=1&flag")
         assertEquals("https://hangar.example.org", request.baseUrl)
     }
 
@@ -122,15 +142,17 @@ class PairingLinkTest {
 
     @Test
     fun `parameter order does not matter and empty segments are tolerated`() {
-        val request = valid("steamhangar://pair?&key=abc&&url=${enc("https://h.example")}&v=1&")
+        val request = valid("gamehangar://pair?&key=abc&&url=${enc("https://h.example")}&v=1&")
         assertEquals("abc", request.apiKey)
         assertEquals("https://h.example", request.baseUrl)
     }
 
     @Test
     fun `scheme and host of the link itself are matched case-insensitively, and a slash before the query is fine`() {
-        valid(link().replace("steamhangar://pair", "SteamHangar://PAIR"))
-        valid(link().replace("steamhangar://pair?", "steamhangar://pair/?"))
+        valid(link().replace("gamehangar://pair", "GameHangar://PAIR"))
+        valid(link().replace("gamehangar://pair", "SteamHangar://PAIR"))
+        valid(link().replace("gamehangar://pair", "STEAMHANGAR://pair"))
+        valid(link().replace("gamehangar://pair?", "gamehangar://pair/?"))
     }
 
     // ---- version ------------------------------------------------------------
@@ -143,10 +165,9 @@ class PairingLinkTest {
 
     @Test
     fun `version 2 is refused with the version as detail`() {
-        assertEquals(
-            PairingParseResult.Invalid(PairingRejection.VERSION_UNSUPPORTED, "2"),
-            PairingLink.parse(link(v = "2")),
-        )
+        for (raw in bothSchemes(link(v = "2"))) {
+            assertEquals(PairingParseResult.Invalid(PairingRejection.VERSION_UNSUPPORTED, "2"), PairingLink.parse(raw))
+        }
     }
 
     @Test
@@ -246,7 +267,7 @@ class PairingLinkTest {
     fun `an empty or blank key is refused`() {
         assertRejected(PairingRejection.KEY_EMPTY, link(key = ""))
         assertRejected(PairingRejection.KEY_EMPTY, link(key = "%20%20"))
-        assertRejected(PairingRejection.KEY_EMPTY, "steamhangar://pair?v=1&url=${enc("https://h.example")}&key")
+        assertRejected(PairingRejection.KEY_EMPTY, "gamehangar://pair?v=1&url=${enc("https://h.example")}&key")
     }
 
     @Test
@@ -271,8 +292,10 @@ class PairingLinkTest {
     fun `other schemes and hosts are not pairing links`() {
         assertRejected(PairingRejection.NOT_A_PAIRING_LINK, link().replace("//pair?", "//other?"))
         assertRejected(PairingRejection.NOT_A_PAIRING_LINK, link().replace("//pair?", "//pairing?"))
-        assertRejected(PairingRejection.NOT_A_PAIRING_LINK, link().replace("steamhangar:", "steamvault:"))
-        assertRejected(PairingRejection.NOT_A_PAIRING_LINK, link().replace("steamhangar://", "steamhangar:"))
+        assertRejected(PairingRejection.NOT_A_PAIRING_LINK, link().replace("gamehangar:", "steamvault:"))
+        assertRejected(PairingRejection.NOT_A_PAIRING_LINK, link().replace("gamehangar:", "hangar:"))
+        assertRejected(PairingRejection.NOT_A_PAIRING_LINK, link().replace("gamehangar:", "gamehangars:"))
+        assertRejected(PairingRejection.NOT_A_PAIRING_LINK, link().replace("gamehangar://", "gamehangar:"))
         assertRejected(PairingRejection.NOT_A_PAIRING_LINK, "https://hangar.example.org/pair?v=1")
         assertRejected(PairingRejection.NOT_A_PAIRING_LINK, "")
     }
@@ -297,7 +320,7 @@ class PairingLinkTest {
     @Test
     fun `a raw hash in the link is refused as a damaged link`() {
         assertRejected(PairingRejection.MALFORMED_LINK, link() + "#frag")
-        assertRejected(PairingRejection.MALFORMED_LINK, "steamhangar://pair#x")
+        assertRejected(PairingRejection.MALFORMED_LINK, "gamehangar://pair#x")
     }
 
     // ---- secrecy --------------------------------------------------------------------
@@ -326,16 +349,26 @@ class PairingLinkTest {
     @Test
     fun `a pairing link routes to pairing, malformed or not`() {
         assertEquals(IncomingLinkRoute.PAIRING, routeIncomingLink(link()))
-        assertEquals(IncomingLinkRoute.PAIRING, routeIncomingLink("steamhangar://pair"))
-        assertEquals(IncomingLinkRoute.PAIRING, routeIncomingLink("STEAMHANGAR://Pair/?v=9"))
-        assertEquals(IncomingLinkRoute.PAIRING, routeIncomingLink("steamhangar://pair#x"))
+        assertEquals(IncomingLinkRoute.PAIRING, routeIncomingLink("gamehangar://pair"))
+        assertEquals(IncomingLinkRoute.PAIRING, routeIncomingLink("GAMEHANGAR://Pair/?v=9"))
+        assertEquals(IncomingLinkRoute.PAIRING, routeIncomingLink("gamehangar://pair#x"))
+    }
+
+    @Test
+    fun `MUTATION PIN -- a pairing link with the old scheme routes to pairing too`() {
+        assertEquals(IncomingLinkRoute.PAIRING, routeIncomingLink("steamhangar://pair?v=1&url=x&key=y"))
+        assertEquals(IncomingLinkRoute.PAIRING, routeIncomingLink("SteamHangar://Pair/?v=9"))
+        assertEquals(IncomingLinkRoute.NONE, routeIncomingLink("steamhangar://pairing?v=1"))
+        assertEquals(IncomingLinkRoute.NONE, routeIncomingLink("steamhangar://auth/openid-return"))
+        // The alternation is anchored: no scheme that only contains an accepted one.
+        assertEquals(IncomingLinkRoute.NONE, routeIncomingLink("xgamehangar://pair?v=1"))
+        assertEquals(IncomingLinkRoute.NONE, routeIncomingLink("gamehangar"))
     }
 
     @Test
     fun `anything else routes nowhere`() {
         assertEquals(IncomingLinkRoute.NONE, routeIncomingLink(null))
-        assertEquals(IncomingLinkRoute.NONE, routeIncomingLink("steamhangar://pairing?v=1"))
-        assertEquals(IncomingLinkRoute.NONE, routeIncomingLink("steamhangar://auth/openid-return"))
+        assertEquals(IncomingLinkRoute.NONE, routeIncomingLink("gamehangar://pairing?v=1"))
         assertEquals(IncomingLinkRoute.NONE, routeIncomingLink("steamvault://pair?v=1"))
         assertEquals(IncomingLinkRoute.NONE, routeIncomingLink("https://hangar.example.org/"))
         assertEquals(IncomingLinkRoute.NONE, routeIncomingLink("steamvault://auth/other"))
@@ -345,8 +378,8 @@ class PairingLinkTest {
     fun `MUTATION PIN -- the two link kinds never share a route`() {
         // Different schemes: the routing order in routeIncomingLink can
         // never make one kind shadow the other.
-        assertFalse(SteamOpenIdConfig.SCHEME.equals(PairingLinkContract.SCHEME, ignoreCase = true))
+        assertTrue(PairingLinkContract.ACCEPTED_SCHEMES.none { it.equals(SteamOpenIdConfig.SCHEME, ignoreCase = true) })
         assertEquals(IncomingLinkRoute.STEAM_OPENID_CALLBACK, routeIncomingLink("${SteamOpenIdConfig.APP_LINK}?url=x&key=y&v=1"))
-        assertEquals(IncomingLinkRoute.PAIRING, routeIncomingLink("steamhangar://pair?openid.mode=id_res"))
+        assertEquals(IncomingLinkRoute.PAIRING, routeIncomingLink("gamehangar://pair?openid.mode=id_res"))
     }
 }

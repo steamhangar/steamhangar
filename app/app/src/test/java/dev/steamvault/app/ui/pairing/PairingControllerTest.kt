@@ -19,7 +19,7 @@ class PairingControllerTest {
     private var now = 10_000L
 
     private val secret = "S3CRET-pairing-key"
-    private val link = "steamhangar://pair?v=1&url=https%3A%2F%2Fhangar.example.org&key=$secret"
+    private val link = "gamehangar://pair?v=1&url=https%3A%2F%2Fhangar.example.org&key=$secret"
 
     private fun confirmState(controller: PairingController): PairingUiState.Confirm {
         val state = controller.state
@@ -51,7 +51,7 @@ class PairingControllerTest {
     @Test
     fun `an invalid link opens the refusal with its reason`() {
         val controller = PairingController(clock = { now })
-        controller.offer("steamhangar://pair?v=2&url=x&key=y", existingBaseUrl = null, hasExistingKey = false)
+        controller.offer("gamehangar://pair?v=2&url=x&key=y", existingBaseUrl = null, hasExistingKey = false)
         assertEquals(PairingUiState.Rejected(PairingRejection.VERSION_UNSUPPORTED, "2"), controller.state)
         controller.dismiss()
         assertEquals(PairingUiState.Hidden, controller.state)
@@ -112,7 +112,7 @@ class PairingControllerTest {
 
         assertFalse(controller.confirm { calls++; null })
         controller.offer(
-            "steamhangar://pair?v=1&url=https%3A%2F%2Fevil.example&key=other",
+            "gamehangar://pair?v=1&url=https%3A%2F%2Fevil.example&key=other",
             existingBaseUrl = null,
             hasExistingKey = false,
         )
@@ -147,7 +147,7 @@ class PairingControllerTest {
         controller.offer(link, existingBaseUrl = null, hasExistingKey = false)
         now += PAIR_ARM_DELAY_MILLIS
         controller.offer(
-            "steamhangar://pair?v=1&url=http%3A%2F%2F10.0.0.2%3A8080&key=k2",
+            "gamehangar://pair?v=1&url=http%3A%2F%2F10.0.0.2%3A8080&key=k2",
             existingBaseUrl = null,
             hasExistingKey = false,
         )
@@ -206,7 +206,7 @@ class PairingControllerTest {
         val controller = PairingController(clock = { now })
         assertFalse(controller.isArmed())
         assertEquals(0L, controller.armRemainingMillis())
-        controller.offer("steamhangar://pair?v=2", existingBaseUrl = null, hasExistingKey = false)
+        controller.offer("gamehangar://pair?v=2", existingBaseUrl = null, hasExistingKey = false)
         assertFalse(controller.isArmed())
     }
 

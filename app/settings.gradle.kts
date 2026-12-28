@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "steamhangar-app"
+rootProject.name = "gamehangar-app"
 include(":app")

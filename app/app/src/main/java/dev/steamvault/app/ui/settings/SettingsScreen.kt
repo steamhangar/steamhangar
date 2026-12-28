@@ -1218,7 +1218,7 @@ private fun AboutSection(controller: SettingsController, scope: kotlinx.coroutin
 /**
  * WP RELEASE-SPLIT-1c (ADR-0031, ABOUT-VERSION-1 Weg A), twin of web
  * settings.js `buildReleaseBlock`: the product version as the main line
- * ("SteamHangar 0.1.0-rc23"), then one line per component, label and
+ * ("GameHangar 0.1.0-rc23"), then one line per component, label and
  * version, "(unchanged since ...)" for a component older than the product.
  * Each line is one TalkBack node ("Server, 0.1.0-rc22 (unchanged since
  * 0.1.0-rc22)"), like a web `<dt>`/`<dd>` pair.

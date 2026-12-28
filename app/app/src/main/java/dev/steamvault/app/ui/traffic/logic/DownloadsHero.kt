@@ -281,7 +281,7 @@ fun limitParts(rateCap: String): List<HeroPart> {
 }
 
 /** The runner's share for the mini line (web `runnerParts`), `null` when the server sent none.
- * WP RUNNER-NAME-1: named by the product ("SteamHangar 23.0 GB of it"). */
+ * WP RUNNER-NAME-1: named by the product ("GameHangar 23.0 GB of it"). */
 fun runnerParts(summary: SummaryOut?): List<HeroPart>? {
     val runner = summary?.prefill_runner ?: return null
     if (runner.bytes_served <= 0) return null
