@@ -306,6 +306,16 @@ schedules) is replaced.
   receipt (changes the contract). For the record: two api processes upgrading
   the same file at once is unsupported; the loser exits with "duplicate column
   name", a restart repairs it, no data risk (forced 60 times).
+- **WEB-ID-GUARD-1 (web tests, S, should-fix from the LP-5 review; with LP-6 or
+  later):** the source guard in `web/tests/game-id.test.js` misses app ids
+  wrapped in `String()`/`Number()`, `?.appid` in `[...]` and `=>`, `let id =`,
+  `game_id: g.appid` and loops over `appids`; one `APPID_ON_PURPOSE` entry is
+  never hit. No live bug (every line in `web/js` read). Fix: strip the wrappers
+  before matching, add the samples, assert that every allowed entry is hit.
+  Nits: no test pins the hidden "Reload Steam library" button and a 502 while
+  the other-version notice shows; four comments still say the last fallback is
+  "App <id>" (`notifications.js`, `views/downloads.js`, `owned-singleton.js`
+  twice); hiding a focused button in the notice drops the keyboard focus.
 - **API-OPENAPI-ID-1 (api, S, nit from LP-3):** the schema types game ids in
   paths and `game_ids` as `integer`; add the string schema and descriptions.
   Not served today (`openapi_url=None`).
