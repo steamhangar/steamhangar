@@ -17,7 +17,7 @@ byte-for-byte what it was.
 
 The fix is to stop being a catch-all: register REAL, EXACT routes for the
 app shell (``/``, ``/index.html``, and the scaffolded view paths) and mount
-``StaticFiles`` only on the actual asset subtrees (``/css``, ``/js``) —
+``StaticFiles`` only on the actual asset subtrees (``/css``, ``/js``, ``/img``) —
 never on ``"/"``. A request that matches none of these (every ``/v1/*``
 path, ``/docs``, a typo'd top-level path, ...) now never reaches ANY code
 in this module; it falls straight through to Starlette's own default
@@ -141,12 +141,12 @@ def install_security_headers(app: FastAPI) -> None:
 
 
 class _AssetStaticFiles(StaticFiles):
-    """``StaticFiles`` for one asset subtree (``css/`` or ``js/``) with a
+    """``StaticFiles`` for one asset subtree (``css/``, ``js/`` or ``img/``) with a
     uniform, revalidate-friendly ``Cache-Control`` — see the module-level
     constants for why it is short rather than long. Never pointed at the
     whole ``web_dir`` (that would include ``index.html``, which needs the
     opposite policy — applied separately, directly by ``_serve_index``
-    below), only at the two real asset subtrees.
+    below), only at the real asset subtrees.
     """
 
     def file_response(self, full_path, stat_result, scope, status_code: int = 200) -> Response:
@@ -229,7 +229,7 @@ def mount_web_ui(app: FastAPI, web_dir: str) -> bool:
             web_dir,
         )
 
-    for subdir in ("css", "js"):
+    for subdir in ("css", "js", "img"):
         asset_dir = os.path.join(web_dir, subdir)
         if os.path.isdir(asset_dir):
             app.mount(

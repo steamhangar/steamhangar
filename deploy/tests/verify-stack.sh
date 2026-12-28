@@ -524,11 +524,12 @@ say 'documented gap since WP 4a.1) into the image itself -- api/Dockerfile now'
 say 'COPYs web/ in at /app/web and sets VAULT_WEB_DIR=/app/web explicitly.'
 say 'Checked here at the IMAGE layer (docker run, no compose stack needed yet),'
 say 'so a broken COPY path is caught even before section 6 exercises it over HTTP.'
-web_ls=$(docker run --rm --entrypoint sh "ghcr.io/steamhangar/vault-api:$TAG" -c 'ls -la /app/web /app/web/css /app/web/js 2>&1')
+web_ls=$(docker run --rm --entrypoint sh "ghcr.io/steamhangar/vault-api:$TAG" -c 'ls -la /app/web /app/web/css /app/web/js /app/web/img 2>&1')
 printf '%s\n' "$web_ls" | sed 's/^/    /'
 assert_contains "$web_ls" "index.html" "/app/web/index.html exists in the image"
 assert_contains "$web_ls" "app.css" "/app/web/css/app.css (an app-shell asset) exists in the image"
 assert_contains "$web_ls" "app.js" "/app/web/js/app.js (an app-shell asset) exists in the image"
+assert_contains "$web_ls" "icon.svg" "/app/web/img/icon.svg (the favicon) exists in the image"
 webdir_env=$(docker run --rm --entrypoint sh "ghcr.io/steamhangar/vault-api:$TAG" -c 'printf %s "$VAULT_WEB_DIR"')
 assert_eq "/app/web" "$webdir_env" "VAULT_WEB_DIR is baked into the image and points at the actual COPY target"
 

@@ -157,7 +157,7 @@ packages.
 
 | Package | Advisory | Fixed in | Applies to vault-api? |
 |---|---|---|---|
-| starlette 0.41.3 | CVE-2025-62727 / GHSA-7f5h-v6xp-fcq8: quadratic-time `Range` header parsing in `FileResponse`, an unauthenticated CPU DoS | 0.49.1 | **Yes.** `webui.py` serves `/css` and `/js` through `StaticFiles` and `index.html` through `FileResponse`, all without authentication |
+| starlette 0.41.3 | CVE-2025-62727 / GHSA-7f5h-v6xp-fcq8: quadratic-time `Range` header parsing in `FileResponse`, an unauthenticated CPU DoS | 0.49.1 | **Yes.** `webui.py` serves `/css`, `/js` and `/img` through `StaticFiles` and `index.html` through `FileResponse`, all without authentication |
 | starlette 0.41.3 | CVE-2025-54121 / GHSA-2c2j-9gv5-cj73: multipart spool rollover blocks the event loop | 0.47.2 | No. vault-api parses no multipart forms |
 | starlette 0.41.3 | CVE-2026-48710 / GHSA-86qp-5c8j-p5mr: unvalidated `Host` header used to rebuild `request.url` | 1.0.1 | Indirectly (the framework builds `request.url` for every request) |
 | starlette 0.41.3 | CVE-2026-54282 / GHSA-jp82-jpqv-5vv3: unvalidated path used to rebuild `request.url` | 1.3.0 | Indirectly (same as above) |
@@ -7344,8 +7344,8 @@ registers:
   route per view so a future nested path (e.g. a per-game deep link like
   `/library/440`) is already covered; the client-side router owns
   everything past the first segment.
-- `StaticFiles` mounted **only** on the two real asset subtrees, `/css`
-  and `/js` — never on `/web_dir`'s root, and never on `/`.
+- `StaticFiles` mounted **only** on the real asset subtrees, `/css`,
+  `/js` and `/img` (the logo, RN2-8) — never on `/web_dir`'s root, and never on `/`.
 
 Every route above is registered with `methods=["GET", "HEAD"]` explicitly
 (not relying on FastAPI's — absent — auto-HEAD behaviour).
@@ -7395,10 +7395,10 @@ against the real `web/` directory and against a synthetic one, and against
 a build with `VAULT_WEB_DIR` pointed at a directory that does not exist.
 
 **Path traversal.** No custom guard was needed: a path outside the known
-exact routes and the `/css`/`/js` prefixes has no matching route at all,
+exact routes and the `/css`/`/js`/`/img` prefixes has no matching route at all,
 so no filesystem lookup happens for it (`/../api/vault_api/config.py`,
-`/.git/config`, ...). A traversal attempt that DOES fall under `/css` or
-`/js` (`/css/../../vault_api/config.py`, its `%2e%2e`-encoded form, ...)
+`/.git/config`, ...). A traversal attempt that DOES fall under `/css`,
+`/js` or `/img` (`/css/../../vault_api/config.py`, its `%2e%2e`-encoded form, ...)
 is caught by Starlette's own `StaticFiles.lookup_path`, which resolves the
 joined path and refuses anything whose realpath escapes the mounted
 directory (`os.path.commonpath` check) — battle-tested library code, nine
@@ -7412,7 +7412,7 @@ variants pinned in `tests/test_webui.py::test_path_traversal_attempts_return_404
   (`/library`, `/downloads`, `/settings`) and their nested-path variants.
   A stale cached app shell after a deploy is the one caching mistake worth
   actively avoiding.
-- Every other static asset (served from the `/css` and `/js` mounts, via
+- Every other static asset (served from the `/css`, `/js` and `/img` mounts, via
   `_AssetStaticFiles.file_response`) — `Cache-Control: public, max-age=300,
   must-revalidate`. Short and revalidate-friendly rather than long: this
   is a no-build, no-bundler SPA (stack decision, see above), so a

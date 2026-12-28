@@ -91,8 +91,6 @@ import { api, checkVaultApiKey, getStoredApiKey, setStoredApiKey, isDemoMode, se
 import { showToast } from "./components/toast.js";
 import { pushModal, popModal } from "./lib/modal-stack.js";
 
-const MARK_SVG =
-  '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 2.6 20.5 6v6.1c0 5-3.6 8.3-8.5 9.3-4.9-1-8.5-4.3-8.5-9.3V6L12 2.6Z"/><circle cx="12" cy="11.4" r="2.6"/><path d="M12 14v3.2"/></svg>';
 const EYE_SVG =
   '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M1.6 10S4.7 4.6 10 4.6 18.4 10 18.4 10 15.3 15.4 10 15.4 1.6 10 1.6 10Z"/><circle cx="10" cy="10" r="2.5"/></svg>';
 const CHECK_SVG =
@@ -620,8 +618,10 @@ function buildOverlay() {
   document.addEventListener("keydown", onDocumentKeydown);
 
   const header = el("header", "onbhead");
-  const mark = el("div", "mark");
-  mark.appendChild(staticIcon(MARK_SVG));
+  // Same file as the topbar mark (index.html); empty alt, the name is next to it.
+  const mark = el("img", "mark");
+  mark.setAttribute("alt", "");
+  mark.setAttribute("src", "/img/icon-dark.svg");
   const titleWrap = el("div");
   titleWrap.style.flex = "1";
   const wordmark = el("div", "wordmark", "GameHangar");

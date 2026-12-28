@@ -193,10 +193,10 @@ dynamic ranges anywhere.
   final naming (and therefore the id, since it cannot be changed later
   without a fresh Play/F-Droid listing) is a user/release decision per
   `docs/WORKPACKAGES.md` Phase 5, not an engineering one made here.
-- **Launcher icon**: a plain generic vault-shield vector glyph (accent
-  colour, no Steam trade dress — matches the mockup's "no Valve/Steam
-  logos... the app mark is a generic vault shield" rule). Not a final app
-  icon; exists only so the app installs and launches with *something*.
+- **Launcher icon**: logo proposal 1 (RN2-8, `docs/design/logo/`), vector
+  drawables only. `minSdk` 26 always has adaptive icons, so there is no
+  legacy raster. The operator may still pick another proposal; the logo
+  README lists the files to replace.
 
 ## Security note: `android:allowBackup="false"`
 
@@ -1857,7 +1857,8 @@ device-territory that a future on-device pass must verify:
   destination generally, not to the specific game's detail sheet the way
   the mockup's bell panel does; no "focus this appid" extra exists on the
   Library screen yet.
-- **Reused the WP 4b.1 launcher's monochrome vector
+- **(Superseded by RN2-8: the small icon is now `ic_notification.xml`, the
+  logo mark drawn to the 24dp grid.)** Reused the WP 4b.1 launcher's monochrome vector
   (`ic_launcher_monochrome.xml`) as the notification small icon** rather
   than commissioning a dedicated glyph — it is already a pure white-on-
   transparent silhouette, exactly the shape a status-bar icon needs;
@@ -2368,7 +2369,7 @@ works") applies just as much to a carry-over TODO list as to a README.
    needed; the carry-over list entry is removed below as closed.**
 4. **Notification icon art: 4b.8 reuses the launcher monochrome — either
    provide something better, or record explicitly why reuse is acceptable
-   for v1.** No image-generation/design tooling exists in this
+   for v1.** (Superseded by RN2-8: `ic_notification.xml`.) No image-generation/design tooling exists in this
    environment to "provide something better" honestly, so this WP makes
    the earlier WP 4b.8 note a FINAL decision rather than leaving it as a
    deferred "revisit" pointing at this exact WP: **kept for v1.**
