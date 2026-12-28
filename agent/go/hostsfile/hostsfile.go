@@ -180,6 +180,16 @@ type Status struct {
 	// BlockLines is the block's interior, verbatim, line endings stripped.
 	BlockLines []string
 
+	// BlockBegin and BlockEnd are the marker lines as they stand in the
+	// file, line endings stripped; "" when there is no block. They differ
+	// from BeginMarker/EndMarker when another version wrote the block.
+	BlockBegin string
+	BlockEnd   string
+
+	// LegacyMarkers is true when at least one of the two marker lines
+	// carries the name of an older agent. Apply rewrites both.
+	LegacyMarkers bool
+
 	// Conflicts lists entries for Hostname outside the managed block.
 	Conflicts []Conflict
 
@@ -213,8 +223,9 @@ func (e *CorruptError) Error() string {
 		"%s: the gamehangar-agent markers are damaged (%s).\n"+
 			"Refusing to modify the file: the managed block cannot be identified,\n"+
 			"so any edit would be a guess. Fix it by hand — delete every line from\n"+
-			"the %q line through the %q line — then re-run this command.\n"+
-			"(Older agents wrote steamhangar-agent or steamvault-agent in these lines.)",
+			"the %q line through the %q line\n"+
+			"(an older agent wrote steamhangar-agent or steamvault-agent there instead;\n"+
+			"delete such lines too) — then re-run this command.",
 		e.Path, e.Detail, beginPrefix, endPrefix)
 }
 
@@ -480,6 +491,10 @@ func corruptDetail(begins, ends []int) string {
 // classifyBlock inspects the interior of an unambiguously delimited block.
 func (p *parsed) classifyBlock(expectedAddress string) {
 	interior := p.lines[p.beginIdx+1 : p.endIdx]
+	p.status.BlockBegin = p.lines[p.beginIdx].text
+	p.status.BlockEnd = p.lines[p.endIdx].text
+	p.status.LegacyMarkers = isMarkerAny(p.status.BlockBegin, legacyBeginPrefixes) ||
+		isMarkerAny(p.status.BlockEnd, legacyEndPrefixes)
 	p.status.BlockLines = make([]string, 0, len(interior))
 	for _, l := range interior {
 		p.status.BlockLines = append(p.status.BlockLines, l.text)

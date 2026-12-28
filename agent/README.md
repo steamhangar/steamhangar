@@ -877,8 +877,11 @@ older builds): `hosts apply` rewrites it to the markers above, `hosts remove`
 deletes it, and until then it keeps working as it is.
 
 **Going back to an agent before v0.2.0:** run `vault-agent hosts remove` with
-the new version first. The older agent does not know the `gamehangar-agent`
-block, sees an entry it does not own, and refuses to add its own.
+the new version first, then `vault-agent hosts apply --cache-ip ...` with the
+older one. The older agent does not know the `gamehangar-agent` block, sees an
+entry it does not own, and refuses to add its own. If you already went back,
+its `hosts remove` reports nothing to do and leaves the entry active: run
+`hosts remove` with the new version, or delete the three lines by hand.
 
 ### Guarantees and refusals
 
@@ -888,7 +891,7 @@ block, sees an entry it does not own, and refuses to add its own.
 | Block present, different IP | Replaced **in place** — its position in the file is kept |
 | Block already exactly right | **Nothing is written at all** (no backup, no touch) |
 | Block hand-edited inside the markers | Rewritten (the boundaries are ours, the contents are ours) |
-| Markers damaged (BEGIN without END, two BEGINs, END before BEGIN, …) | **Refuses to touch the file** — `apply` *and* `remove`. The block cannot be identified, so any edit would be a guess. The error names the offending line numbers so you can fix it by hand |
+| Markers damaged (BEGIN without END, two BEGINs, END before BEGIN, an older agent's block next to a current one, …) | **Refuses to touch the file** — `apply` *and* `remove`. The block cannot be identified, so any edit would be a guess. The error names the offending line numbers so you can fix it by hand |
 | An entry for `lancache.steamcontent.com` exists **outside** the block | `apply` refuses and names the line. The resolver answers with the FIRST match, so appending a second entry would look correct and do nothing. `remove` is deliberately **not** blocked by this — uninstall must always work |
 | The file is UTF-16/UTF-32 (BOM, or NUL bytes anywhere) | **Refuses everything**, including `status`, with a conversion hint. This package is byte-oriented: in UTF-16 every ASCII character is followed by a NUL, so conflict detection and marker detection are blind, and `apply` would append a UTF-8 block to a UTF-16 file — a mixed-encoding file the resolver ignores while vault-agent cheerfully reports `present-correct`. A UTF-8 BOM is fine and is *not* rejected |
 | The path is a **symlink** | Refuses, naming the link target. The atomic write replaces the path, so it would silently turn the link into a regular file — `/etc/hosts` is a symlink on NixOS and in some container images, and neither `remove` nor the `.bak` can put a link back. Add the entry wherever that file is generated from instead. (Following the link with `EvalSymlinks` was the alternative; refusal was chosen for v1 because it cannot surprise anyone) |

@@ -361,7 +361,9 @@ new page.
 
 Agent: an older `vault-agent` does not know the `gamehangar-agent` block. It
 sees an entry it does not own and refuses instead of adding a second one. Run
-`vault-agent hosts remove` with the new version before going back.
+`vault-agent hosts remove` with the new version before going back, then
+`vault-agent hosts apply --cache-ip ...` with the older one, whose own
+`hosts remove` would report nothing to do and leave the new entry active.
 
 Points of no return, in this order:
 
