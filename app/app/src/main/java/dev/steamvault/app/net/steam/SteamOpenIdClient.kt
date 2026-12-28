@@ -85,17 +85,17 @@ class SteamOpenIdClient(
         }
         val request = Request.Builder().url(loginUrl).post(bodyBuilder.build()).build()
 
-        val response = try {
-            withContext(Dispatchers.IO) { client.newCall(request).execute() }
+        // The body is read off the caller's thread too, see `VaultApiClient.send`.
+        val text = try {
+            withContext(Dispatchers.IO) {
+                client.newCall(request).execute().use { resp ->
+                    if (resp.isSuccessful) readBounded(resp.body?.source(), MAX_RESPONSE_BYTES) else null
+                }
+            }
         } catch (_: IOException) {
-            return false // fail-closed: an unreachable/broken connection is never "verified"
+            null // fail-closed: an unreachable/broken connection is never "verified"
         }
-
-        return response.use { resp ->
-            if (!resp.isSuccessful) return@use false
-            val text = readBounded(resp.body?.source(), MAX_RESPONSE_BYTES) ?: return@use false
-            isValidTrueStrict(text)
-        }
+        return text != null && isValidTrueStrict(text)
     }
 
     companion object {

@@ -1,9 +1,12 @@
 package dev.steamvault.app.net.steam
 
+import dev.steamvault.app.net.BodyReadThread
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.After
@@ -194,5 +197,20 @@ class SteamOpenIdClientTest {
     fun `isValidTrueStrict tolerates surrounding whitespace and CRLF line endings`() {
         assertTrue(isValidTrueStrict("ns:foo\r\nis_valid:true\r\n"))
         assertTrue(isValidTrueStrict("  is_valid:true  "))
+    }
+
+    @Test
+    fun `MUTATION PIN -- a late body is not read on the caller's thread, a cut one is not verified`() {
+        server = MockWebServer().apply { start() }
+        val reader = BodyReadThread()
+        val client = SteamOpenIdClient(loginUrl = server.url("/openid/login").toString(), okHttpClient = reader.http)
+        server.enqueue(MockResponse().setBody("is_valid:true\n").setBodyDelay(200, TimeUnit.MILLISECONDS))
+        server.enqueue(MockResponse().setBody("is_valid:true\n".repeat(400)).setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY))
+        runBlocking { // the caller is this thread
+            assertTrue(client.checkAuthentication(sampleParams))
+            assertFalse(client.checkAuthentication(sampleParams))
+        }
+        assertTrue("bodies were read", reader.threads.isNotEmpty())
+        assertFalse("read on the caller's thread: ${reader.threads}", Thread.currentThread() in reader.threads)
     }
 }
