@@ -1,5 +1,5 @@
 #!/bin/sh
-# SteamHangar vault-core container hook -- upstream keepalive pool per Steam
+# GameHangar vault-core container hook -- upstream keepalive pool per Steam
 # CDN edge (WP CORE-FEAT-1b, docs/adr/0017-upstream-keepalive-pool.md) and, since
 # WP CORE-FIX-4a, the ONE pooled edge every MISS goes to plus the global
 # upstream connection cap (docs/adr/0021-one-pooled-upstream-and-global-
@@ -367,7 +367,7 @@ tmp="$OUT.tmp.$$"
 cap_tmp="$CAP_OUT.tmp.$$"
 trap 'rm -f "$tmp" "$cap_tmp"' EXIT INT TERM
 {
-    echo "# SteamHangar vault-core -- upstream keepalive pool include (ADR-0017, ADR-0021)."
+    echo "# GameHangar vault-core -- upstream keepalive pool include (ADR-0017, ADR-0021)."
     echo "# Rendered at container start by /docker-entrypoint.d/$ME from"
     echo "# VAULT_UPSTREAM_EDGE and VAULT_UPSTREAM_POOL_HOSTS -- do not edit; see core/README.md"
     echo "# \"Upstream keepalive pool\". The empty legacy render is kept byte for byte as"
@@ -419,7 +419,7 @@ trap 'rm -f "$tmp" "$cap_tmp"' EXIT INT TERM
 } > "$tmp"
 
 {
-    echo "# SteamHangar vault-core -- global upstream connection cap include (ADR-0021)."
+    echo "# GameHangar vault-core -- global upstream connection cap include (ADR-0021)."
     echo "# Rendered at container start by /docker-entrypoint.d/$ME from"
     echo "# VAULT_UPSTREAM_MAX_CONNS -- do not edit; see core/README.md \"Upstream edge and"
     echo "# connection cap\". Included inside location @miss only. The default render"

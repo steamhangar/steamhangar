@@ -1,5 +1,5 @@
 # shellcheck shell=sh
-# SteamHangar WP VERIFY-FAST-1 -- section selection and timing for
+# GameHangar WP VERIFY-FAST-1 -- section selection and timing for
 # deploy/tests/verify-stack.sh. Sourced (POSIX sh), never run on its own.
 #
 # VERIFY_SECTIONS is a comma list of section ids as verify-stack.sh numbers

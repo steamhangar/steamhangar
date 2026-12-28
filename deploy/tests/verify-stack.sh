@@ -1,5 +1,5 @@
 #!/bin/sh
-# SteamHangar WP 1.9 -- container verification suite.
+# GameHangar WP 1.9 -- container verification suite.
 #
 # Proves that the five images (four builds -- vault-runner reuses vault-api's)
 # and deploy/compose.yaml actually deliver what the Phase-0 PoC and WP 1.1-1.8
@@ -392,7 +392,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'trap - EXIT; cleanup; exit 130' INT TERM
 
-printf '# SteamHangar WP 1.9 -- container verification transcript\n\n'
+printf '# GameHangar WP 1.9 -- container verification transcript\n\n'
 say "date:            $(date -u '+%Y-%m-%dT%H:%M:%SZ') (UTC)"
 say "host:            $(uname -srm)"
 say "distro:          $(. /etc/os-release 2>/dev/null; printf '%s' "${PRETTY_NAME:-unknown}")"
@@ -1499,7 +1499,7 @@ hb=$(curl -s -D - -o /dev/null --max-time 10 "$CORE_URL/lancache-heartbeat")
 # instead of starting its own -- which makes `grep -c '^PASS'` under-count the
 # results by one against the summary. (Found reviewing the first recorded run.)
 printf '%s\n' "$hb" | sed 's/^/    /'
-assert_contains "$hb" "X-LanCache-Processed-By: steamhangar" "heartbeat carries X-LanCache-Processed-By"
+assert_contains "$hb" "X-LanCache-Processed-By: gamehangar" "heartbeat carries X-LanCache-Processed-By"
 
 fi
 if vs_step 5c; then

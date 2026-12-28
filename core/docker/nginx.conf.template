@@ -1,4 +1,4 @@
-# SteamHangar vault-core — nginx config TEMPLATE, the one source of the cache
+# GameHangar vault-core — nginx config TEMPLATE, the one source of the cache
 # config (Phase 1: WP 1.1 wrote the config, WP 1.9 made it this template).
 #
 # Derives from the proven Phase-0 PoC (poc/conf/nginx.conf) plus the four
@@ -54,7 +54,7 @@
 #      (dist-fra1.discovery.steamserver.net -- same one used and verified
 #      reachable throughout poc/), never trying to resolve the marker
 #      hostname itself.
-#   4. A request that already passed through a SteamHangar cache carries
+#   4. A request that already passed through a GameHangar cache carries
 #      X-SteamHangar-Hop and is answered 508 in /depot/ (loop guard).
 #
 # --- Container plumbing -----------------------------------------------------
@@ -764,7 +764,7 @@ http {
             # of recursing. A real Steam CDN edge is expected to ignore the
             # header (unmeasured against the live CDN). Privacy cost: the
             # header goes upstream, in plain HTTP, on EVERY miss, so Valve and
-            # any on-path observer can identify this cache as SteamHangar.
+            # any on-path observer can identify this product (ADR-0033).
             proxy_set_header   X-SteamHangar-Hop "1";
 
             # ADR req 2: strip the client's own Range header before ever
@@ -945,7 +945,7 @@ http {
             # normal log is restated next to the hb1 line. # VAULT_DEBUG_TP_LINE
             access_log /dev/stdout vault; # VAULT_DEBUG_TP_LINE
             access_log /vault/logs/throughput-debug/throughput.log vault_tp_hb buffer=64k flush=5s; # VAULT_DEBUG_TP_LINE
-            add_header X-LanCache-Processed-By "steamhangar";
+            add_header X-LanCache-Processed-By "gamehangar";
             return 200;
         }
     }

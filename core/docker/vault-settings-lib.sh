@@ -2,7 +2,7 @@
 # Variables set here (VS_RENDERED, VS_ERR, ...) are read by the scripts that
 # source this library.
 # shellcheck disable=SC2034
-# SteamHangar vault-core -- the core settings path (D16c), shared functions.
+# GameHangar vault-core -- the core settings path (D16c), shared functions.
 #
 # Installed as /opt/vault/vault-settings-lib.sh and SOURCED (never executed)
 # by /docker-entrypoint.d/15-vault-settings.envsh (boot) and
@@ -307,7 +307,7 @@ vs_render() {
     fi
     # The stock hook soft-fails (LEARNINGS WP 5.1): prove it rendered OURS.
     if [ ! -f "$_vd/nginx.conf" ] || ! grep -q 'log_format vault_event' "$_vd/nginx.conf"; then
-        vs_render_fail "envsubst did not render the SteamHangar nginx.conf"
+        vs_render_fail "envsubst did not render the GameHangar nginx.conf"
         return 1
     fi
     for _vhook in "25-vault-eventlog.sh:$_vd/nginx.conf" \

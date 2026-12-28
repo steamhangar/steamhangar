@@ -145,7 +145,7 @@ fi
 # --- 4. two hosts: the exact golden render (the format is the contract) ------
 render two "cache1-fra2.steamcontent.com dist-fra1.discovery.steamserver.net" "$work/two.conf"
 cat > "$work/two.golden" <<'EOF'
-# SteamHangar vault-core -- upstream keepalive pool include (ADR-0017, ADR-0021).
+# GameHangar vault-core -- upstream keepalive pool include (ADR-0017, ADR-0021).
 # Rendered at container start by /docker-entrypoint.d/28-vault-upstream-pool.sh from
 # VAULT_UPSTREAM_EDGE and VAULT_UPSTREAM_POOL_HOSTS -- do not edit; see core/README.md
 # "Upstream keepalive pool". The empty legacy render is kept byte for byte as
@@ -340,7 +340,7 @@ refused_env() {
 rm -f "$work/vault-upstream-cap.conf"
 render_env edge "$work/edge.conf" VAULT_UPSTREAM_EDGE=$EDGE_DEFAULT
 cat > "$work/edge.golden" <<EOF
-# SteamHangar vault-core -- upstream keepalive pool include (ADR-0017, ADR-0021).
+# GameHangar vault-core -- upstream keepalive pool include (ADR-0017, ADR-0021).
 # Rendered at container start by /docker-entrypoint.d/28-vault-upstream-pool.sh from
 # VAULT_UPSTREAM_EDGE and VAULT_UPSTREAM_POOL_HOSTS -- do not edit; see core/README.md
 # "Upstream keepalive pool". The empty legacy render is kept byte for byte as

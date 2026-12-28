@@ -1,5 +1,5 @@
 #!/bin/sh
-# SteamHangar vault-core container hook -- opt-in throughput debug log
+# GameHangar vault-core container hook -- opt-in throughput debug log
 # (WP THROUGHPUT-DEBUG-1).
 #
 # Why: a client downloading a fully cached game (all HIT) through vault-core

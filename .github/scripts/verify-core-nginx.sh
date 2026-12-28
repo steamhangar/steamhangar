@@ -6,7 +6,7 @@
 # core/README.md "The Docker image").
 #
 # Explicitly OUT of scope here (per the WP 5.1 brief): no `docker build` of
-# any SteamHangar image (that would start crossing into image-publishing
+# any GameHangar image (that would start crossing into image-publishing
 # territory, WP 5.5's job, and it is unnecessary anyway -- rendering the
 # template needs only the stock upstream image plus core/docker/*.sh, none
 # of which requires a build step). This script only ever `docker pull`s a
@@ -445,10 +445,10 @@ render_and_test() {
             # that stock config would ALSO show directive_count=0, matching
             # EXPECTED_DIRECTIVES and passing this check for entirely the
             # wrong reason. Guard against validating the wrong file: only
-            # the SteamHangar template declares the vault_event log format,
+            # the GameHangar template declares the vault_event log format,
             # so its absence means rendering never happened.
             grep -q "log_format vault_event" "$conf" || {
-                echo "FATAL: $conf is not the SteamHangar config -- the template was never rendered"
+                echo "FATAL: $conf is not the GameHangar config -- the template was never rendered"
                 exit 1
             }
 
@@ -1349,7 +1349,7 @@ stock_out=$(docker run --rm \
     -e VAULT_RESOLVER="1.1.1.1" \
     --entrypoint sh \
     "$IMAGE" -c 'sh /workspace/core-docker/40-vault-preflight.sh' 2>&1) || stock_rc=$?
-if [ "$stock_rc" = "0" ] || ! printf '%s\n' "$stock_out" | grep -qF "40-vault-preflight.sh: FATAL: /etc/nginx/nginx.conf is NOT the SteamHangar config"; then
+if [ "$stock_rc" = "0" ] || ! printf '%s\n' "$stock_out" | grep -qF "40-vault-preflight.sh: FATAL: /etc/nginx/nginx.conf is NOT the GameHangar config"; then
     printf '%s\n' "$stock_out"
     echo "FAIL: 40-vault-preflight.sh did not refuse the stock nginx.conf (exit $stock_rc)" >&2
     exit 1

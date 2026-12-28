@@ -1,5 +1,5 @@
 #!/bin/sh
-# SteamHangar vault-core container hook -- aggregate upstream rate cap
+# GameHangar vault-core container hook -- aggregate upstream rate cap
 # (WP TH-1a; measurements in poc/throttle/RESULTS-THROTTLE-20260929.md,
 # RESULTS-THROTTLE-DYNAMIC-20260930.md and RESULTS-TH1-20261001.md).
 #
