@@ -1,5 +1,5 @@
 #!/bin/sh
-# SteamHangar vault-core container hook -- size-based rotation of the
+# GameHangar vault-core container hook -- size-based rotation of the
 # cache-event log (WP D15-ROT, ADR-0008 addendum 2026-10-13).
 #
 # The event log (VAULT_EVENT_LOG, 25-vault-eventlog.sh) used to be rotated

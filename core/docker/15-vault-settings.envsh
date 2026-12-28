@@ -1,6 +1,6 @@
 #!/bin/sh
 # shellcheck shell=sh
-# SteamHangar vault-core container hook -- the core settings at boot (D16c,
+# GameHangar vault-core container hook -- the core settings at boot (D16c,
 # docs/handover/d16-settings-audit.md 4.3).
 #
 # A *.envsh file: the stock /docker-entrypoint.sh SOURCES it (core/Dockerfile

@@ -1,6 +1,6 @@
 # vault-core (Phase 1, WP 1.1)
 
-Production nginx config for the SteamHangar cache core. Derives from the
+Production nginx config for the GameHangar cache core. Derives from the
 Phase-0 PoC (`poc/conf/nginx.conf`, frozen as evidence) plus the four
 binding production requirements discovered there and recorded in
 [`docs/adr/0001-proxy-store-feasibility.md`](../docs/adr/0001-proxy-store-feasibility.md).
@@ -404,7 +404,9 @@ never touches the disk or `@miss`:
   private/loopback/link-local/CGNAT answer (an unreachable resolver only
   logs a note -- it never fails the boot). Cost of the header: it goes
   upstream, in plain HTTP, on **every** miss, so Valve and any on-path
-  observer can identify the cache as SteamHangar. A real Steam CDN edge is
+  observer can identify this product (the header keeps the old name for
+  good, so that caches of different versions recognise each other,
+  ADR-0033). A real Steam CDN edge is
   expected to ignore it (unmeasured against the live CDN).
 - **GET only (P3).** Primary reason: `@miss` is a `proxy_store` path, and a
   relayed HEAD miss could store an empty object (a HEAD response has no
@@ -608,8 +610,11 @@ neither, for anything reaching `/depot/`.
 ### The runner marker (WP D15-RUNNER)
 
 `location ^~ /steamhangar/runner-mark/` answers `204` locally (never
-upstream, no file access) with the header `X-SteamHangar-Runner-Mark:
-steamhangar`, and writes one event-log line with cache status `RUNNER`,
+upstream, no file access) with the header
+`X-SteamHangar-Runner-Mark: steamhangar` (path, header and value keep the
+old product name for good: they are wire names between containers that may
+run different versions, ADR-0033), and writes one event-log line with cache
+status `RUNNER`,
 depot `-`, the path (`/steamhangar/runner-mark/<32 hex>`) and status `204`.
 vault-runner sends it before each prefill over the same route SteamPrefill
 then uses, so the line carries the source address SteamPrefill's chunks
@@ -815,7 +820,7 @@ process -- nothing here rotates them automatically, same as any nginx
 install.
 
 **In the container (WP 1.9): RESOLVED, and not with logrotate.** An earlier
-revision of this section sketched a `/etc/logrotate.d/steamhangar-core` file
+revision of this section sketched a drop-in file under `/etc/logrotate.d/`
 plus `nginx -s reopen`. That was superseded during WP 1.9 by a simpler
 answer with strictly fewer moving parts: the container writes
 `access_log /dev/stdout` and `error_log /dev/stderr`, and **rotation is the
@@ -1040,7 +1045,7 @@ the envsubst render, before every hook that touches `/vault`):
   user-namespaced daemon's mapping), a mode that does not stick, the probe
   succeeding or failing for any reason other than EACCES/EPERM, a probe name
   that already exists, or a symlink on any of these names (never followed,
-  never removed automatically -- nothing in SteamHangar creates one). The
+  never removed automatically -- nothing in GameHangar creates one). The
   message names the two host-side commands (`chown root:root` and `chmod
   0755` on the directory, `cache`, `tmp`, `logs`); under userns-remap the
   owners are the host uids the container's root and 101 map to, and on a

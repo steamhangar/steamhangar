@@ -1,5 +1,5 @@
 #!/bin/sh
-# SteamHangar vault-core container hook -- who may rename names on the
+# GameHangar vault-core container hook -- who may rename names on the
 # cache volume (WP SEC-FIX-5).
 #
 # Runs from the official nginx image's /docker-entrypoint.d/ as root, after
@@ -62,7 +62,7 @@
 # ("Ist okay"), recorded in the ADR-0016 addendum of that date. A symlink
 # found on one of these names is never removed
 # automatically: on a volume where it could only have been planted (nothing
-# in SteamHangar creates one), the operator should look before it goes.
+# in GameHangar creates one), the operator should look before it goes.
 #
 # Missing cache/ or tmp/ are left to 40-vault-preflight.sh, which refuses with
 # "mount the cache volume" (a bind of the wrong, empty host directory should
@@ -164,7 +164,7 @@ probe_closed() {
     [ -n "$_rand" ] || die "could not read /dev/urandom for the ownership probe of $1."
     _p="$1/.vault-owner-probe.$_rand"
     if [ -e "$_p" ] || [ -L "$_p" ]; then
-        die "the probe name $(shown "$_p") already exists in $1. Nothing in SteamHangar
+        die "the probe name $(shown "$_p") already exists in $1. Nothing in GameHangar
   creates it; inspect $1 and remove it, then start again.
 $(host_fix)"
     fi
@@ -189,7 +189,7 @@ $(host_fix)" ;;
 }
 
 # --- /vault itself -----------------------------------------------------------
-[ -e "$PREFIX" ] || [ -L "$PREFIX" ] || die "$PREFIX does not exist. Mount the SteamHangar cache volume at $PREFIX."
+[ -e "$PREFIX" ] || [ -L "$PREFIX" ] || die "$PREFIX does not exist. Mount the GameHangar cache volume at $PREFIX."
 [ ! -L "$PREFIX" ] || die "$PREFIX is a symlink. Mount the cache volume at $PREFIX directly."
 [ -d "$PREFIX" ] || die "$PREFIX is not a directory. Mount the cache volume at $PREFIX."
 ensure_root_dir "$PREFIX"
@@ -199,7 +199,7 @@ probe_closed "$PREFIX"
 for name in cache tmp logs; do
     p="$PREFIX/$name"
     if [ -L "$p" ]; then
-        die "$p is a symlink (to '$(shown "$(readlink "$p")")'). Nothing in SteamHangar creates one;
+        die "$p is a symlink (to '$(shown "$(readlink "$p")")'). Nothing in GameHangar creates one;
   it may have been planted while $PREFIX still belonged to uid $WORKER_IDS.
   Inspect it, replace it with a real directory, then start again. vault-core's
   root processes would otherwise follow it."

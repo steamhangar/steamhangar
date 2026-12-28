@@ -1,5 +1,5 @@
 #!/bin/sh
-# SteamHangar vault-proxy -- strict IPv4 CIDR check for VAULT_EGRESS_SUBNET
+# GameHangar vault-proxy -- strict IPv4 CIDR check for VAULT_EGRESS_SUBNET
 # (WP DEPLOY-FIX-2, ADR-0011 addendum 2026-10-01).
 #
 # Sourced by docker-entrypoint.sh (same pattern as validate-hostname.sh), and

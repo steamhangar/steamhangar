@@ -1,5 +1,5 @@
 #!/bin/sh
-# SteamHangar vault-core container hook -- applies core settings from
+# GameHangar vault-core container hook -- applies core settings from
 # vault-api at runtime, without a restart (D16c, docs/handover/
 # d16-settings-audit.md 4.3; core/README.md "Settings from vault-api").
 #

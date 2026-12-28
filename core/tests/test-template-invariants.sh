@@ -1,5 +1,5 @@
 #!/bin/sh
-# SteamHangar vault-core -- invariants of the ONE nginx config source
+# GameHangar vault-core -- invariants of the ONE nginx config source
 # (NGINX-DUP-1, ADR-0001 addendum 2026-11-21).
 #
 #   core/docker/nginx.conf.template   what the image renders and runs
@@ -427,6 +427,10 @@ map $upstream_status $vault_store_path {
 default "";
 }
 EOF
+# Kept names (ADR-0033, Group C): X-SteamHangar-Hop, the runner-mark path,
+# its header and value, and the force-miss path keep the old product name for
+# good. The blocks below pin them exactly; do not "fix" them in a rename.
+#
 # Group 4 (ADR req 3): ?nocache=1 skips the stored file.
 expect_block "nocache bypass" 'map $arg_nocache $vault_try_target {' <<'EOF'
 map $arg_nocache $vault_try_target {
@@ -529,7 +533,7 @@ EOF
 # line (debug-off view; the opt-in timing lines are pinned in step 2).
 expect_block "heartbeat" 'location = /lancache-heartbeat {' <<'EOF'
 location = /lancache-heartbeat {
-add_header X-LanCache-Processed-By "steamhangar";
+add_header X-LanCache-Processed-By "gamehangar";
 return 200;
 }
 EOF

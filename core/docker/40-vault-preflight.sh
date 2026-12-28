@@ -1,5 +1,5 @@
 #!/bin/sh
-# SteamHangar vault-core container preflight (Phase 1, WP 1.9).
+# GameHangar vault-core container preflight (Phase 1, WP 1.9).
 #
 # Runs from the official nginx image's /docker-entrypoint.d/ hook directory,
 # AFTER 20-envsubst-on-templates.sh has rendered
@@ -114,10 +114,10 @@ WORKER_USER="nginx"
 # SOFT-FAILS (returns 0 without rendering when the template dir is missing
 # or the output dir unwritable -- docs/LEARNINGS.md, WP 5.1). Every check
 # below would then pass against a config that caches nothing. Only the
-# SteamHangar template declares the vault_event log format, so its absence
+# GameHangar template declares the vault_event log format, so its absence
 # means the file is the stock one. CI has guarded this since WP 5.1; the
 # running container now does too.
-grep -q 'log_format vault_event' "$CONF" || die "$CONF is NOT the SteamHangar config (no 'log_format vault_event' in it) --
+grep -q 'log_format vault_event' "$CONF" || die "$CONF is NOT the GameHangar config (no 'log_format vault_event' in it) --
   it is the base image's stock nginx.conf, i.e. the template was never rendered
   over it. Check NGINX_ENVSUBST_TEMPLATE_DIR/NGINX_ENVSUBST_OUTPUT_DIR and that
   /etc/nginx is writable at start. Refusing to start a non-caching nginx."
@@ -428,8 +428,8 @@ fi
 # --- 3. cache/ and tmp/ must be on ONE filesystem ---------------------------
 # Boot-only from here on (volume layout and ownership): an apply at runtime
 # changes none of it.
-[ -d "$CACHE_DIR" ] || die "$CACHE_DIR is missing. Mount the SteamHangar cache volume at $PREFIX."
-[ -d "$TMP_DIR" ]   || die "$TMP_DIR is missing. Mount the SteamHangar cache volume at $PREFIX
+[ -d "$CACHE_DIR" ] || die "$CACHE_DIR is missing. Mount the GameHangar cache volume at $PREFIX."
+[ -d "$TMP_DIR" ]   || die "$TMP_DIR is missing. Mount the GameHangar cache volume at $PREFIX
   (it must contain both cache/ and tmp/)."
 
 cache_dev=$(stat -c %d "$CACHE_DIR")

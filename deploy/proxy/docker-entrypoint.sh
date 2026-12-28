@@ -1,5 +1,5 @@
 #!/bin/sh
-# SteamHangar vault-proxy container entrypoint (WP EG-1, ADR-0011).
+# GameHangar vault-proxy container entrypoint (WP EG-1, ADR-0011).
 #
 # Renders /run/tinyproxy/tinyproxy.conf (from the read-only template in
 # /etc/tinyproxy/) and /run/tinyproxy/filter -- the destination allowlist
@@ -149,7 +149,7 @@ render_error_page() {
         '<html><head><title>403 Refused by vault-proxy</title></head>' \
         '<body>' \
         '<h1>403 Refused by vault-proxy</h1>' \
-        '<p>The SteamHangar egress proxy refused this request: the destination host is not on its allowlist, or this client may not use the proxy.</p>'
+        '<p>The GameHangar egress proxy refused this request: the destination host is not on its allowlist, or this client may not use the proxy.</p>'
     printf '<!-- vault-build component=vault-proxy version=%s commit=%s -->\n' "$build_version" "$build_commit"
     printf '%s\n' '</body></html>'
 }

@@ -1,5 +1,5 @@
 #!/bin/sh
-# SteamHangar vault-core container hook -- record the build version for
+# GameHangar vault-core container hook -- record the build version for
 # vault-api's GET /v1/about (WP VER-2).
 #
 # Writes ONE small JSON file into the shared cache volume at every start:

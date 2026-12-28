@@ -1,5 +1,5 @@
 #!/bin/sh
-# SteamHangar vault-core container hook -- HTTPS passthrough on/off switch
+# GameHangar vault-core container hook -- HTTPS passthrough on/off switch
 # (WP CORE-FIX-3, ADR-0020).
 #
 # Runs from the official nginx image's /docker-entrypoint.d/ hook directory,

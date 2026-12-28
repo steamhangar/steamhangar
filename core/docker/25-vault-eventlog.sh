@@ -1,5 +1,5 @@
 #!/bin/sh
-# SteamHangar vault-core container hook -- optional cache-event log toggle
+# GameHangar vault-core container hook -- optional cache-event log toggle
 # (WP 3.10, ADR-0008).
 #
 # Runs from the official nginx image's /docker-entrypoint.d/ hook directory,
@@ -245,11 +245,11 @@ done
 # between these checks and the create/chown below. What can still be there
 # is something planted BEFORE this start, while the directory belonged to uid
 # 101 (an upgraded volume): a symlink, a FIFO, a hard link. Each is refused,
-# not repaired -- nothing in SteamHangar creates one.
+# not repaired -- nothing in GameHangar creates one.
 if [ -L "$VALUE" ]; then
     die "VAULT_EVENT_LOG='$VALUE' is a symlink (to '$(shown "$(readlink "$VALUE")")'). The
   nginx master opens this path as root and would follow it. Nothing in
-  SteamHangar creates one; it may have been planted while the directory still
+  GameHangar creates one; it may have been planted while the directory still
   belonged to uid 101. Inspect it, remove it, then start again."
 fi
 if [ -d "$VALUE" ]; then
