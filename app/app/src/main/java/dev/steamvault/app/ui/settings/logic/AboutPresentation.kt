@@ -305,7 +305,7 @@ data class AboutReleaseView(
     val rows: List<AboutReleaseRow>,
 )
 
-/** The main line, web `productLine`: "SteamHangar 0.1.0-rc23". */
+/** The main line, web `productLine`: "GameHangar 0.1.0-rc23". */
 fun aboutProductLine(version: String): String = "$PRODUCT_NAME $version"
 
 /**

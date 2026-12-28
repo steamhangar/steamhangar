@@ -101,7 +101,7 @@ class LoadingNowTest {
         val row = rowsOf(listOf(runnerDl)).single()
         assertEquals("runner", row.kind)
         // WP RUNNER-NAME-1: titled by the product, not the server's "Prefill runner".
-        assertEquals("SteamHangar", row.name)
+        assertEquals("GameHangar", row.name)
         assertEquals("this server · No Man's Sky · job #200 · Downloading", row.detail)
         assertEquals("30.0 MB/s", row.speed)
     }
@@ -133,8 +133,8 @@ class LoadingNowTest {
         val pause = runnerDl.copy(job = runnerDl.job!!.copy(stop_request = "pause"))
         assertTrue(rowsOf(listOf(pause)).single().detail.endsWith(" · pause requested"))
         // WP RUNNER-NAME-1: the product's name, with or without a server name.
-        assertEquals("SteamHangar", rowsOf(listOf(runnerDl.copy(name = null))).single().name)
-        assertEquals("SteamHangar", rowsOf(listOf(runnerDl.copy(name = "Something else"))).single().name)
+        assertEquals("GameHangar", rowsOf(listOf(runnerDl.copy(name = null))).single().name)
+        assertEquals("GameHangar", rowsOf(listOf(runnerDl.copy(name = "Something else"))).single().name)
     }
 
     @Test
@@ -205,7 +205,7 @@ class LoadingNowTest {
         val stale = listOf(source("client", name = "Stale summary row"))
         val summary = answer(stale).copy(loading_sources = stale)
         val live = LiveOut(event_feed = feed, current = current(30 * mib, 30 * mib, 0.0), active_clients = 0, active_window_seconds = 17, loading_sources = listOf(runnerDl))
-        assertEquals(listOf("SteamHangar"), loadingNowModel(mergeLive(summary, live))!!.rows.map { it.name })
+        assertEquals(listOf("GameHangar"), loadingNowModel(mergeLive(summary, live))!!.rows.map { it.name })
         // A live answer without rows (an older server) shows no block, not the summary's.
         assertNull(loadingNowModel(mergeLive(summary, live.copy(loading_sources = null))))
         // A live feed that is not ok: no rows either.

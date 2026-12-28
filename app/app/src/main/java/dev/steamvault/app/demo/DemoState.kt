@@ -1260,7 +1260,7 @@ internal fun isDemoValidSteamId64(value: String): Boolean {
 internal const val CONFIG_DEFAULT_SWEEP_INCLUDE_CACHED = true
 
 private val SETTINGS_SPECS: Map<String, DemoSettingSpec> = listOf(
-    DemoSettingSpec("vault_name", default = JsonPrimitive(""), env = JsonPrimitive("steamhangar-demo"), applies = "restart-required"),
+    DemoSettingSpec("vault_name", default = JsonPrimitive(""), env = JsonPrimitive("gamehangar-demo"), applies = "restart-required"),
     DemoSettingSpec("schedule_window", default = JsonNull, env = JsonPrimitive("22:00-06:00"), applies = "next_sweep"),
     DemoSettingSpec(
         "schedule_interval_minutes",

@@ -710,8 +710,9 @@ class MainActivity : ComponentActivity() {
      * Intent.
      *
      * WP APP-PAIR-1 adds the third entry point, a pairing link
-     * (`steamhangar://pair?...`). [routeIncomingLink] decides between the
-     * two link kinds (different schemes, so never both), and the strip
+     * (`gamehangar://pair?...`, or the old scheme). [routeIncomingLink]
+     * decides between the two link kinds (different schemes, so never
+     * both), and the strip
      * above applies to a pairing link too -- it carries the API key, and a
      * rotation must not re-open the dialog. For the original launch Intent
      * re-delivered after process death or from Recents, which the strip

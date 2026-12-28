@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="app_name">SteamHangar</string>
+    <string name="app_name">GameHangar</string>
 
     <!-- Debug status-icon gallery screen (WP 4b.1's visible artifact).
          Navigation/real views arrive in later WPs (4b.4/4b.5/4b.6). -->
@@ -245,7 +245,7 @@
     <string name="onboarding_summary_steam_not_linked">not linked</string>
 
     <!-- WP APP-PAIR-1: pairing from the web UI's QR code
-         (steamhangar://pair?v=1&url=...&key=..., net/pairing/PairingLink.kt).
+         (gamehangar://pair?v=1&url=...&key=..., net/pairing/PairingLink.kt).
          The dialog shows the address that will be stored, never the key.
          Connection-check failures reuse the onboarding_error_* wording
          above (OnboardingController.verifyConnection). -->
@@ -260,7 +260,7 @@
     <string name="pairing_cancel">Cancel</string>
     <string name="pairing_invalid_title">Can\'t use this pairing link</string>
     <string name="pairing_invalid_ok">OK</string>
-    <string name="pairing_error_not_a_pairing_link">This is not a SteamHangar pairing link.</string>
+    <string name="pairing_error_not_a_pairing_link">This is not a GameHangar pairing link.</string>
     <string name="pairing_error_malformed">The pairing link is damaged. Show a new QR code in the web UI and scan it again.</string>
     <string name="pairing_error_duplicate_parameter">The pairing link contains the parameter \"%1$s\" more than once.</string>
     <string name="pairing_error_version_missing">The pairing link has no format version. Show a new QR code in the web UI and scan it again.</string>
@@ -391,7 +391,7 @@
     <!-- Notifications section (WP 4b.8) — see SettingsScreen.kt's
          NotificationsSection kdoc for why this is a single always-shown
          button rather than a live granted/denied indicator. -->
-    <string name="settings_notifications_desc">SteamHangar checks for finished downloads, updates and cache-bypass warnings in the background, roughly every 15 minutes. Enable notifications so it can tell you.</string>
+    <string name="settings_notifications_desc">GameHangar checks for finished downloads, updates and cache-bypass warnings in the background, roughly every 15 minutes. Enable notifications so it can tell you.</string>
     <string name="settings_notifications_enable_button">Enable notifications</string>
 
     <!-- Notification channels (NotificationChannels.kt) — one per event
@@ -820,7 +820,7 @@
     <string name="settings_about_note_proxy_mismatch">vault-proxy answers and refuses hosts that are not on its allowlist, but the version or commit it reports differs from vault-api\'s. Usually the vault-proxy container was not updated with the rest; recreate it so both run the same release.</string>
     <string name="settings_about_note_vault_dns">Optional component. vault-api does not check it, so there is no status to show.</string>
     <string name="settings_about_dash_note">A dash means the component did not report this value.</string>
-    <string name="settings_about_trademark">SteamHangar is a community project and is not affiliated with Valve Corporation. “Steam” is a trademark of Valve Corporation.</string>
+    <string name="settings_about_trademark">GameHangar is a community project and is not affiliated with Valve Corporation. “Steam” is a trademark of Valve Corporation.</string>
     <!-- RELEASE-SPLIT-1c (ADR-0031, ABOUT-VERSION-1 Weg A): product version line and component list; twin of web about-view.js RELEASE_LABELS / releaseValueText. -->
     <string name="settings_about_release_server">Server</string>
     <string name="settings_about_release_agent">Agent</string>

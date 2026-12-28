@@ -14,7 +14,7 @@ class PairingDecisionsTest {
 
     private fun request(baseUrlInLink: String): PairingRequest {
         val encoded = java.net.URLEncoder.encode(baseUrlInLink, "UTF-8")
-        val result = PairingLink.parse("steamhangar://pair?v=1&url=$encoded&key=abc")
+        val result = PairingLink.parse("gamehangar://pair?v=1&url=$encoded&key=abc")
         return (result as PairingParseResult.Valid).request
     }
 

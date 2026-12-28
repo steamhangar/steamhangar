@@ -311,7 +311,7 @@ fun internetBytes(summary: SummaryOut?): Long? {
 
 /**
  * WP D15-RUNNER: "X by the prefill runner" under "Loaded" (WP RUNNER-NAME-1:
- * "X by SteamHangar", [PRODUCT_NAME]); `null` when the
+ * "X by GameHangar", [PRODUCT_NAME]); `null` when the
  * server sent no runner figures (older vault-api) or the runner loaded
  * nothing in the range.
  */
