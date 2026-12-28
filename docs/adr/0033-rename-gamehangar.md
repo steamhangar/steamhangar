@@ -37,7 +37,7 @@ Spelling: `GameHangar` in text, `gamehangar` in identifiers.
 | Name today | Where | New name | Package |
 |---|---|---|---|
 | Product text `SteamHangar` | `web/js/lib/product.js:14`, `web/index.html:6,29`, `kt:Product.kt:16`, `strings.xml:3`, log and error texts, READMEs, script comments | `GameHangar` | RN2-1 to RN2-6 |
-| Heartbeat header value | `tpl:948` | `X-LanCache-Processed-By: gamehangar` (header name unchanged) | RN2-1 |
+| Heartbeat header value | `tpl:948` | `X-LanCache-Processed-By: gamehangar` (header name unchanged) | RN2-1; the docs that quote it: RN2-6 |
 | Outgoing `User-Agent` | `api:cover_cache.py:120`, `api:oracle.py:231`, `api:steam_relay.py:207` | `GameHangar-vault-api/0.1 (...)`, the rest of the string unchanged | RN2-2 |
 | Runner `User-Agent` (LAN only) | `api:runner_mark.py:125` | `gamehangar-runner` | RN2-2 |
 | Demo vault name (web and app twins) | `web/js/demo-data.js:1241`, `kt:demo/DemoState.kt:1263` | `gamehangar-demo` | RN2-3, RN2-5 |
@@ -46,8 +46,8 @@ Spelling: `GameHangar` in text, `gamehangar` in identifiers.
 | Gradle root project | `app/settings.gradle.kts:17` | `gamehangar-app` | RN2-5 |
 | Example names in docs (cache folder, keystore, `/etc/dnsmasq.d/02-steamhangar.conf`) | `deploy/examples/`, `deploy/README.md`, `app/keystore.properties.example`, `dns/README.md:177` | `gamehangar...` | the package that owns the file |
 | Compose default project | `deploy/compose.yaml:16`, fallback in `:992` | `gamehangar` | RN2-9 |
-| Volume prefix and backup file name in the guide | `deploy/README.md` "Back up" and "Restore" blocks | `gamehangar_...`, `gamehangar-state-*` | RN2-9 |
-| Image namespace | `deploy/compose.yaml:147,428,970,1214,1286`, `.github/components.json:30-33`, `.github/workflows/publish.yml:671` | `ghcr.io/gamehangarhq/vault-*` **(T3)** | RN2-10a |
+| Volume, network and container names and the backup file name in the guide | `deploy/README.md:211-218,372,393,737-789,1547-1548,1760-1772` | `gamehangar_...`, `gamehangar-state-*` | RN2-9 |
+| Image namespace | `deploy/compose.yaml:147,428,970,1214,1286`, `.github/components.json:30-33`, `.github/workflows/publish.yml:671`, every image name in `deploy/tests/verify-stack.sh` (from `:339`, and the filter `:505` with the full prefix), `api/tests/test_version_pin.py:98`, `api/tests/test_release_split_1c.py:178`, `deploy/.env.example:1063`, `deploy/README.md:108-145,1400`, `deploy/examples/minimal-lan.md:32` | `ghcr.io/gamehangarhq/vault-*` **(T3)** | RN2-10a |
 | Repository links | `api:dist.py:66`, `web/js/lib/agent-install.js:91,93`, `web/js/lib/dist-downloads.js:45`, `web/js/demo-data.js:971`, four Dockerfile labels, systemd `Documentation=`, `.github/ISSUE_TEMPLATE/config.yml:4,9`, READMEs | `github.com/gamehangarhq/gamehangar` **(T3)** | RN2-10b |
 | Go module path | `agent/go/go.mod:1` and all imports | `github.com/gamehangarhq/gamehangar/agent` **(T3)** | RN2-10b |
 | APK file name | `api:dist.py:116`, `publish.yml`, `components.json:88`, `web/js/demo-data.js:950` | `gamehangar-app-v<version>.apk` | RN2-11 |
@@ -164,33 +164,61 @@ the organisation name and can never be changed after the first published APK.
 Common rules:
 
 - A file has one owner per milestone. Outside its files a package changes only
-  the lines named here.
+  the lines named here and the pins under "Pins across components".
 - **No package of milestone 1** changes a Group C name or any of these, which
   belong to milestone 2: `ghcr.io/steamhangar`, `github.com/steamhangar/...`,
   the Go module path, `steamhangar-app` file names and `/dist` alias, the
   Compose `name:`, volume and container names, `applicationId`.
-- A test or doc line that quotes a changed value changes with it.
+- A **test** line that quotes a changed value changes in the same commit as the
+  value, whoever owns the test file. This wins over the ownership rule.
+- **Docs** that quote a changed value follow the ownership rule. They may lag
+  until the owner's package is merged.
 
 | Package | Changes | Must not touch, besides the common rules |
 |---|---|---|
-| RN2-1 | `core/**`, `dns/**`, `deploy/proxy/**`, their READMEs; heartbeat value `gamehangar`; `.github/scripts/verify-core-nginx.sh` and `core-live-parity-rig.sh` (they pin core texts); `deploy/tests/verify-stack.sh` title lines, `:505` and the heartbeat check `:1502`; `verify-sections.sh`; local build tags in Dockerfile comments (`gamehangar/vault-*`) | header `X-SteamHangar-Hop`, runner-mark path, header **and value** (`tpl:923`), `/__steamhangar_force_miss__`, `image.source` labels, `verify-stack.sh:1919` and step 6m |
-| RN2-2 | `api/**` texts and `api/README.md`; the four user agents; second sign-in page; sample names in tests (`com.steamhangar...`); the proxy paragraph `deploy/README.md:1929-1937` (new page is also public) | the old page, its path, target and wording; `api:about.py:103`, `api:cover_cache.py:127`, runner-mark names; `api:dist.py`; tests that pin files of other packages (images, compose, APK, screenshots) |
-| RN2-3 | `web/**` texts; `gamehangar://pair?v=1` as the only emitted link; demo vault name; `verify-stack.sh:1919` (page title) | every `steamvault.*` key; GitHub links and APK names in `web/js` and `web/tests` |
-| RN2-4 | `agent/**` texts; hosts markers, backup suffix, temp file, `steamhangar-agent` added to both legacy lists; harness names; systemd `Description=` | existing legacy prefixes; task, folder, unit and binary names; `go.mod`, imports; systemd `Documentation=` |
+| RN2-1 | `core/**`, `dns/**`, `deploy/proxy/**`, their READMEs; heartbeat value `gamehangar`; `.github/scripts/verify-core-nginx.sh` (it pins core texts); `deploy/tests/verify-stack.sh` title lines `:2,395` and the heartbeat check `:1502`; `verify-sections.sh`; local build tags in Dockerfile comments (`gamehangar/vault-*`) | header `X-SteamHangar-Hop`, runner-mark path, header **and value** (`tpl:923`), `/__steamhangar_force_miss__`, `image.source` labels, `verify-stack.sh:505,1919` and step 6m; the heartbeat value in `README.md` and `deploy/` docs (RN2-6) |
+| RN2-2 | `api/**` texts and `api/README.md`; the four user agents; second sign-in page; sample names in tests (`com.steamhangar...`); the proxy paragraph `deploy/README.md:1929-1937` (new page is also public) | the old page, its path, target and wording; `api:about.py:103`, `api:cover_cache.py:127`, runner-mark names; `api:dist.py`; `api/tests/test_webui.py:74,117` (RN2-3), `api/tests/test_release_split_1c.py:259` (RN2-6) and the other pins listed below |
+| RN2-3 | `web/**` texts; `gamehangar://pair?v=1` as the only emitted link; demo vault name; the page title pins `verify-stack.sh:1919` and `api/tests/test_webui.py:74,117` | every `steamvault.*` key; GitHub links and APK names in `web/js` and `web/tests` |
+| RN2-4 | `agent/**` texts; hosts markers, backup suffix, temp file, `steamhangar-agent` added to both legacy lists; a test that pins the literal new `BeginMarker`, `EndMarker` and `BackupSuffix`; harness names; systemd `Description=` | existing legacy prefixes; task, folder, unit and binary names; `go.mod`, imports; systemd `Documentation=` |
 | RN2-5 | `app/**` texts, `Product.kt`, `strings.xml`, demo vault name, Gradle root project, keystore example; second pairing scheme next to the old one | `namespace`, package path, theme names, encrypted store name; all sign-in names (`kt:net/steam/SteamOpenIdLoginUrl.kt:33-40`, `AndroidManifest.xml:66`), they are RN2-12; screenshot property |
-| RN2-6 | root `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `DESIGN.md`, `LICENSE`, `CLAUDE.md`, `.claude/agents/`; prose in `.github/ISSUE_TEMPLATE/`, `deploy/README.md`, `deploy/examples/`, `docs/PROJECT_PLAN.md`, `docs/security/`, `tools/`; product word in the release body (`publish.yml:2288`) | history listed above; the two README blocks pinned by `verify-stack.sh` step 6m; `deploy/compose.yaml`, `deploy/.env.example` (RN2-9); release-body markers; marketplace name; clone directory and repo tree (RN2-10b) |
+| RN2-6 | root `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `DESIGN.md`, `LICENSE`, `CLAUDE.md`, `.claude/agents/`; prose in `.github/ISSUE_TEMPLATE/`, `deploy/README.md`, `deploy/examples/`, `docs/PROJECT_PLAN.md`, `docs/security/`, `tools/`; product word in the release body (`publish.yml:2288`) and its pin `api/tests/test_release_split_1c.py:259`; the heartbeat value in `README.md:164`, `deploy/README.md:157,337,373,431,434`, `deploy/examples/truenas-scale-dockge.md:347,406` | history listed above; the two README blocks pinned by `verify-stack.sh` step 6m; `deploy/compose.yaml`, `deploy/.env.example` (RN2-9); release-body markers; marketplace name; clone directory and repo tree (RN2-10b); image, volume and container names in `deploy/README.md`; the paragraph `deploy/README.md:1929-1937` (RN2-2) |
+| RN2-15 | after RN2-2 and RN2-6: new sections in `docs/security/threat-model.md` and `SECURITY.md` (second public sign-in page, both link schemes on one phone, freed organisation name); in `docs/security/privacy-review.md` O13 the stale references `nginx.conf.template:703` (Hop header, now `:768`) and `:363,506` (`X-Forwarded-For`, now `:403,548`) | the product name in these files, RN2-6 has changed it already |
 
-Order: `ProductNameWebTwinTest.kt`, the About contract test and the job-failure
-twin compare web and app files. RN2-3 alone turns them red. RN2-5 is built on
-the branch of RN2-3 and both reach the integration branch together.
+Order: RN2-3 alone turns two Android tests red (first two rows below). RN2-5 is
+built on the branch of RN2-3 and both reach the integration branch together.
+
+### Pins across components
+
+Every test that reads or serves a file of another component and pins a name
+that changes. Tests that pin only their own component, or a Group C name, are
+not listed.
+
+| Test | Pins | Changes with |
+|---|---|---|
+| app `ProductNameWebTwinTest.kt:21-29` | `web/js/lib/product.js` against `Product.kt` | RN2-3 and RN2-5 together |
+| app `JobFailureWebTwinTest.kt:73-` | `web/js/lib/job-failure.js:115` against `JobFailure.kt:138` | RN2-3 and RN2-5 together |
+| `api/tests/test_webui.py:74,117` | name in `web/index.html` | RN2-3 |
+| `verify-stack.sh:1919` | title in `web/index.html` | RN2-3 |
+| `verify-stack.sh:1502` | heartbeat value of core | RN2-1 |
+| `.github/scripts/verify-core-nginx.sh:1352` | preflight message of core | RN2-1 |
+| `api/tests/test_release_split_1c.py:259` | release body in `publish.yml:2288` | RN2-6 |
+| `verify-stack.sh:2605-2687`, `api/tests/test_backup_restore_1.py:115,207,236,245-246` | backup and restore blocks in `deploy/README.md` | RN2-9 |
+| `api/tests/test_version_pin.py:98` | image names in `deploy/compose.yaml` | RN2-10a |
+| `verify-stack.sh` image names | the images `deploy/compose.yaml` starts | RN2-10a |
+| `api/tests/test_release_split_1a.py:96,540-541`, `test_release_split_1b.py:333,545,564,656-657,676`, `test_release_split_1c.py:268` | APK name in `publish.yml` and `components.json` | RN2-11 |
+| `web/tests/demo-data-shape-guard.test.js:234-236` | `APK_ALIAS` in `api:dist.py:61` | RN2-11 |
+
+The stand-in heartbeat answers in `api/tests/test_d15_runner.py:571,731` are
+not a pin, because the runner only checks that the header is present; RN2-2
+changes them. Agent tests read no file of another component.
 
 Named here because it is easy to miss in milestone 2:
 
 - **RN2-9** also owns the backup and restore blocks: `verify-stack.sh` step 6m
   pins them by SHA-256 (`:2612-2613`) and keeps them off a real project by
   replacing the text `steamhangar_` (`:2634`). When the guide says
-  `gamehangar_`, that `sed`, the file name in `:2687` and
-  `api/tests/test_backup_restore_1.py:115,236` change in the same commit.
+  `gamehangar_`, that `sed`, both SHA-256 values, the file name in `:2687` and
+  `api/tests/test_backup_restore_1.py` change in the same commit.
   Otherwise the verify run works on the volumes of a real `gamehangar` project.
 - **RN2-12** adds a manifest test: exactly the schemes `gamehangar` (pair,
   auth) and `steamhangar` (pair only), and the new `applicationId`. The
@@ -204,6 +232,12 @@ whole file. The test takes every tracked text file, removes the literals
 allowed for its path (longest first, ignoring case) and fails when
 `steamhangar` or `steamvault` is left. `**` also matches no folder at all. The
 block is the state at the end of v0.2.0; a new line needs a reason in this ADR.
+The test builds its two search words from parts, so that it does not find
+itself.
+
+The list only finds a forgotten name where no rule allows it. Two cases need a
+test of their own: the hosts markers and backup suffix (the old ones stay in the
+legacy lists, see RN2-4) and the `applicationId` (see RN2-12).
 
 ```rename-allowlist
 # Group C: wire names, contexts, tooling
@@ -227,6 +261,10 @@ block is the state at the end of v0.2.0; a new line needs a reason in this ADR.
 app/**                              steamhangar://
 app/app/src/main/AndroidManifest.xml  android:scheme="steamhangar"
 app/app/src/main/java/dev/steamvault/app/net/pairing/PairingLink.kt  "steamhangar"
+app/app/src/test/**                 "steamhangar"
+app/app/src/test/**                 steamhangar:
+app/app/src/test/java/dev/steamvault/app/ProductNameWebTwinTest.kt  SteamHangar|GameHangar
+app/app/src/test/**                 android:scheme=\"steamhangar\"
 app/README.md                       `steamhangar`
 agent/go/hostsfile/**               steamhangar-agent
 agent/README.md                     steamhangar-agent
@@ -239,10 +277,10 @@ api/tests/**                        /dist/steamhangar-app.apk
 # Upgrade guide and security notes name the old state
 README.md                           formerly SteamHangar
 deploy/README.md                    formerly SteamHangar
-deploy/README.md                    steamhangar_vault-
-deploy/README.md                    steamhangar-vault-runner
-deploy/README.md                    ghcr.io/steamhangar/
 deploy/README.md                    /dist/steamhangar-app.apk
+docs/release-notes/v0.2.0.md        formerly SteamHangar
+docs/release-notes/v0.2.0.md        ghcr.io/steamhangar/
+docs/release-notes/v0.2.0.md        /dist/steamhangar-app.apk
 SECURITY.md                         `steamhangar`
 SECURITY.md                         steamhangar://pair
 docs/security/**                    `steamhangar`
@@ -277,7 +315,7 @@ docs/PROJECT_PLAN.md                *
 docs/handover/**                    *
 docs/planning/**                    *
 docs/learnings/**                   *
-docs/release-notes/**               *
+docs/release-notes/v0.1*            *
 docs/design/rc20/**                 *
 docs/design/rc21/**                 *
 docs/design/vault-app-mockup*       *
@@ -287,16 +325,21 @@ deploy/VERIFICATION-*.md            *
 
 `docs/PROJECT_PLAN.md` is allowed whole because its version blocks quote old
 names; RN2-6 still changes its title and the prose of the current sections.
-The database fixture of MIG-1 gets its own line when its path is known.
+`deploy/README.md` gets no rule for old volume, container or image names,
+because it would hide a forgotten rename: the upgrade guide speaks of "the old
+image address", the release notes spell it out. The database fixture of MIG-1
+gets its own line when its path is known.
 
 ## Upgrade
 
-1. Back up the database and `.env`.
+1. Back up the database and `.env`. Look up the project name in use with
+   `docker compose ls`.
 2. Take the 0.2.0 compose file, add `COMPOSE_PROJECT_NAME=steamhangar` (or the
    name in use), set `VAULT_IMAGE_TAG=0.2.0`. Change private overrides that name
    the old image address **(T3)**.
-3. `docker compose config --volumes` and `docker compose ls` must show the known
-   project; then `pull` and `up -d`.
+3. `docker compose config | grep '^name:'` must print the project name in use.
+   Only then `pull` and `up -d`. (`config --volumes` prints names without the
+   project, and `ls` lists what already runs; neither shows a missing pin.)
 4. Check library, history, one cached game, agents and a signed-in browser.
 5. Install the new app, pair it, sign in to Steam, remove the old one.
 6. Run the agent install again whenever convenient. Until then nothing stops
@@ -311,7 +354,9 @@ with an old example name keeps it; do not create a second file.
 Set the old image tag and compose file back, with the images from the new
 address **(T3)**, and restore the database backup: v0.2.0 raises the schema and
 the older server refuses the newer database. What was recorded since the
-upgrade is lost; cache files are untouched.
+upgrade is lost; cache files are untouched. The new app stays paired with the
+older server but cannot sign in to Steam there, because that server lacks the
+new page.
 
 Agent: an older `vault-agent` does not know the `gamehangar-agent` block. It
 sees an entry it does not own and refuses instead of adding a second one. Run
