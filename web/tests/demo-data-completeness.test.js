@@ -43,7 +43,7 @@ const byId = async (appid) => (await games()).find((g) => g.appid === appid);
 test("twin pin: the six fields exist on the server's GameSummary and GameDetail, and on every demo row", async () => {
   const src = readFileSync(new URL("../../api/vault_api/routers/games.py", import.meta.url), "utf8");
   for (const model of ["GameSummary", "GameDetail"]) {
-    const m = new RegExp(`class ${model}\\(\\w+\\):([\\s\\S]*?)(?=\\n\\S)`).exec(src);
+    const m = new RegExp(`class ${model}\\((?:BaseModel|SteamGameOut|SteamGameWithParentOut)\\):([\\s\\S]*?)(?=\\n\\S)`).exec(src);
     assert.ok(m, `class ${model} not found — VALUE drift: re-point this pin`);
     for (const f of FIELDS) assert.match(m[1], new RegExp(`^ {4}${f}:`, "m"), `${model}.${f} — VALUE drift: the server renamed it`);
   }

@@ -79,7 +79,7 @@ api/
 │   ├── oracle.py         # third-party manifest oracle (WP 3.9) — ON by
 │   │                     #   default since WP UPD-1 (=off opts out); sends
 │   │                     #   cached app ids outside the LAN
-│   ├── validation.py     # shared request types (AppId), game id parser/formatter
+│   ├── validation.py     # shared request types (AppId, GameId, GameRef), game id parser/formatter
 │   ├── response_models.py # base classes that add game_id (ADR-0034)
 │   ├── webui.py          # static serving + SPA fallback for web/ (WP 4a.1)
 │   └── routers/
@@ -682,13 +682,13 @@ route, see "Auth").
 |--------|-------------------------------------|---------|
 | GET    | `/v1/games`                        | All tracked apps: `appid`, `name`, `status`, `last_prefill_at`, `last_manifest_check` (schema v4, WP 3.3; surfaced here WP 4c — the last run that CONFIRMED this app current, `null` until such a run happens; since WP GROUP-VERIFIED-1 every successful run with a readable summary that considered the app (`Updated > 0` or `Up To Date > 0`, incl. forced verifies) sets it, failed, unowned, stopped and unparseable runs do not; **narrower than "last time a job ran"**, see "Job outcome honesty" below; **and unlike `last_prefill_at`, survives `DELETE /v1/cache/{appid}`** — deletion nulls `last_prefill_at` but deliberately leaves this field, so a game with zero cached bytes can still show a past confirmation timestamp, see "Per-game deletion" below), `depot_count`, `size_bytes` (sum of the app's mapped depots' bytes on disk; `null` if unmapped or not yet cached — see "Per-game size calculation" below), `needs_force` (schema v5, WP 3.4 — whether the NEXT prefill will run with `--force`, see "needs_force" below), `manifest_change_frequency` (schema v14, WP 4h.1 — `null`/`"insufficient_data"`/`"stable"`/`"changed"`; **NOT a rate**, see "Change frequency" below), `manifest_observation_days` (days since the youngest-observed depot's first observation; `null` only alongside a `null` category), `manifest_days_since_last_change` (days since the most recently observed change; populated ONLY when the category is `"changed"`), `installed_on` (WP AG-1 — list of `{client_id, reported_at}`, ALREADY filtered to fresh agent reports only; `[]` for an unmapped/never-installed app and for a vault with zero agents — see "Installed state per app" below), `not_owned` (WP NOT-OWNED-2 — `true` while the app's last prefill ended `not_owned`; an app with cache bytes keeps its cached `status` and carries only this flag; also on `GET /v1/games/{appid}`), `tool_app` + `tool_app_name` (WP API-FIX-4 — `true` + the display name for a Steam tool package vault-api never prefills, `false`/`null` otherwise; see "Steam tool apps" below), `cover_url` (WP API-FIX-5 — the real portrait cover from Steam's store item lookup, an https URL on `shared.akamai.steamstatic.com` or `cdn.akamai.steamstatic.com`, or `null` while unknown; see "Cover art lookup" below), `cover_cached_url` (WP D10 — the relative path `/v1/covers/{appid}/{signature}` of vault-api's stored copy of that cover, `null` until one is stored; see "Stored covers" below), `update_available` + `update_checked_at` (WP UPD-1 — `true` only when the manifest oracle's stored verdict is `stale` AND the game currently has cache content AND `not_owned` is false (NITS-API-2); `false` with the oracle off or the game never checked; read from stored rows, no network; also on `GET /v1/games/{appid}`), `parent_appid` + `app_type` (WP TOOL-APPS-2a — the top-level game this app is a content package of, or `null` when not grouped; one of `game`/`dlc`/`tool`/`application`/`config`/`music`/`video`/`demo` or `null`; the list stays flat, UIs group; see "Content packages" below). **`name`** falls back to Steam's name (store lookup, else the oracle's stored `common.name`) when vault-api has none (WP TOOL-APPS-2a), `group_size_bytes` (WP TOOL-APPS-2 — on a top-level row the bytes of the whole group it heads: the union of its own depots and those of every row whose `parent_appid` is this app, each depot counted once; equals `size_bytes` for an ungrouped row; `null` on a row that is itself grouped, and with the same `null` rules as `size_bytes`; also on `GET /v1/games/{appid}`), `cache_complete_pct` + `cache_expected_bytes` + `cache_present_bytes` + `cache_complete_checked_at` + `group_cache_complete_pct` (WP CACHE-COMPLETE-1a; plus `cache_missing_chunks`, WP CACHE-COMPLETE-1b, see "Verify and complete" below — how much of the CURRENT build is on disk, 0-100, `null` when unknown; also on `GET /v1/games/{appid}`; `?incomplete=true` lists only games below 100; see "Cache completeness" below) |
 | GET    | `/v1/covers/{appid}/{signature}`   | WP D10: the cover image vault-api stored for this app (`image/jpeg`/`png`/`webp`), `ETag` + `Cache-Control: private, max-age=31536000, immutable`, `304` on a matching `If-None-Match`. **No `X-Api-Key`**: the `signature` in the path is an HMAC of the API key (see "Auth"); clients take the URL from `cover_cached_url`. Any refusal is `404`. See "Stored covers" |
-| GET    | `/v1/games/{appid}`                | Detail for one app: same fields (incl. `installed_on`, `tool_app`, `tool_app_name`, `cover_url`, `cover_cached_url`, `parent_appid`, `app_type`, `group_size_bytes`) plus `depots` (list of `{depotid, shared, size_bytes}`); `404` for an unknown `appid` |
+| GET    | `/v1/games/{appid}`                | Detail for one app: same fields (incl. `installed_on`, `tool_app`, `tool_app_name`, `cover_url`, `cover_cached_url`, `parent_appid`, `app_type`, `group_size_bytes`) plus `depots` (list of `{depotid, shared, size_bytes}`); `404` for an unknown `appid`; `422` for a malformed id |
 | PUT    | `/v1/mapping/{depotid}`            | Body `{"appid": int, "app_name": str \| null}` — **additively** upsert one depot→app mapping fact (manual fallback, see below); `422` for `depotid <= 0`, `appid <= 0`, or an unrecognized body field |
 | GET    | `/v1/mapping`                      | Full depot→app mapping table: list of `{depotid, appid}` |
 | DELETE | `/v1/mapping/{depotid}/{appid}`    | Remove one mapping pair (correction path for the additive `PUT`, see below); `204` on success, `404` if the pair doesn't exist, `422` for non-positive ids |
-| POST   | `/v1/prefill`                      | Body `{"appids": [int, ...]}` — queue one prefill job per app id. `202` with a list of `{appid, job_id, status, deduplicated}`. `422` for an empty list, an appid `< 1`, a non-list, or an unrecognized body field; `422` with a string `detail` (nothing queued) when the body names a Steam tool app (WP API-FIX-4, see "Steam tool apps" below) |
+| POST   | `/v1/prefill`                      | Body `{"game_ids": ["steam:570", ...]}` or `{"appids": [int, ...]}`, exactly one of them (see "Game ids in requests") — queue one prefill job per game. `202` with a list of `{appid, job_id, status, deduplicated}`. `422` for an empty list, a bad id, a non-list, both or neither list, or an unrecognized body field; `422` with a string `detail` (nothing queued) when the body names a Steam tool app (WP API-FIX-4, see "Steam tool apps" below) |
 | POST   | `/v1/prefill/cached`               | Phase 4c, WP 4c-api. **No request body.** Selects every app that currently has cache content and queues a prefill for each through the exact same path `POST /v1/prefill` uses (same dedupe, same response shape). Steam tool apps are never selected (WP API-FIX-4). `202` with a list of `{appid, job_id, status, deduplicated}`, one entry per selected app, `[]` if nothing is cached. See "Check & update all cached games" below |
-| POST   | `/v1/prefill/verify`               | WP CACHE-COMPLETE-1b. "Verify" / "Complete now". Body `{"appids": [int, ...]}` as for `POST /v1/prefill` (same `422`s, tool apps refused). Sets `needs_force = 1` for each app, then queues it through the same enqueue (same dedupe, same response). Apps whose last prefill ended `not_owned` (within 7 days) are skipped and listed in the additive `X-Skipped-Not-Owned` response header (comma-separated appids; WP NOT-OWNED-2). `202`. See "Verify and complete" below |
+| POST   | `/v1/prefill/verify`               | WP CACHE-COMPLETE-1b. "Verify" / "Complete now". Body `{"game_ids": [...]}` or `{"appids": [...]}` as for `POST /v1/prefill` (same `422`s, tool apps refused). Sets `needs_force = 1` for each app, then queues it through the same enqueue (same dedupe, same response). Apps whose last prefill ended `not_owned` (within 7 days) are skipped and listed in the additive `X-Skipped-Not-Owned` response header (comma-separated appids; WP NOT-OWNED-2). `202`. See "Verify and complete" below |
 | POST   | `/v1/prefill/incomplete`           | WP CACHE-COMPLETE-1b. The server-side "complete all" selection (the web and app "Verify all" send their listed ids to `/v1/prefill/verify` instead). **No request body** (ignored, like `/v1/prefill/cached`). Selects the games `GET /v1/games?incomplete=true` lists that miss at least one chunk file (`cache_missing_chunks > 0`) and handles each like `POST /v1/prefill/verify` (including the `X-Skipped-Not-Owned` skip). `202`, `[]` when nothing is incomplete. See "Verify and complete" below |
 | GET    | `/v1/jobs`                         | Recent jobs, newest first. `?limit=` 1–200, default 20 (`422` outside that range). WP D15b history filter: `?range=24h|7d|30d|all` or `?since=<UTC YYYY-MM-DDTHH:MM:SSZ>` keeps finished jobs whose finish (else start, else creation) is within it; queued/running/paused jobs are always kept; both parameters together or a malformed `since` is `422`. Without either, unchanged. Omits `log_excerpt` on purpose — this is the polling list. Includes `updated`, `up_to_date`, `summary_parse_ok` (schema v4, WP 3.3 — see "Job outcome honesty" below; `null` until the job finishes or if the summary couldn't be parsed), `gc_execute` (schema v7, WP 3.8 — `null` for a prefill job, `false`/`true` for a GC job's mode), plus `paused_at` and `stop_request` (schema v8, WP 3.12 — see "Job control" below), and `pause_reason` (schema v34, WP CAP-503-FIX-1a — `"manual"`/`"client"` while the job is paused or a pause is pending, else `null`) and `client_override` (`true` when an operator resumed the job during a client hold; see "Client priority over the prefill runner" below) |
 | GET    | `/v1/jobs/{id}`                    | One job incl. `log_excerpt` plus the same `updated`/`up_to_date`/`summary_parse_ok`/`gc_execute` fields; `404` for an unknown id |
@@ -697,9 +697,9 @@ route, see "Auth").
 | GET    | `/v1/client-priority`              | WP CAP-503-FIX-1a: whether the prefill runner is held for a device loading through the cache. `{enabled, holding, since, last_client_at, resume_at, idle_gap_seconds, clients: [{addr, name, miss_bytes_per_second}], paused_job_ids, override_job_ids, restored, runner_address_unknown}`. Read-only. See "Client priority over the prefill runner" below. `name` is the device's name as in `now.loading_sources` (CAP503-NAME-1): the Clients-page name, else the PC name of the agent that owns the address; `null` = only the address is known |
 | POST   | `/v1/jobs/{id}/resume`             | **Resume** a paused job — back to `queued`, keeping its original job id, so it runs *before* anything enqueued while it was paused. `outcome: "resumed"`. While the runner is held for a device the resume overrides the hold for this job (`client_override: true`, WP CAP-503-FIX-1a). `404` unknown id; `409` if the job is not `paused` |
 | POST   | `/v1/jobs/{id}/move`               | **Reorder the queue** (WP D20) — body `{"position": n}`, n counts queued jobs only, `0` = runs next, past the end = last. Completes in the request (`outcome: "immediate"`, `queue_position` in the reply). `404` unknown id; `409` if the job is not `queued` (the running job cannot be moved); `422` for a negative position. Until a job is moved the queue is FIFO by job id (`jobs.order_key` NULL, schema v31); `GET /v1/jobs[/{id}]` carries `queue_position` (`null` unless queued) |
-| DELETE | `/v1/cache/{appid}`                | Delete this game's depot directories. `200` with `{appid, deleted_depots[], skipped_shared[], failed[], total_bytes_freed}`; `404` unknown appid or no mappings; `409` while a prefill **or GC** job for the app is queued/running/**paused** (WP 3.12); `422` for `appid < 1`; `500` if the cache-root guards refuse. **`?with_packages=true&members=<csv>`** (WP TOOL-APPS-2b) also deletes the app's content packages; `members` must be exactly the list the confirmation showed. See "Per-game deletion" and "Grouped delete" below |
+| DELETE | `/v1/cache/{appid}`                | Delete this game's depot directories. `200` with `{appid, deleted_depots[], skipped_shared[], failed[], total_bytes_freed}`; `404` unknown appid or no mappings; `409` while a prefill **or GC** job for the app is queued/running/**paused** (WP 3.12); `422` for a malformed id; `500` if the cache-root guards refuse. **`?with_packages=true&members=<csv>`** (WP TOOL-APPS-2b) also deletes the app's content packages; `members` must be exactly the list the confirmation showed. See "Per-game deletion" and "Grouped delete" below |
 | GET    | `/v1/cache/{appid}/delete-plan`    | WP TOOL-APPS-2b. Read-only preview of `DELETE /v1/cache/{appid}` (optionally `?with_packages=true`) for a confirmation dialog: `{appid, with_packages, members[], kept_children[], delete_depots[], skipped_shared[], unusable[], total_bytes, blocked_by[]}`. Same `404`s as the deletion; an in-flight job is listed in `blocked_by` instead of a `409`. See "Grouped delete" below |
-| POST   | `/v1/cache/{appid}/gc`             | Queue a garbage-collection job. Body optional; `{"execute": true}` (a literal JSON boolean) is the only way to delete — **dry run by default**. `202` with `{appid, job_id, status, type, mode, execute, deduplicated}`; `404` unknown appid or no mappings; `422` for `appid < 1`, a non-boolean `execute`, or an unrecognized body field. See "Garbage collection" below |
+| POST   | `/v1/cache/{appid}/gc`             | Queue a garbage-collection job. Body optional; `{"execute": true}` (a literal JSON boolean) is the only way to delete — **dry run by default**. `202` with `{appid, job_id, status, type, mode, execute, deduplicated}`; `404` unknown appid or no mappings; `422` for a malformed id, a non-boolean `execute`, or an unrecognized body field. See "Garbage collection" below |
 | POST   | `/v1/cache/{appid}/repair`         | WP CACHE-REPAIR-1. Repair a game whose cache holds chunk files of the wrong size (`cache_missing_chunks: 0` on an incomplete row; a forced prefill cannot fix them, vault-core serves the file as a HIT). Body optional, `{"execute": true}` (literal boolean) deletes, **dry run by default**. Only chunk files of the app's target manifests whose size differs from the manifest's are candidates; the size is re-checked right before each unlink, links are never followed, everything stays behind the `deletion.py` cache-root guards, more than 2000 files are refused. Execute then re-measures the app and queues a forced prefill. `200` `{appid, mode, execute, damaged_chunks, damaged_bytes, depots[], unreadable_depots[], exceeds_cap, max_files, removed_chunks, removed_bytes, skipped{}, job_id, job_status, job_deduplicated}` (dry run, or nothing damaged: no-op); `202` once files were removed and the job queued; `404` unknown app / no mappings; `409` a queued/running/paused job for the app or a co-owner of a damaged depot, or the app's last prefill ended `not_owned`; `422` more than `max_files` damaged on execute; `500` cache-root guard. `POST /v1/prefill/incomplete`, "Verify all" and automatic completion keep skipping such a game until it is repaired |
 | GET    | `/v1/cache/summary`                | `total_bytes` (disk usage of `depot/`, each depot counted once), `top_consumers` (top 10 `{appid, name, size_bytes}`, largest first), `unmapped_depots` (`{count, size_bytes}` for depot dirs on disk with no mapping row for any app), `free_disk_bytes` (free space on the cache filesystem, `null` if undeterminable) |
 | POST   | `/v1/agent/installed`              | Body `{"client_id": str, "appids": [int, ...]}` — store one **full-list** snapshot of a client's installed games. `200` with `{client_id, received, added, removed, first_report}`; `422` for a bad `client_id` (empty, > 64 chars, control characters, surrounding whitespace, `.`/`..`), an appid `< 1` or a boolean, a missing/non-list `appids`, more than 10 000 ids, or an unrecognized body field. Optional `local_addrs` (WP AGENT-ADDR-1): up to 8 unicast IP literals the PC uses toward the vault; `422` for anything else. Optional `app_states` (WP FINISH-API-1c): up to 500 apps that are not plainly installed. See "Unfinished downloads in agent reports", "Agent reports" and "Agent LAN addresses" below |
@@ -749,11 +749,11 @@ is `null` exactly when `parent_appid` is `null`.
   `POST /v1/prefill...` endpoints; `GET /v1/jobs`, `GET /v1/jobs/{id}`;
   `top_consumers[]` of `GET /v1/cache/summary`; `DELETE /v1/cache/{appid}` and
   its `delete-plan` (top level, `members[]`, `kept_children[]`,
-  `blocked_by[]`); `gc` and `repair`; `jobs[]`, `loading_sources[].job` and
-  `loading_sources[].apps[]` of `GET /v1/throughput` and `/live`; the `apps[]`
-  of `loading_now` and `live_now` and `recent_apps[]` of
-  `GET /v1/clients/overview`. The examples elsewhere in this file do not all
-  repeat the field.
+  `blocked_by[]`); `gc` and `repair`; `jobs[]` of `GET /v1/throughput` (not of
+  `/live`); `loading_sources[].job` and `loading_sources[].apps[]` of
+  `GET /v1/throughput` and `/live`; the `apps[]` of `loading_now` and
+  `live_now` and `recent_apps[]` of `GET /v1/clients/overview`. The examples
+  elsewhere in this file do not all repeat the field.
 - No `game_id`: `/v1/mapping`, `/v1/oracle`, `/v1/store` and `/v1/steam`
   (Steam functions), lists of bare numbers (`owners`, `shared_with`,
   `installed_appids`, ...), the `409` body of the grouped delete, and
@@ -761,7 +761,48 @@ is `null` exactly when `parent_appid` is `null`.
 - Grammar: launcher `[a-z][a-z0-9-]{0,15}`, id `[A-Za-z0-9._-]{1,128}`, ASCII,
   case-sensitive. The only launcher is `steam`; its id is a number from 1 to
   4294967295 without leading zeros. `depot` and `tmp` are never launcher names.
-- Requests still take `appid` only.
+
+### Game ids in requests (`game_ids`, `steam:570` in paths, WP LP-3, ADR-0034)
+
+**Bodies.** `POST /v1/prefill` and `POST /v1/prefill/verify` take exactly one
+of the two lists. Equal ids give equal answers: order, duplicates, dedupe and
+the tool-app refusal are the same.
+
+```json
+{"game_ids": ["steam:570", "steam:440"]}
+{"appids": [570, 440]}
+```
+
+- An explicit `null` counts as not given. Both lists, or neither, is a `422`;
+  so is an empty list. One bad entry refuses the whole request.
+- `game_ids` holds strings in the full form only: `"570"` and `570` are
+  refused. `appids` is unchanged (numeric strings are accepted, no upper
+  limit).
+
+**Paths.** `GET /v1/games/{appid}`, `DELETE /v1/cache/{appid}`, its
+`delete-plan`, `gc` and `repair` take `steam:570` or `570`. `steam%3A570` is
+the same request as `steam:570`. Both forms follow the grammar above, so `0`,
+`0570`, `+570` and numbers above 4294967295 are a `422`. Build URLs from the
+absolute path: `steam:570` alone, resolved as a relative link, reads as a URL
+with the scheme `steam`.
+
+**`members`** of the grouped delete: each comma-separated entry may have
+either form, mixed or not; `steam:570,570` is one member.
+
+| Case | Answer |
+|---|---|
+| Malformed id in a path or in `game_ids` | `422`, `detail[].type` = `game_id_invalid` |
+| Well-formed id of a launcher other than `steam` | `422`, `detail[].type` = `game_id_launcher` |
+| `game_ids` and `appids`: both or neither | `422`, `detail[].type` = `game_ids_or_appids` |
+| Bad entry in `members` | `422` with a string `detail` |
+
+If a body has several faults, the bad entries, empty lists and unknown fields
+are reported first and `game_ids_or_appids` only without them. Decide by the
+status code; the type is for logs and tests.
+
+Steam functions take the app id only: `/v1/oracle`, `/v1/store`,
+`/v1/mapping`, `/v1/steam`, `/v1/covers` and `POST /v1/agent/installed`. The
+bare number and `appids` are accepted at least until 1.0.0.
 
 ## Prefill orchestration (WP 1.4, job outcome honesty WP 3.3)
 
@@ -1019,8 +1060,9 @@ delete removes:
    ```
 
 2. `DELETE /v1/cache/{appid}?with_packages=true&members=553850,2506210`:
-   `members` is exactly `members[].appid` from the plan (comma-separated,
-   ASCII digits, order and duplicates do not matter, at most 1024).
+   `members` is exactly the `members[]` of the plan, each as `game_id` or
+   `appid` (comma-separated, order and duplicates do not matter, at most
+   1024).
 
 **Who is a package.** The server builds the set itself and never trusts the
 client's list for that: a tracked app whose resolved top-level parent is the
@@ -6019,7 +6061,7 @@ Response (`202`), which never leaves the mode in doubt:
 ```
 
 `404` for an unknown app or an app with no depot mappings (same reasoning and
-wording as `DELETE /v1/cache/{appid}`); `422` for `appid < 1`, for an unknown
+wording as `DELETE /v1/cache/{appid}`); `422` for a malformed id, for an unknown
 body field, and for anything but a literal JSON boolean in `execute`.
 
 ### Dry run is the default, in three independent places

@@ -24,10 +24,11 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic_core import PydanticCustomError
 
 from vault_api import agent_reports, cache_completeness, client_names, deletion, tool_apps
 from vault_api import jobs as jobs_queue
@@ -36,18 +37,38 @@ from vault_api.auth import require_api_key
 from vault_api.deps import DbOpener, db_opener, get_cache_root, get_size_cache, request_now
 from vault_api.response_models import SteamGameOut
 from vault_api.sizes import SizeCache
-from vault_api.validation import AppId
+from vault_api.validation import AppId, GameId
 
 router = APIRouter(dependencies=[Depends(require_api_key)], tags=["jobs"])
 
 
 class PrefillRequest(BaseModel):
+    """The games of ``POST /v1/prefill`` and ``/verify``: exactly one of
+    ``game_ids`` and ``appids`` (ADR-0034 §3). An explicit null counts as not
+    given. The handlers read ``steam_appids``."""
+
     # extra="forbid" for the same reason as the mapping endpoints: a typo'd
     # field name must 422 rather than silently queue nothing.
     model_config = ConfigDict(extra="forbid")
 
-    #: At least one app id; each must be >= 1.
-    appids: list[AppId] = Field(min_length=1)
+    #: At least one game id in the full form, ``steam:570``. Parsed to the
+    #: Steam app id.
+    game_ids: Annotated[list[GameId], Field(min_length=1)] | None = None
+    #: The Steam-only form: at least one app id; each must be >= 1.
+    appids: Annotated[list[AppId], Field(min_length=1)] | None = None
+
+    @model_validator(mode="after")
+    def _exactly_one_list(self) -> PrefillRequest:
+        if (self.game_ids is None) == (self.appids is None):
+            raise PydanticCustomError(
+                "game_ids_or_appids", "Give exactly one of 'game_ids' and 'appids'"
+            )
+        return self
+
+    @property
+    def steam_appids(self) -> list[int]:
+        """The requested app ids, whichever form named them."""
+        return self.game_ids or self.appids or []
 
 
 class PrefillJobRef(SteamGameOut):
@@ -128,7 +149,10 @@ def create_prefill_jobs(
     body: PrefillRequest,
     open_db: DbOpener = Depends(db_opener),
 ) -> list[PrefillJobRef]:
-    """Queue one prefill job per app id (plan §6). 202 — execution is async.
+    """Queue one prefill job per game (plan §6). 202 — execution is async.
+
+    The body names the games as ``game_ids`` or as ``appids``; equal ids give
+    equal answers (ADR-0034 §3).
 
     **Dedupe:** if an app already has a ``queued`` or ``running`` job, that
     job's id is returned with ``deduplicated: true`` instead of a second job
@@ -149,7 +173,7 @@ def create_prefill_jobs(
     a job for it could only fail. The UIs never offer the action; an older
     client that sends one in a bulk request gets the 422 and queues nothing.
     """
-    for appid in body.appids:
+    for appid in body.steam_appids:
         if tool_apps.is_tool_app(appid):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -157,7 +181,7 @@ def create_prefill_jobs(
             )
     refs: list[PrefillJobRef] = []
     with open_db() as conn:
-        for appid in body.appids:
+        for appid in body.steam_appids:
             job, created = jobs_queue.enqueue_prefill(conn, appid)
             refs.append(
                 PrefillJobRef(
@@ -444,13 +468,13 @@ def create_verify_jobs(
     file of the wrong size (vault-core serves the file that is there); see
     api/README.md "Verify and complete".
     """
-    for appid in body.appids:
+    for appid in body.steam_appids:
         if tool_apps.is_tool_app(appid):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=tool_apps.reject_detail(appid),
             )
-    appids = list(dict.fromkeys(body.appids))
+    appids = list(dict.fromkeys(body.steam_appids))
     with open_db() as conn:
         # WP NOT-OWNED-2: an app whose last prefill ended not_owned (fresh,
         # NOT_OWNED_RECHECK_DAYS) would only end the same way again.
@@ -463,7 +487,7 @@ def create_verify_jobs(
     # marked deduplicated.
     out: list[PrefillJobRef] = []
     seen: set[int] = set()
-    for appid in body.appids:
+    for appid in body.steam_appids:
         if appid not in refs:
             continue
         ref = refs[appid]

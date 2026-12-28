@@ -168,6 +168,8 @@ def _models_in(annotation: object) -> Iterator[type[BaseModel]]:
 
 
 def _all_response_models(tmp_path: Path) -> dict[str, type[BaseModel]]:
+    """Only ``BaseModel`` responses are walked: a route that returns a bare
+    dict or a ``Response`` declares no fields to check."""
     app = create_app(
         Settings(
             vault_api_key=TEST_API_KEY,

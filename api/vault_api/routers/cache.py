@@ -17,7 +17,7 @@ from __future__ import annotations
 import logging
 from dataclasses import asdict
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, ConfigDict, StrictBool
 
 from vault_api import (
@@ -34,6 +34,7 @@ from vault_api.config import Settings
 from vault_api.deps import DbOpener, db_opener, get_cache_root, get_settings, get_size_cache
 from vault_api.response_models import SteamGameOut
 from vault_api.sizes import SizeCache, build_cache_summary
+from vault_api.validation import GameRef, parse_game_ref
 
 logger = logging.getLogger(__name__)
 
@@ -264,10 +265,11 @@ MAX_CONFIRMED_MEMBERS = 1024
 
 
 def _parse_members(raw: str | None, *, with_packages: bool) -> frozenset[int] | None:
-    """``members=<csv appids>``: exactly the apps the confirmation dialog
-    listed (``delete-plan``'s ``members[].appid``, parent included). Required
-    with ``with_packages=true`` (``422`` without it), refused without it.
-    Strict grammar: comma-separated ASCII-digit ids, no spaces, no empties."""
+    """``members=<csv>``: exactly the apps the confirmation dialog listed
+    (``delete-plan``'s ``members[].game_id``, parent included). Required with
+    ``with_packages=true`` (``422`` without it), refused without it. Strict
+    grammar: comma-separated, each entry ``steam:570`` or ``570`` (ADR-0034
+    §4), no spaces, no empties."""
     if not with_packages:
         if raw is not None:
             raise HTTPException(
@@ -279,21 +281,26 @@ def _parse_members(raw: str | None, *, with_packages: bool) -> frozenset[int] | 
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=(
-                "with_packages=true requires members=<comma-separated app ids>: "
+                "with_packages=true requires members=<comma-separated game ids, "
+                "each steam:<app id> or <app id>>: "
                 "exactly the apps the confirmation listed "
-                "(GET /v1/cache/{appid}/delete-plan?with_packages=true, members[].appid)."
+                "(GET /v1/cache/{appid}/delete-plan?with_packages=true, members[].game_id)."
             ),
         )
     parts = raw.split(",")
     ids: set[int] = set()
     for part in parts[: MAX_CONFIRMED_MEMBERS + 1]:
-        appid = deletion.coerce_positive_id(part)
+        try:
+            appid = parse_game_ref(part)
+        except ValueError:
+            appid = None
         if appid is None or len(parts) > MAX_CONFIRMED_MEMBERS:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=(
-                    "members must be comma-separated app ids (ASCII digits only, "
-                    f"at most {MAX_CONFIRMED_MEMBERS})."
+                    "members must be comma-separated game ids, each "
+                    "steam:<app id> or <app id> as in members[].game_id "
+                    f"(at most {MAX_CONFIRMED_MEMBERS})."
                 ),
             )
         ids.add(appid)
@@ -406,7 +413,7 @@ def _oracle_enabled(request: Request) -> bool:
 )
 def delete_cached_app(
     request: Request,
-    appid: int = Path(ge=1, description="Steam app id whose depots to delete"),
+    appid: GameRef,
     with_packages_raw: str | None = Query(
         None, alias="with_packages", description=_WITH_PACKAGES_DOC
     ),
@@ -414,8 +421,8 @@ def delete_cached_app(
         None,
         alias="members",
         description=(
-            "Required with with_packages=true: the comma-separated app ids the "
-            "confirmation listed (delete-plan members[].appid, parent included). "
+            "Required with with_packages=true: the comma-separated game ids the "
+            "confirmation listed (delete-plan members[].game_id, parent included). "
             "409 when the server's delete set differs."
         ),
     ),
@@ -857,7 +864,7 @@ class DeletePlanOut(SteamGameOut):
 @router.get("/v1/cache/{appid}/delete-plan", response_model=DeletePlanOut)
 def plan_cached_app_deletion(
     request: Request,
-    appid: int = Path(ge=1, description="Steam app id whose deletion to preview"),
+    appid: GameRef,
     with_packages_raw: str | None = Query(
         None, alias="with_packages", description=_WITH_PACKAGES_DOC
     ),
@@ -989,7 +996,7 @@ class GcJobRef(SteamGameOut):
     response_model=GcJobRef,
 )
 def create_gc_job(
-    appid: int = Path(ge=1, description="Steam app id whose depots to collect"),
+    appid: GameRef,
     body: GcRequest | None = None,
     open_db: DbOpener = Depends(db_opener),
 ) -> GcJobRef:
@@ -1130,7 +1137,7 @@ class RepairOut(SteamGameOut):
 def repair_cached_app(
     request: Request,
     response: Response,
-    appid: int = Path(ge=1, description="Steam app id whose damaged chunks to repair"),
+    appid: GameRef,
     body: RepairRequest | None = None,
     open_db: DbOpener = Depends(db_opener),
     size_cache: SizeCache = Depends(get_size_cache),

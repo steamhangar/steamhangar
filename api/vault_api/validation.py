@@ -61,14 +61,17 @@ _GAME_ID = re.compile(r"([a-z][a-z0-9-]{0,15}):([A-Za-z0-9._-]{1,128})")
 _STEAM_ID = re.compile(r"[1-9][0-9]{0,9}")
 
 
-def parse_game_id(value: str) -> int:
+def parse_game_id(value: object) -> int:
     """The Steam app id named by a full game id such as ``steam:570``.
+
+    Takes any object, because a request body can hold anything: a non-string
+    is a malformed id.
 
     Raises ``PydanticCustomError`` (a ``ValueError``, so a validator can let it
     through as a 422) with the type ``game_id_invalid`` for a malformed id and
     ``game_id_launcher`` for a well-formed id of a launcher other than Steam.
     """
-    match = _GAME_ID.fullmatch(value)
+    match = _GAME_ID.fullmatch(value) if isinstance(value, str) else None
     if match is None:
         raise _invalid_game_id()
     launcher, launcher_id = match.groups()
@@ -76,9 +79,26 @@ def parse_game_id(value: str) -> int:
         raise PydanticCustomError(
             "game_id_launcher", "Unknown launcher: only 'steam' is accepted"
         )
-    if _STEAM_ID.fullmatch(launcher_id) is None or int(launcher_id) > MAX_UINT32:
+    appid = _parse_steam_id(launcher_id)
+    if appid is None:
         raise _invalid_game_id()
-    return int(launcher_id)
+    return appid
+
+
+def parse_game_ref(value: object) -> int:
+    """The Steam app id named by ``steam:570`` or the bare number ``570``.
+
+    For paths and ``members`` (ADR-0034 §4). Both forms follow the same Steam
+    id rule; the errors are those of ``parse_game_id``.
+    """
+    appid = _parse_steam_id(value) if isinstance(value, str) else None
+    return parse_game_id(value) if appid is None else appid
+
+
+def _parse_steam_id(text: str) -> int | None:
+    if _STEAM_ID.fullmatch(text) is None or int(text) > MAX_UINT32:
+        return None
+    return int(text)
 
 
 def _invalid_game_id() -> PydanticCustomError:
@@ -90,3 +110,14 @@ def _invalid_game_id() -> PydanticCustomError:
 def format_game_id(appid: int) -> str:
     """The game id of a Steam app. Never raises on a stored number."""
     return f"{STEAM_LAUNCHER}:{appid}"
+
+
+#: An entry of ``game_ids`` in a request body: the full form only. The value
+#: behind the validator is the Steam app id.
+GameId = Annotated[int, BeforeValidator(parse_game_id)]
+
+#: The game in a path, ``steam:570`` or ``570``. The value a handler gets is
+#: the Steam app id. Declare it as ``appid: GameRef``, never with a
+#: ``= Path(...)`` default: FastAPI then drops the validator and reads a plain
+#: ``int``.
+GameRef = Annotated[int, BeforeValidator(parse_game_ref)]

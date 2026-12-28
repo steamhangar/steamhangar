@@ -27,7 +27,7 @@ const read = (...p) => readFileSync(path.join(here, "..", ...p), "utf8");
 const trafficSrc = read("..", "api", "vault_api", "routers", "traffic.py");
 
 function modelFields(name) {
-  const m = new RegExp(`class ${name}\\(\\w+\\):([\\s\\S]*?)(?=\\n\\S)`).exec(trafficSrc);
+  const m = new RegExp(`class ${name}\\((?:BaseModel|SteamGameOut|SteamGameWithParentOut)\\):([\\s\\S]*?)(?=\\n\\S)`).exec(trafficSrc);
   assert.ok(m, `class ${name} not found: re-point this guard`);
   return [...m[1].matchAll(/^ {4}([a-z_][a-z0-9_]*)\s*:\s*\S/gm)].map((x) => x[1]).sort();
 }
