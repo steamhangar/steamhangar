@@ -281,8 +281,15 @@ schedules) is replaced.
 
 - **API-422-ECHO-1 (api, S, older bug, found by LP-3; 0.2.0 or later):** a body
   entry `NaN` or a lone surrogate (`"\ud800"`) answers 500 instead of 422, for
-  `appids` too. Probable cause, not traced: the default 422 answer echoes the
-  input and cannot encode it. Fix: one app-wide validation error handler.
+  `appids` too. Cause confirmed in review: the default 422 answer echoes the
+  input and cannot encode it. Only with a valid key, nothing is queued, so no
+  security relevance. Fix: one app-wide validation error handler.
+- **API-APPID-MAX-1 (api, S, older bug):** an `appids` entry beyond 64 bits
+  answers 500 (overflow at the insert). Give the body type the 32-bit limit of
+  `game_ids`, or answer 422; correct the README sentence "no upper limit".
+- **API-OPENAPI-ID-1 (api, S, nit from LP-3):** the schema types game ids in
+  paths and `game_ids` as `integer`; add the string schema and descriptions.
+  Not served today (`openapi_url=None`).
 - **DELETE-BG-1 (operator wish 2026-12-28; not in v0.1.0, which is frozen):**
   "Delete from cache" must not keep the user waiting until the files are gone.
   Today `DELETE /v1/cache/{appid}` answers only when everything is removed, and
