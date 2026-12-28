@@ -655,7 +655,7 @@ def test_the_deletion_and_its_answer_do_not_change(cache, monkeypatch, caplog, b
     assert response.status_code == 200
     body = response.json()
     assert set(body) == {
-        "appid", "deleted_depots", "skipped_shared", "failed", "total_bytes_freed",
+        "appid", "game_id", "deleted_depots", "skipped_shared", "failed", "total_bytes_freed",
     }
     assert D_HD2_OWN in [depot["depotid"] for depot in body["deleted_depots"]]
     assert body["failed"] == []

@@ -1122,6 +1122,7 @@ def test_delete_removes_exclusive_depots_and_reports_freed_bytes(tmp_path: Path)
     body = response.json()
     assert body == {
         "appid": 440,
+        "game_id": "steam:440",
         "deleted_depots": [
             {"depotid": 441, "size_bytes_freed": 10, "shared_with_uncached": []},
             {"depotid": 442, "size_bytes_freed": 25, "shared_with_uncached": []},

@@ -216,7 +216,7 @@ def test_response_shape_matches_the_real_prefill_job_ref_model(
     body = client.post("/v1/prefill/cached", headers=AUTH).json()
     assert body
 
-    expected_fields = set(PrefillJobRef.model_fields)
+    expected_fields = set(PrefillJobRef.model_fields) | set(PrefillJobRef.model_computed_fields)
     for entry in body:
         assert set(entry.keys()) == expected_fields
         # Round-trips cleanly through the real model with no coercion surprises.

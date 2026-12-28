@@ -1,4 +1,4 @@
-"""Shared request-validation types (WP 2.4 review).
+"""Shared request-validation types (WP 2.4 review) and the game id (ADR-0034).
 
 One place, so the coercion semantics of an app id cannot drift apart between
 the endpoints that accept one. Before this module, ``POST /v1/prefill`` and
@@ -9,9 +9,13 @@ construction.
 
 from __future__ import annotations
 
+import re
 from typing import Annotated, Any
 
 from pydantic import BeforeValidator, Field
+from pydantic_core import PydanticCustomError
+
+from vault_api.agent_reports import MAX_UINT32
 
 
 def reject_bool(value: Any) -> Any:
@@ -38,3 +42,51 @@ def reject_bool(value: Any) -> Any:
 #: lax-mode behavior and it applies uniformly to every endpoint using this
 #: type; the ``ge=1`` bound is enforced after the coercion, so "0" is a 422.
 AppId = Annotated[int, BeforeValidator(reject_bool), Field(ge=1)]
+
+
+# --------------------------------------------------------------------------
+# Game id, ``<launcher>:<id>`` (ADR-0034 §1)
+# --------------------------------------------------------------------------
+
+#: The only launcher accepted now.
+STEAM_LAUNCHER = "steam"
+
+#: Never a launcher name: other launchers get ``/vault/cache/<launcher>/``,
+#: ``depot`` is Steam's folder there and vault-core answers 404 below ``/tmp/``.
+RESERVED_LAUNCHERS = frozenset({"depot", "tmp"})
+
+# Explicit ASCII classes (``\d`` and ``\w`` would match Unicode); always used
+# with ``fullmatch`` (``$`` would accept a trailing newline).
+_GAME_ID = re.compile(r"([a-z][a-z0-9-]{0,15}):([A-Za-z0-9._-]{1,128})")
+_STEAM_ID = re.compile(r"[1-9][0-9]{0,9}")
+
+
+def parse_game_id(value: str) -> int:
+    """The Steam app id named by a full game id such as ``steam:570``.
+
+    Raises ``PydanticCustomError`` (a ``ValueError``, so a validator can let it
+    through as a 422) with the type ``game_id_invalid`` for a malformed id and
+    ``game_id_launcher`` for a well-formed id of a launcher other than Steam.
+    """
+    match = _GAME_ID.fullmatch(value)
+    if match is None:
+        raise _invalid_game_id()
+    launcher, launcher_id = match.groups()
+    if launcher != STEAM_LAUNCHER:
+        raise PydanticCustomError(
+            "game_id_launcher", "Unknown launcher: only 'steam' is accepted"
+        )
+    if _STEAM_ID.fullmatch(launcher_id) is None or int(launcher_id) > MAX_UINT32:
+        raise _invalid_game_id()
+    return int(launcher_id)
+
+
+def _invalid_game_id() -> PydanticCustomError:
+    return PydanticCustomError(
+        "game_id_invalid", "Not a valid game id: expected 'steam:<app id>'"
+    )
+
+
+def format_game_id(appid: int) -> str:
+    """The game id of a Steam app. Never raises on a stored number."""
+    return f"{STEAM_LAUNCHER}:{appid}"

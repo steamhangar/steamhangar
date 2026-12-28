@@ -31,6 +31,7 @@ from vault_api import (
 from vault_api.auth import require_api_key
 from vault_api.config import Settings
 from vault_api.deps import DbOpener, db_opener, get_cache_root, get_size_cache
+from vault_api.response_models import SteamGameWithParentOut
 from vault_api.sizes import SizeCache, app_size_bytes
 
 router = APIRouter(dependencies=[Depends(require_api_key)], tags=["games"])
@@ -157,7 +158,7 @@ class GameMeta(BaseModel):
     fetched_at: str | None = None
 
 
-class GameSummary(BaseModel):
+class GameSummary(SteamGameWithParentOut):
     appid: int
     # The name vault-api recorded (owned library, agent, mapping); when it has
     # none, Steam's name for the app from the store lookup or the oracle's
@@ -495,7 +496,7 @@ class DepotEntry(BaseModel):
     size_bytes: int | None = None
 
 
-class GameDetail(BaseModel):
+class GameDetail(SteamGameWithParentOut):
     appid: int
     name: str | None
     status: str

@@ -149,6 +149,7 @@ from vault_api.config import Settings
 from vault_api import deps
 from vault_api.deps import DbOpener, db_opener
 from vault_api.jobs import JOB_TYPE_PREFILL, STATUS_RUNNING, parse_utc_iso
+from vault_api.response_models import SteamGameOut
 
 router = APIRouter(dependencies=[Depends(require_api_key)], tags=["traffic"])
 
@@ -256,7 +257,7 @@ class SummaryOut(BaseModel):
     internet_bytes: int
 
 
-class JobThroughputOut(BaseModel):
+class JobThroughputOut(SteamGameOut):
     job_id: int
     appid: int
     name: str | None
@@ -336,7 +337,7 @@ class LiveCurrentOut(BaseModel):
     runner_miss_bytes_per_second: float = 0.0
 
 
-class LoadingJobOut(BaseModel):
+class LoadingJobOut(SteamGameOut):
     """The prefill job the runner row belongs to (WP NOW-LOADING-1)."""
 
     job_id: int
@@ -499,7 +500,7 @@ class ClientStatsOut(BaseModel):
     hit_rate: float | None
 
 
-class LoadingAppOut(BaseModel):
+class LoadingAppOut(SteamGameOut):
     appid: int
     name: str | None
     bytes_per_second: float
@@ -515,7 +516,7 @@ class LoadingNowOut(BaseModel):
     unattributed_bytes_per_second: float
 
 
-class RecentAppOut(BaseModel):
+class RecentAppOut(SteamGameOut):
     appid: int
     name: str | None
     bytes_served: int

@@ -32,6 +32,7 @@ from vault_api import (
 from vault_api.auth import require_api_key
 from vault_api.config import Settings
 from vault_api.deps import DbOpener, db_opener, get_cache_root, get_settings, get_size_cache
+from vault_api.response_models import SteamGameOut
 from vault_api.sizes import SizeCache, build_cache_summary
 
 logger = logging.getLogger(__name__)
@@ -42,7 +43,7 @@ router = APIRouter(dependencies=[Depends(require_api_key)], tags=["cache"])
 TOP_CONSUMERS_LIMIT = 10
 
 
-class TopConsumerOut(BaseModel):
+class TopConsumerOut(SteamGameOut):
     appid: int
     name: str | None
     size_bytes: int
@@ -179,7 +180,7 @@ class FailedDepotOut(BaseModel):
     error: str
 
 
-class DeleteMemberOut(BaseModel):
+class DeleteMemberOut(SteamGameOut):
     """One app a grouped delete removed together (WP TOOL-APPS-2b)."""
 
     appid: int
@@ -195,7 +196,7 @@ class DeleteMemberOut(BaseModel):
     failed_depots: list[int] = []
 
 
-class KeptChildOut(BaseModel):
+class KeptChildOut(SteamGameOut):
     """An app grouped under the parent that is NOT deleted with it
     (WP TOOL-APPS-2b): its own type is not a package type, or only the
     parent's DLC list names it, or its type is unknown. It protects its
@@ -208,7 +209,7 @@ class KeptChildOut(BaseModel):
     reason: str
 
 
-class CacheDeletionOut(BaseModel):
+class CacheDeletionOut(SteamGameOut):
     appid: int
     deleted_depots: list[DeletedDepotOut]
     #: Never deleted, always reported (plan §4 shared-depot protection).
@@ -220,8 +221,8 @@ class CacheDeletionOut(BaseModel):
     #: overstatement: a depot that failed mid-tree contributes 0.
     total_bytes_freed: int
     #: WP TOOL-APPS-2b: present (``true``) only on a grouped delete
-    #: (``?with_packages=true``); a plain request's body is byte-identical to
-    #: the pre-2b one (these three fields are absent).
+    #: (``?with_packages=true``); a plain request's body has none of these
+    #: three fields.
     with_packages: bool = False
     #: Grouped delete only: the parent and every package removed with it.
     #: ``deleted_depots`` / ``skipped_shared`` / ``failed`` above cover the
@@ -804,7 +805,7 @@ def _kept_children_out(selection: group_delete.GroupSelection) -> list[KeptChild
 # --------------------------------------------------------------------------
 
 
-class PlanMemberOut(BaseModel):
+class PlanMemberOut(SteamGameOut):
     appid: int
     role: str
     name: str | None
@@ -823,14 +824,14 @@ class PlannedDepotOut(BaseModel):
     shared_with_uncached: list[int] = []
 
 
-class BlockingJobOut(BaseModel):
+class BlockingJobOut(SteamGameOut):
     appid: int
     job_id: int
     type: str
     status: str
 
 
-class DeletePlanOut(BaseModel):
+class DeletePlanOut(SteamGameOut):
     """What ``DELETE /v1/cache/{appid}`` with the same ``with_packages`` would
     do right now (WP TOOL-APPS-2b). Read-only: nothing is deleted, no state
     changes. The deletion itself re-checks every depot immediately before
@@ -959,7 +960,7 @@ class GcRequest(BaseModel):
     execute: StrictBool = False
 
 
-class GcJobRef(BaseModel):
+class GcJobRef(SteamGameOut):
     """Which job was queued, and — unmistakably — in which mode."""
 
     appid: int
@@ -1100,7 +1101,7 @@ class RepairDepotOut(BaseModel):
     damaged_bytes: int
 
 
-class RepairOut(BaseModel):
+class RepairOut(SteamGameOut):
     appid: int
     #: ``"dry-run"`` or ``"execute"``.
     mode: str

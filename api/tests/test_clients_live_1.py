@@ -167,7 +167,12 @@ def test_live_now_comes_from_the_ring_per_client_without_a_sweep(served, tmp_pat
     assert now["loading"] is True
     assert now["bytes_per_second"] == pytest.approx(3400 / 17)
     assert now["apps"] == [
-        {"appid": 440, "name": "Game Four Forty", "bytes_per_second": pytest.approx(3000 / 17)}
+        {
+            "appid": 440,
+            "game_id": "steam:440",
+            "name": "Game Four Forty",
+            "bytes_per_second": pytest.approx(3000 / 17),
+        }
     ]
     assert now["unattributed_bytes_per_second"] == pytest.approx(400 / 17)
 
