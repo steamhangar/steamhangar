@@ -80,6 +80,7 @@ api/
 │   │                     #   default since WP UPD-1 (=off opts out); sends
 │   │                     #   cached app ids outside the LAN
 │   ├── validation.py     # shared request types (AppId, GameId, GameRef), game id parser/formatter
+│   ├── validation_errors.py # the 422 answer, also for input JSON cannot repeat (NaN, lone surrogates)
 │   ├── response_models.py # base classes that add game_id (ADR-0034)
 │   ├── webui.py          # static serving + SPA fallback for web/ (WP 4a.1)
 │   └── routers/
@@ -788,8 +789,8 @@ the tool-app refusal are the same.
 - An explicit `null` counts as not given. Both lists, or neither, is a `422`;
   so is an empty list. One bad entry refuses the whole request.
 - `game_ids` holds strings in the full form only: `"570"` and `570` are
-  refused. `appids` is unchanged (numeric strings are accepted, no upper
-  limit).
+  refused. `appids` takes numbers from 1 to 4294967295, numeric strings
+  included.
 
 **Paths.** `GET /v1/games/{appid}`, `DELETE /v1/cache/{appid}`, its
 `delete-plan`, `gc` and `repair` take `steam:570` or `570`. `steam%3A570` is
@@ -806,6 +807,7 @@ either form, mixed or not; `steam:570,570` is one member.
 | Malformed id in a path or in `game_ids` | `422`, `detail[].type` = `game_id_invalid` |
 | Well-formed id of a launcher other than `steam` | `422`, `detail[].type` = `game_id_launcher` |
 | `game_ids` and `appids`: both or neither | `422`, `detail[].type` = `game_ids_or_appids` |
+| `appids` entry above 4294967295 | `422`, `detail[].type` = `less_than_equal` |
 | Bad entry in `members` | `422` with a string `detail` |
 
 If a body has several faults, the bad entries, empty lists and unknown fields

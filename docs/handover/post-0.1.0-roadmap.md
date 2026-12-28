@@ -283,10 +283,21 @@ schedules) is replaced.
   entry `NaN` or a lone surrogate (`"\ud800"`) answers 500 instead of 422, for
   `appids` too. Cause confirmed in review: the default 422 answer echoes the
   input and cannot encode it. Only with a valid key, nothing is queued, so no
-  security relevance. Fix: one app-wide validation error handler.
+  security relevance. Fix: one app-wide validation error handler. State: built
+  with LP-4 (`api/vault_api/validation_errors.py`), all other 422 answers
+  unchanged.
 - **API-APPID-MAX-1 (api, S, older bug):** an `appids` entry beyond 64 bits
   answers 500 (overflow at the insert). Give the body type the 32-bit limit of
   `game_ids`, or answer 422; correct the README sentence "no upper limit".
+  State: built with LP-4, 32-bit limit for the two prefill bodies (ADR-0034
+  section 3 adjusted).
+- **API-500-INPUT-1 (api, S, older bugs, found by LP-4; 0.2.0 or later):** odd
+  input that still answers 500 instead of 422, only with a valid key:
+  `PUT /v1/mapping/{depotid}` with a depot or app id beyond 64 bits;
+  `GET /v1/jobs/{job_id}` with such a number; a lone surrogate in `app_name` of
+  the mapping; an entry nested 5000 levels deep in a refused body (900 levels
+  give the 422). Measured by status code only; likely causes: overflow and
+  encoding at the database, recursion while the answer is built.
 - **API-OPENAPI-ID-1 (api, S, nit from LP-3):** the schema types game ids in
   paths and `game_ids` as `integer`; add the string schema and descriptions.
   Not served today (`openapi_url=None`).
