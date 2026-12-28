@@ -64,6 +64,7 @@ from vault_api.scheduler import PrefillScheduler
 from vault_api.update_check import UpdateCheckRunner
 from vault_api.sizes import SizeCache
 from vault_api.steam_relay import RelayCache
+from vault_api.validation_errors import install_validation_error_handler
 from vault_api.webhooks import WebhookNotifier, redact_url
 from vault_api.webui import install_security_headers, mount_web_ui
 from vault_api.client_priority import ClientPriority
@@ -424,6 +425,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url=None,
         lifespan=_lifespan,
     )
+    # API-422-ECHO-1: a refused body with NaN or a lone surrogate is a 422 too.
+    install_validation_error_handler(app)
     # WP SEC-FIX-4 (S-3): auth and the body cap run before routing, so no
     # body is read or parsed for a request without a valid key. Added BEFORE
     # the security-headers middleware so that one stays outermost and its

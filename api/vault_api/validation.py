@@ -43,6 +43,11 @@ def reject_bool(value: Any) -> Any:
 #: type; the ``ge=1`` bound is enforced after the coercion, so "0" is a 422.
 AppId = Annotated[int, BeforeValidator(reject_bool), Field(ge=1)]
 
+#: An entry of ``appids`` in the two prefill bodies: an ``AppId`` up to the
+#: limit of ``game_ids`` (Steam app ids have 32 bits). Without it a number
+#: beyond 64 bits reached the insert and overflowed there (API-APPID-MAX-1).
+PrefillAppId = Annotated[AppId, Field(le=MAX_UINT32)]
+
 
 # --------------------------------------------------------------------------
 # Game id, ``<launcher>:<id>`` (ADR-0034 §1)

@@ -37,7 +37,7 @@ from vault_api.auth import require_api_key
 from vault_api.deps import DbOpener, db_opener, get_cache_root, get_size_cache, request_now
 from vault_api.response_models import SteamGameOut
 from vault_api.sizes import SizeCache
-from vault_api.validation import AppId, GameId
+from vault_api.validation import GameId, PrefillAppId
 
 router = APIRouter(dependencies=[Depends(require_api_key)], tags=["jobs"])
 
@@ -54,8 +54,8 @@ class PrefillRequest(BaseModel):
     #: At least one game id in the full form, ``steam:570``. Parsed to the
     #: Steam app id.
     game_ids: Annotated[list[GameId], Field(min_length=1)] | None = None
-    #: The Steam-only form: at least one app id; each must be >= 1.
-    appids: Annotated[list[AppId], Field(min_length=1)] | None = None
+    #: The Steam-only form: at least one app id; each from 1 to 4294967295.
+    appids: Annotated[list[PrefillAppId], Field(min_length=1)] | None = None
 
     @model_validator(mode="after")
     def _exactly_one_list(self) -> PrefillRequest:

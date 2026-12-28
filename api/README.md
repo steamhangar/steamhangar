@@ -80,6 +80,7 @@ api/
 │   │                     #   default since WP UPD-1 (=off opts out); sends
 │   │                     #   cached app ids outside the LAN
 │   ├── validation.py     # shared request types (AppId, GameId, GameRef), game id parser/formatter
+│   ├── validation_errors.py # the 422 answer, also for input JSON cannot repeat (NaN, lone surrogates)
 │   ├── response_models.py # base classes that add game_id (ADR-0034)
 │   ├── webui.py          # static serving + SPA fallback for web/ (WP 4a.1)
 │   └── routers/
@@ -367,7 +368,7 @@ startup error rather than a soft "no data": unset or empty means the default
 is refused, so a typo can neither look like it worked nor silently mean "off". Once the
 oracle is running, every failure it can have is soft — see below.
 
-## Database schema (v28)
+## Database schema (v37)
 
 Created idempotently at startup by `vault_api/db.py::init_db` (safe to call
 on every process start — uses `CREATE TABLE IF NOT EXISTS` and only seeds
@@ -376,9 +377,9 @@ on every process start — uses `CREATE TABLE IF NOT EXISTS` and only seeds
 | Table            | Columns                                                                                   | Purpose |
 |------------------|--------------------------------------------------------------------------------------------|---------|
 | `schema_version` | `version`                                                                                   | Single-row marker for future migrations |
-| `apps`           | `appid` (PK), `name`, `status`, `last_prefill_at`, `last_manifest_check`, `needs_force`     | One row per tracked Steam app. `needs_force` (**v5**, WP 3.4) is ADR-0006 decision 2's per-app flag — see "needs_force" below |
+| `apps`           | `appid` (PK), `name`, `status`, `last_prefill_at`, `last_manifest_check`, `needs_force`, `launcher` | One row per tracked Steam app. `needs_force` (**v5**, WP 3.4) is ADR-0006 decision 2's per-app flag — see "needs_force" below. `launcher` (**v37**, WP LP-4, ADR-0034): always `steam`, not used by any code yet |
 | `depot_app_map`  | `depotid`, `appid`, PK `(depotid, appid)`                                                   | Depot→app mapping; a depot can map to multiple apps (shared depots, plan §4) |
-| `jobs`           | `id` (PK autoincrement), `appid`, `type`, `status`, `created_at`, `started_at`, `finished_at`, `log_excerpt`, `updated`, `up_to_date`, `summary_parse_ok`, `gc_execute`, `paused_at`, `stop_request`, `run_use_force`, `run_before_json`, `run_claimed_by`, `run_claimed_at`, `run_heartbeat_at`, `run_completed_at`, `run_result_json` | Prefill/GC job queue (plan §3, §6). `updated`/`up_to_date`/`summary_parse_ok` (**v4**, WP 3.3) are SteamPrefill's own summary-table counters — see "Job outcome honesty" above. `gc_execute` (**v7**, WP 3.8) is the GC dry-run/execute bit: `NULL` for every non-GC job, `0` = report only, `1` = delete — see "Garbage collection" below. `paused_at`/`stop_request` (**v8**, WP 3.12) are job control: when the job was last suspended, and the operator's pending `cancel`/`pause` request against a *running* job — see "Job control" below. The seven `run_*` columns (**v15**, WP S-1, ADR-0012) are queue-mode's job hand-off to a separate `prefill_runner` process — `NULL` for every job that never goes through queue mode (any GC job, any prefill job run in the default `subprocess` mode). See "Queue mode" below |
+| `jobs`           | `id` (PK autoincrement), `appid`, `type`, `status`, `created_at`, `started_at`, `finished_at`, `log_excerpt`, `updated`, `up_to_date`, `summary_parse_ok`, `gc_execute`, `paused_at`, `stop_request`, `run_use_force`, `run_before_json`, `run_claimed_by`, `run_claimed_at`, `run_heartbeat_at`, `run_completed_at`, `run_result_json`, `launcher` | Prefill/GC job queue (plan §3, §6). `updated`/`up_to_date`/`summary_parse_ok` (**v4**, WP 3.3) are SteamPrefill's own summary-table counters — see "Job outcome honesty" above. `gc_execute` (**v7**, WP 3.8) is the GC dry-run/execute bit: `NULL` for every non-GC job, `0` = report only, `1` = delete — see "Garbage collection" below. `paused_at`/`stop_request` (**v8**, WP 3.12) are job control: when the job was last suspended, and the operator's pending `cancel`/`pause` request against a *running* job — see "Job control" below. The seven `run_*` columns (**v15**, WP S-1, ADR-0012) are queue-mode's job hand-off to a separate `prefill_runner` process — `NULL` for every job that never goes through queue mode (any GC job, any prefill job run in the default `subprocess` mode). See "Queue mode" below. `launcher` (**v37**, WP LP-4): as in `apps` |
 | `agent_reports`  | `client_id`, `reported_at`, `appids` (JSON array of ints), `source_addr`, `agent_version`, `report_interval_seconds`, `local_addrs`, `app_states` | One row per agent report — a full installed-app-ID snapshot at that timestamp (ADR-0002: the agent is stateless/dumb, always reports the complete list). vault-api derives additions/removals by diffing the two most recent rows per `client_id`. `source_addr` (**v9**, WP 3.11) is the address the report arrived FROM — the only key correlating a `client_id` with the event log's addresses; `NULL` for pre-v9 rows, which is why such a client is never `bypass_suspected`. `agent_version` / `report_interval_seconds` (**v17**, WP AGENT-FEAT-1) are what the agent said about itself in that report; `NULL` = it did not say. See "Agent presence" below. `local_addrs` (**v24**, WP AGENT-ADDR-1, per-column-guarded `ALTER`) is a JSON array of the LAN addresses the agent stated for itself; `NULL` = it stated none. Correlation prefers it over `source_addr` — see "Agent LAN addresses" below |
 | `depot_manifests` | `appid`, `containing_appid`, `depotid`, `manifestid` (TEXT), `chunk_count`, `total_bytes`, `recorded_at`, `source`, `first_seen_at`, `manifest_changed_at`, `observation_count`, PK `(appid, depotid)` | **Latest**-known manifest state per (app, depot) — WP 3.2, ADR-0006 decision 3. `first_seen_at`/`manifest_changed_at`/`observation_count` (**v14**, WP 4h.1) are the change-frequency bookkeeping — see "Manifest ingestion" and "Change frequency" below |
 | `oracle_app_state` | `appid` (PK), `buildid`, `checked_at`, `source`, `depot_count`, `branch_count`, `app_type`, `parent_appid`, `name` | **v10**, WP 3.9. One row per app the manifest oracle has been asked about: when, by which oracle (`source` provenance), and what it said the public build id is. `app_type` / `parent_appid` / `name` (**v22**, WP TOOL-APPS-2a, per-column-guarded `ALTER`) are its `common.type` (mapped onto the app-type vocabulary), `common.parent` and `common.name` (plain text, capped); `NULL` when absent and on every pre-v22 row. Display data only. See "Manifest oracle" and "Content packages" below |
@@ -586,6 +587,18 @@ re-check; `attempts` is untouched). Covered by
 `tests/test_tool_apps_2a_classification.py::test_upgrade_to_v22_adds_schema_and_resets_cover_checks_once`
 (from v20 and from v21, and not again on a later start).
 
+**v36 → v37 (WP LP-4, ADR-0034 §8)** adds `launcher TEXT NOT NULL DEFAULT
+'steam'` to `apps` and `jobs`, a preparation for other launchers. No code reads
+or writes it; both tables still identify a game by its Steam app id, so no
+other value may be stored. The `jobs` column goes through
+`db._add_missing_job_columns`; `db._add_missing_app_columns`, which used to run
+only below v5, now runs on every existing database as well. Both are guarded
+per column, so a repeated start changes nothing and an interrupted upgrade
+continues on the next start. An older vault-api refuses the upgraded file:
+going back needs the database backup from before the upgrade. Covered by
+`tests/test_lp_4_launcher_column.py`, which upgrades a filled v36 database
+built from `tests/schema_v36.sql`.
+
 **Ordering fix (WP 1.5 carry-over from the WP 1.4 review):** `init_db` now
 creates only the `schema_version` table, reads the stored version, and checks
 the downgrade guard *before* running the rest of `_DDL` — previously the full
@@ -776,8 +789,8 @@ the tool-app refusal are the same.
 - An explicit `null` counts as not given. Both lists, or neither, is a `422`;
   so is an empty list. One bad entry refuses the whole request.
 - `game_ids` holds strings in the full form only: `"570"` and `570` are
-  refused. `appids` is unchanged (numeric strings are accepted, no upper
-  limit).
+  refused. `appids` takes numbers from 1 to 4294967295, numeric strings
+  included.
 
 **Paths.** `GET /v1/games/{appid}`, `DELETE /v1/cache/{appid}`, its
 `delete-plan`, `gc` and `repair` take `steam:570` or `570`. `steam%3A570` is
@@ -794,6 +807,7 @@ either form, mixed or not; `steam:570,570` is one member.
 | Malformed id in a path or in `game_ids` | `422`, `detail[].type` = `game_id_invalid` |
 | Well-formed id of a launcher other than `steam` | `422`, `detail[].type` = `game_id_launcher` |
 | `game_ids` and `appids`: both or neither | `422`, `detail[].type` = `game_ids_or_appids` |
+| `appids` entry above 4294967295 | `422`, `detail[].type` = `less_than_equal` |
 | Bad entry in `members` | `422` with a string `detail` |
 
 If a body has several faults, the bad entries, empty lists and unknown fields

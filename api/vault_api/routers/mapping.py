@@ -40,7 +40,8 @@ class MappingUpsertRequest(BaseModel):
     # otherwise sit in the table permanently (no delete-by-appid exists
     # yet — WP 1.3 review, should-fix). The shared ``AppId`` type (WP 2.4
     # review) adds the bool rejection and keeps this endpoint's coercion
-    # semantics identical to /v1/prefill's and /v1/agent/installed's — three
+    # semantics identical to /v1/prefill's (which adds an upper limit) and
+    # /v1/agent/installed's — three
     # separate `Annotated[int, Field(ge=1)]` declarations were identical by
     # coincidence, not by construction.
     appid: AppId
