@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/design/logo/1-arch-ship/header-dark.svg">
+  <img alt="GameHangar: self-hosted LAN cache for your games" src="docs/design/logo/1-arch-ship/header-light.svg">
+</picture>
+
 # SteamHangar
 
 A self-hosted, Docker-first Steam LAN download cache with **true per-game

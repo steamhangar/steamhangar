@@ -89,6 +89,29 @@ into a group with `scaleX` and `scaleY` 1.75, `translateX` 26, `translateY`
 (radius 33). The monochrome layer uses the path of `icon-mono.svg` with the
 same group.
 
+## Swapping the logo (LOGO-2)
+
+Proposal 1 is built in. No code changes for another pick, only these files:
+
+| Place | File | Source in the picked folder |
+| --- | --- | --- |
+| Browser tab | `web/img/icon.svg` | `icon.svg`, copied |
+| Web top bar and onboarding | `web/img/icon-dark.svg` | `icon-dark.svg`, copied |
+| Android launcher | `ic_launcher_foreground.xml` | paths and colours of `icon-dark.svg` |
+| Android themed icon | `ic_launcher_monochrome.xml` | paths of `icon-mono.svg`, white |
+| Android notification | `ic_notification.xml` | paths of `icon-mono.svg`, white |
+| Repo README | the two paths in the header of `README.md` | `header-light.svg`, `header-dark.svg` |
+
+The Android files are in `app/app/src/main/res/drawable/`. Work out a new scale
+and translate for the launcher group (safe circle: radius 33 around 54,54) and
+add `android:fillType="evenOdd"` where the SVG has `fill-rule="evenodd"`.
+`api/tests/test_rn2_8_logo.py` fails while the places show different proposals.
+Then record the web goldens again; no app golden shows the logo.
+
+There is no PNG favicon: current Chrome, Edge, Firefox and Safari show the SVG,
+an older browser shows its default icon, and a raster would be one more file to
+keep in step.
+
 ## Contrast
 
 Measured from pixels rendered in Chromium. The floor is 3:1 for icon shapes

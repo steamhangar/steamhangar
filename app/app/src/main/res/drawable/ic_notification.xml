@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Status bar icon: the path of docs/design/logo/1-arch-ship/icon-mono.svg, white
+  on transparent, with a small margin in the 24dp slot.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="36"
+    android:viewportHeight="36">
+    <group
+        android:translateX="2"
+        android:translateY="2">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M0 28V20A16 16 0 0 1 32 20V28H28V20A12 12 0 0 0 4 20V28ZM14 12H18V16H20V20H22V18H24V26H22V24H18V26H14V24H10V26H8V18H10V20H12V16H14Z" />
+    </group>
+</vector>

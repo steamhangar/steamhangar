@@ -94,6 +94,17 @@ def test_js_module_served_with_correct_mime_type(client: TestClient) -> None:
     assert "javascript" in response.headers["content-type"]
 
 
+@pytest.mark.parametrize("path", ["/img/icon.svg", "/img/icon-dark.svg"])
+def test_logo_served_as_svg_with_asset_cache_control(client: TestClient, path: str) -> None:
+    # RN2-8. The type matters: with `nosniff` a browser shows no SVG that
+    # arrives as anything else.
+    response = client.get(path)
+    assert response.status_code == 200
+    assert response.headers["content-type"].split(";")[0] == "image/svg+xml"
+    assert "max-age" in response.headers.get("cache-control", "")
+    assert response.text.startswith("<svg ")
+
+
 def test_direct_index_html_request_also_gets_no_cache(client: TestClient) -> None:
     # Reached via the same handler as "/", registered separately by exact
     # path — both must agree on the header.
@@ -221,7 +232,7 @@ def test_docs_and_openapi_stay_disabled_with_web_ui_mounted(client: TestClient) 
 
 # ---------------------------------------------------------------------------
 # Path traversal — StaticFiles' own commonpath guard (starlette) protects
-# the /css and /js mounts; everything else has no matching route at all, so
+# the /css, /js and /img mounts; everything else has no matching route at all, so
 # no filesystem access can happen regardless of the path shape.
 # ---------------------------------------------------------------------------
 
@@ -237,6 +248,7 @@ def test_docs_and_openapi_stay_disabled_with_web_ui_mounted(client: TestClient) 
         "/js/%2e%2e%2f%2e%2e%2fvault_api%2fconfig.py",
         "/.git/config",
         "/css/.git/config",
+        "/img/%2e%2e/%2e%2e/vault_api/config.py",
     ],
 )
 def test_path_traversal_attempts_return_404(client: TestClient, path: str) -> None:
@@ -323,8 +335,8 @@ def test_missing_web_dir_still_keeps_v1_auth_and_404_semantics(tmp_path) -> None
 
 def _webui_route_indices(app) -> list[int]:
     """Indices in app.routes contributed by mount_web_ui (view/index routes
-    and the /css, /js mounts)."""
-    webui_paths = {"/", "/index.html", "/css", "/js"}
+    and the /css, /js, /img mounts)."""
+    webui_paths = {"/", "/index.html", "/css", "/js", "/img"}
     for view in webui._SPA_ROUTES:
         webui_paths.add(f"/{view}")
         webui_paths.add(f"/{view}/{{rest:path}}")

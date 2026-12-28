@@ -28,6 +28,7 @@
   font-weight:700;
   font-size:16px;
 }
+.brand-mark{ display:block; flex:none; width:24px; height:24px; }
 
 /* ---------- view area ---------- */
 .view-root{
@@ -674,11 +675,7 @@ input.inp.txt:disabled{ opacity:.55; }
 .onb.gone{ opacity:0; transform:scale(1.04); pointer-events:none; }
 body.onboarding .nav{ display:none; }
 .onbhead{ display:flex; align-items:center; gap:11px; flex:none; }
-.mark{
-  width:40px; height:40px; border-radius:var(--r-m); display:grid; place-items:center; flex:none;
-  background:linear-gradient(150deg,color-mix(in srgb, var(--accent) 22%, transparent),color-mix(in srgb, var(--accent) 5%, transparent));
-  box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); color:var(--accent);
-}
+.mark{ display:block; flex:none; width:36px; height:36px; }
 .wordmark{ font-size:15px; font-weight:700; letter-spacing:-.2px; }
 .stepnum{ font-size:var(--fs-1); color:var(--dim-2); font-weight:500; margin-top:2px; }
 /* Onboarding progress (DESIGN-NITS-1, audit D-16): the fill is always
@@ -748,7 +745,9 @@ body.onboarding .nav{ display:none; }
    already own the name, same convention as every prior Phase 4a view.
    ============================================================ */
 
-.topbar{ justify-content:space-between; }
+/* The name takes the free space, so mark and name stay together on the left
+   and the bell on the right (RN2-8). */
+.topbar .brand{ margin-right:auto; }
 .topbar .iconbtn{ position:relative; }
 
 .npip{

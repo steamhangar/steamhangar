@@ -91,12 +91,10 @@ class AndroidNotificationPoster(
         )
 
         val notification = NotificationCompat.Builder(context, channel.id)
-            // Vault-shield silhouette, already shipped for the adaptive
-            // launcher icon's monochrome layer (WP 4b.1) -- pure white on
-            // transparent, exactly the shape an Android status-bar icon
-            // needs. Not a purpose-built notification asset; revisit in the
-            // WP 4b.9 release-art pass if a dedicated glyph is wanted.
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            // The logo mark, white on transparent (RN2-8). Not the launcher's
+            // monochrome layer: its adaptive-icon margin would leave the mark
+            // at about half of the 24dp slot.
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(body)
             .setAutoCancel(true)
