@@ -46,7 +46,7 @@ id        = [A-Za-z0-9._-]{1,128}
   `[1-9][0-9]{0,9}` and at most 4294967295 (`MAX_UINT32`,
   `api:agent_reports.py:76`). So `steam:0570`, `steam:0`, `Steam:570` and
   `steam:+570` are refused; every game has one spelling.
-- Reserved, never a launcher name: `depot` (see section 7).
+- Reserved, never a launcher name: `depot` and `tmp` (see section 7).
 - `game_id` is never used as a file or folder name: the colon is not allowed
   on Windows, and `.` and `..` are valid ids.
 
@@ -124,6 +124,12 @@ after `model_copy`. The plain delete answer therefore gains exactly one field.
 The test walks the response models of all routes, nested ones included: a
 model with `appid` has `game_id`, one with `parent_appid` has
 `parent_game_id`, except an allowlist equal to the "no" rows above.
+`PreviewDlcDepotOut` has only `dlcappid`, so the walk does not meet it and it
+is not in the allowlist; a second assertion pins that no other model has a single
+app id under another name (lists are in the table above).
+The walk must resolve forward references
+(`LoadingSourceOut.apps` names `LoadingAppOut` before it is defined): read the
+types from pydantic's `model_fields`, not from the raw annotations.
 
 ### 3. Request bodies
 
@@ -140,7 +146,9 @@ model with `appid` has `game_id`, one with `parent_appid` has
 - `game_ids` holds JSON strings in the full form. `"570"` and `570` in it are
   refused.
 - `appids` keeps its type `AppId` (`api:validation.py`) unchanged, including
-  numeric strings and no upper limit.
+  numeric strings and no upper limit. An id above 4294967295 sent there can
+  therefore still get a row whose `game_id` the paths refuse. Accepted: no
+  real Steam id is affected.
 - One bad entry refuses the whole request; nothing is queued. Order,
   duplicates, dedupe and the tool-app refusal are the same for both forms, so
   equal ids give equal answers.
@@ -173,7 +181,10 @@ name `appid` in code (it is part of the 422 body, `loc`).
 - **`members`** (`routers:cache.py`, `_parse_members`): each comma-separated
   entry may have either form, mixed or not; `steam:570,570` is one member. The
   comma is not in the grammar. The entry limit and the comparison with the
-  server's own set are unchanged.
+  server's own set are unchanged. The web's `URLSearchParams` writes the colon
+  as `%3A`; the largest possible list (1024 entries) is then a URL of about
+  21.5 KB instead of 13 KB, which the server accepts (checked), so the client
+  needs no special encoding. Real groups are far smaller.
 
 *For LP-3:* a `BeforeValidator` on an `int` path parameter does this and
 leaves the handlers alone (checked: all three spellings reach the handler as
@@ -193,7 +204,9 @@ leaves the handlers alone (checked: all three spellings reach the handler as
 Well-formed means that the general grammar of section 1 matches; `steam:abc`
 is `game_id_invalid`. A non-string in `game_ids` may keep pydantic's own type.
 Clients decide by the status code; the type is for logs and tests. Existing
-`detail` texts stay.
+`detail` texts stay, except the two that describe the `members` format
+(`routers:cache.py:281` and `:294`): they name both forms and
+`members[].game_id`.
 
 Some odd inputs change, none sent by our clients:
 
@@ -224,7 +237,9 @@ agent does not change.
   `/vault/cache/<launcher>/`, never below `depot/`. GC and the event sweep
   only accept `depot/<id>/chunk/` (`api:gc.py`, `api:event_sweep.py`), so a
   sibling folder is safe from them. This is why `depot` can never be a
-  launcher name. Steam content stays in `depot/`; `/vault/cache/steam/` is not
+  launcher name; `tmp` cannot either, because vault-core answers 404 for
+  everything below `/tmp/` (`core/docker/nginx.conf.template:892`). Steam
+  content stays in `depot/`; `/vault/cache/steam/` is not
   used. The total in `GET /v1/cache/summary` counts depots only
   (`api:sizes.py:501`), so the package that adds a sibling must also count it.
 - **Front door.** vault-core stays the only listener on :80 and :443 of the
@@ -241,7 +256,9 @@ new files and as a guarded `ALTER TABLE ... ADD COLUMN` for existing ones.
 - **Number:** 37 today (`SCHEMA_VERSION = 36`, `api:db.py:352`); LP-4 takes
   the next free one when it is merged.
 - **`jobs`:** one entry in `_POST_V1_JOB_COLUMNS`; that step already runs on
-  every existing database.
+  every existing database. The docstring of `_add_missing_job_columns` says
+  that all added columns are nullable without a default (`api:db.py:1413`);
+  that is no longer true and LP-4 corrects it.
 - **`apps`:** `_add_missing_app_columns` runs only for files below version 5
   (`api:db.py`, `init_db`). It must run on every existing database, like the
   `jobs` step. A guard per column makes a repeated start a no-op.
@@ -265,8 +282,9 @@ then no code may write a value other than `steam`.
 **Rollback.** An older server refuses the newer file (downgrade guard in
 `init_db`), so going back needs the database backup from before the upgrade;
 everything recorded since is lost. Cache files are not touched. LP-2 and LP-3
-alone need no backup. Clients need nothing: an older app works against
-v0.2.0, the new app against 0.1.x.
+alone need no backup. An older app works against v0.2.0, the new app against
+0.1.x. A web tab left open across a rollback still sends `game_ids` and
+`steam:` paths; the older server answers 422 until the page is reloaded.
 
 ### 9. Clients
 
@@ -275,7 +293,20 @@ v0.2.0, the new app against 0.1.x.
 `views/downloads.js` do today with `appid`). It sends `game_ids`, `steam:`
 paths via `encodeURIComponent`, and `members` from `members[].game_id`. The
 helper `steam:<appid>` is only for data of Steam functions (owned games) and
-the number lists of section 2. Demo data carries `game_id`.
+the number lists of section 2. Demo data carries `game_id`. Two places need
+more than a renamed key:
+
+- **Stored ids.** `steamvault.updateCheckDueSeen` in `localStorage` holds app
+  ids as integers (`web/js/components/notifications.js:54-67`), and the reader
+  drops everything that is not an integer. The key stays. The reader accepts
+  strings and turns stored integers into `steam:<n>`; the two numeric sorts in
+  `web/js/lib/notification-log.js:242` and `:255` become string sorts. Without
+  this, the "update check due" entry shows as unread again after every reload.
+  An older web after a rollback drops the strings and shows it as unread once.
+  No other stored value of the web holds game ids.
+- **Integer checks.** `parentAppidOf` (`web/js/lib/content-groups.js:31`)
+  returns null for anything but an integer. It must read `parent_game_id`, or
+  all grouping silently disappears.
 
 **Android (LP-6, LP-7).** 0.1.x servers send no `game_id`:
 
