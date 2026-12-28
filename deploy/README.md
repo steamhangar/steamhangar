@@ -736,14 +736,30 @@ Back up the two small volumes, always before an upgrade. Run the commands in
 `deploy/`. vault-api and vault-runner are stopped first, so that nothing
 writes to the database while it is copied.
 
-The volume names start with the compose project name: `gamehangar`, or the
-`COMPOSE_PROJECT_NAME` in your `.env` if you set one, as every server installed
-before 0.2.0 does. Look up yours with `docker volume ls --filter name=vault-db`; if it is
-not `gamehangar_vault-db`, change both names in every command below and under
-"Restore". This matters: `docker run -v` creates a volume it does not find, and
-you would back up an empty one. The `docker volume inspect` line stops the
-command instead. If you start the stack with `-p <name>`, add the same
-`-p <name>` to every `docker compose` command here.
+**First find the right volume names.** They start with the compose project
+name of your real server. Ask for that name in both ways:
+
+```bash
+docker compose ls -a                    # the name of the server you use
+docker compose config | grep '^name:'   # the name the files in this folder give
+```
+
+Both must show the same name. If they differ, stop: `COMPOSE_PROJECT_NAME` is
+missing or wrong in `.env`. Correct it before the backup, see
+["0.2.0: keep your project name"](#020-keep-your-project-name). If the name is
+not `gamehangar`, change the part before `_vault-` in every command below and
+under "Restore"; every server installed before 0.2.0 has another name.
+
+Do not pick the name from `docker volume ls`. Two hits for `vault-db` there
+mean that a second, probably empty server was started once, for example by an
+upgrade without the project name. A backup of the wrong one ends without an
+error and holds an unused database. So compare the name in the commands with
+the two lines above before you run them.
+
+`docker run -v` creates a volume it does not find, and you would back up an
+empty one; the `docker volume inspect` line stops the command instead. If you
+start the stack with `-p <name>`, add the same `-p <name>` to every
+`docker compose` command here.
 
 <!-- verify-stack.sh step 6m runs this block as it stands: backup -->
 ```bash
@@ -779,6 +795,10 @@ An older vault-api refuses a database that a newer one has upgraded, so going
 back means restoring the backup from before the upgrade. Everything the server
 recorded after that backup is lost; the cache itself stays. Only the database
 is restored, the Steam login stays as it is now.
+
+Check the volume name first, as described under [Back up](#back-up): with the
+name of an unused second server the command ends without an error, but your real
+database stays as it was.
 
 Put the backup file in `deploy/`, set its name in the first line, and run:
 
@@ -1469,12 +1489,20 @@ browsing-metadata-level history for every device. See `dns/README.md`
 
 ## Upgrading
 
+Coming from a version before 0.2.0? Do
+["0.2.0: keep your project name"](#020-keep-your-project-name) first.
+
 Running the published images (the Quickstart default):
 
 ```bash
 cd deploy
 git pull                          # picks up compose.yaml/.env.example changes
-docker compose config | grep '^name:'   # must be the name `docker compose ls` shows; if not, stop
+docker compose config | grep '^name:'   # must be the name `docker compose ls` shows
+```
+
+If it is another name, stop. Otherwise go on:
+
+```bash
 docker compose pull               # fetches the release VAULT_IMAGE_TAG now resolves to
 docker compose up -d              # recreates only the containers whose image changed
 ```
@@ -1486,7 +1514,10 @@ must be bumped by hand. Building locally instead:
 ```bash
 cd deploy
 git pull
-docker compose config | grep '^name:'   # same check
+docker compose config | grep '^name:'   # same check, stop if it is another name
+```
+
+```bash
 docker compose up -d --build
 ```
 
@@ -1497,7 +1528,8 @@ of all volume, network and container names, so a server installed before 0.2.0
 has to keep the name it already uses. No data is moved. In this order:
 
 1. While the server still runs, look up its project name: `docker compose ls`.
-2. [Back up](#back-up) the database, and copy `.env`.
+2. [Back up](#back-up) the database, and copy `.env`. If the new `compose.yaml`
+   is already there, add the line from step 3 first.
 3. Take the new `compose.yaml` and add one line to `deploy/.env`, with the name
    from step 1 if yours is another one:
 
@@ -1523,11 +1555,19 @@ alone deletes nothing in the cache. But if `VAULT_CACHE_PATH` is set, the empty
 server works on your real cache folder:
 
 - **Do not sign in to Steam and do not prefill there.** After a new sign-in the
-  automatic cleanup runs with default settings and an empty database. It does
-  not know the settings you made in the web UI or which builds your other games
-  need, and can delete older builds that your real server would have kept.
+  automatic cleanup runs there with an empty database: settings made in the web
+  interface are gone (values in `.env` still apply), and it does not know which
+  builds your other games need. It can delete older builds that your
+  real server would have kept.
 - Go back: `docker compose down` (**never with `-v`**), add the line, repeat the
-  check, then `docker compose up -d`.
+  check, then `docker compose up -d`. If you started with a profile, give `down`
+  the same one, for example `docker compose --profile dns down`.
+- The empty volumes `gamehangar_vault-db`, `gamehangar_vault-steamprefill` and
+  others stay behind. Never use them for a backup or a restore; the prefilled
+  commands under [Back up](#back-up) name exactly these. You can leave them. If
+  you want to remove them, first run the check again: only when it prints your
+  old name, delete them one by one with `docker volume rm <name>`. No `prune`,
+  no `down -v`: both can hit the wrong volumes.
 - The empty server also reads the event log in the cache folder and may cut it
   once it is large, so a few requests can be missing from your real server's
   statistics.

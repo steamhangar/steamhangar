@@ -45,6 +45,9 @@ set -u
 # VAULT_RESOLVER (WP CORE-FEAT-1c): section 10 points it at a fake resolver
 # through the env file; a caller's export would win over that line.
 unset TZ VAULT_SCHEDULE_WINDOW VAULT_UPSTREAM_RATE VAULT_UPSTREAM_RATE_WINDOW VAULT_UPSTREAM_POOL_HOSTS VAULT_UPSTREAM_EDGE VAULT_UPSTREAM_MAX_CONNS VAULT_PREFILL_MAX_THREADS VAULT_EGRESS_SUBNET VAULT_RESOLVER VAULT_TLS_PASSTHROUGH VAULT_TLS_CLIENT_MAX_CONNS VAULT_TLS_MAX_CONNS VAULT_TLS_BIND VAULT_TLS_PORT
+# WP RN2-9: a real stack's project name, compose file, profiles or cache folder
+# exported in the calling shell must not reach this run either.
+unset COMPOSE_PROJECT_NAME COMPOSE_FILE COMPOSE_PROFILES VAULT_CACHE_PATH
 
 # --- where things are --------------------------------------------------------
 script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
@@ -2637,6 +2640,9 @@ BR_SHA_RESTORE=e0ad5ed23beb7c50739b153d5ae3ff1c95eaf3bd58fc7bc6dbd734a6f1a8f1b1
 # but this run's project. Allowlist: the exact docker commands below, with this
 # project and this prefix, are cut out; what is left must not name docker, a
 # project, a volume or a mount. The old and the new product name both count.
+# It catches mistakes in plain docker commands. It does not judge commands on
+# the host itself (rm, tar) or names put together at run time: the SHA-256 pin
+# and a person reading the block stay the real lock.
 br_stray() {
     BR_COMPOSE="docker compose --env-file '$env_file' -f '$compose_file' -p '$PROJECT' stop vault-api vault-runner " \
         awk -v p="$2" '
@@ -2655,7 +2661,7 @@ br_stray() {
             cut("docker run --rm -v " p "_vault-db:/data ")
             cut("-v " p "_vault-steamprefill:/cfg:ro ")
             cut("-v \"$PWD:/backup:ro\" ")
-            if (tolower(line) ~ /docker|compose|(game|steam)hangar|_vault-|volume|--|(^|[^a-z0-9])-v/) print
+            if (tolower(line) ~ /docker|compose|(game|steam)hangar|_vault-|volume|--|(^|[^a-z0-9])-[a-z0-9]*v/) print
         }' "$1"
 }
 # br_block <name> <volume prefix> [backup file]: write the README block marked

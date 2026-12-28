@@ -128,8 +128,8 @@ RN2-9, this section first said "nothing is lost":
   because the Steam login is in a volume of its own that is empty too.
 - With `VAULT_CACHE_PATH` the empty server works on the real cache folder.
   **Nobody may sign in to Steam or prefill there:** after a new sign-in,
-  automatic GC runs with default settings (what was set in the web UI is gone)
-  and without the other games' manifest records, and can delete older builds
+  automatic GC runs without the settings made in the web interface (values in
+  `.env` still apply) and without the other games' manifest records, and can delete older builds
   the real server would have kept.
 - Way back: `down` (never with `-v`), add the line, `up -d`.
 - Side effect: the empty server reads the event log from the start and may

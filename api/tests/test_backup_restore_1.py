@@ -294,6 +294,9 @@ STOP = "docker compose stop vault-api vault-runner"
         (STOP, f"docker stop gamehangar-vault-api-1; {STOP}"),
         ("docker run --rm", "docker run --rm -v /srv:/srv"),
         ("docker run --rm", "docker run --rm --volumes-from x"),
+        ("alpine:", "-v /srv:/srv alpine:"),
+        ("alpine:", "-iv /srv:/srv alpine:"),
+        ("alpine:", "-itv/srv:/srv alpine:"),
         ("docker volume inspect", "docker volume rm"),
     ],
 )
@@ -321,6 +324,11 @@ def test_step_6m_checks_both_blocks_before_it_runs_anything() -> None:
     # A refusal ends the run; it is not one failed check among many.
     assert check < step.index("br_put 9") and check < step.index("br_run ")
     assert "exit 2" in _shell_function("fatal")
+
+
+def test_the_callers_compose_variables_are_dropped_at_the_start() -> None:
+    line = "\nunset COMPOSE_PROJECT_NAME COMPOSE_FILE COMPOSE_PROFILES VAULT_CACHE_PATH\n"
+    assert VERIFY.index(line) < VERIFY.index("\nPROJECT=")
 
 
 def test_step_6m_ignores_the_callers_compose_variables() -> None:

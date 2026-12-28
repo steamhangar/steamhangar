@@ -59,9 +59,13 @@ def test_the_guides_name_the_check_and_the_way_back(text: str) -> None:
     assert re.search(r"docker compose down` \(\**never with", flat)
 
 
-def test_every_upgrade_block_checks_the_name_before_up() -> None:
+def test_every_upgrade_block_ends_with_the_check_and_up_comes_after_it() -> None:
+    """Pasted in one go, a block must not run ``up`` right after the check."""
     section = README.split("\n## Upgrading\n")[1].split("\n## ")[0]
-    blocks = [b for b in re.findall(r"```bash\n(.*?)```", section, re.S) if "git pull" in b]
-    assert len(blocks) == 2
-    for block in blocks:
-        assert block.index("git pull") < block.index(CHECK) < block.index("docker compose up")
+    blocks = re.findall(r"^```bash\n(.*?)^```", section, re.M | re.S)
+    checks = [i for i, block in enumerate(blocks) if "git pull" in block]
+    assert len(checks) == 2
+    for i in checks:
+        assert CHECK in blocks[i].splitlines()[-1]
+        assert "docker compose up" not in blocks[i]
+        assert "docker compose up" in blocks[i + 1]
