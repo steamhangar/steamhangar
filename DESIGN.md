@@ -1,4 +1,4 @@
-# SteamHangar design rules
+# GameHangar design rules
 
 How the web UI (`web/`) and the Android app (`app/`) look and move: roles
 and rules; the values live in the token files and are checked by tests.

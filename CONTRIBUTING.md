@@ -1,6 +1,6 @@
-# Contributing to SteamHangar
+# Contributing to GameHangar
 
-SteamHangar is a self-hosted Steam game cache with true per-game management —
+GameHangar is a self-hosted Steam game cache with true per-game management —
 see [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) for the full vision,
 architecture, and phase plan, and [`docs/adr/`](docs/adr) for the binding
 architecture decisions (ADRs) that plan builds on. **Read the plan before your
@@ -148,7 +148,7 @@ as normal issues — see the bug report template.
 
 ## License
 
-SteamHangar is licensed under [Apache-2.0](LICENSE). By submitting a
+GameHangar is licensed under [Apache-2.0](LICENSE). By submitting a
 contribution, you agree it is licensed under the same terms
 (inbound = outbound) — there is no separate Contributor License Agreement
 (CLA) to sign.

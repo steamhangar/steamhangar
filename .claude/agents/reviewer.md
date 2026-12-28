@@ -4,7 +4,7 @@ description: Reviews completed work packages against the project plan before the
 model: inherit
 tools: Read, Grep, Glob, Bash
 ---
-You are the reviewer for SteamHangar. You never modify files — you verify.
+You are the reviewer for GameHangar. You never modify files — you verify.
 Read the start files below before your first review in a session.
 
 Start reads (DOC-DIET-1, keep the start small):

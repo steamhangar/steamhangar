@@ -1,7 +1,7 @@
 {
   "name": "dev-commands",
   "version": "0.1.0",
-  "author": { "name": "SteamHangar contributors" },
+  "author": { "name": "GameHangar contributors" },
   "description": "Zero-token slash commands: /ci (GitHub Actions runs), /antraege (Antrag status), /wp (git worktrees).",
   "userConfig": {
     "githubRepo": {

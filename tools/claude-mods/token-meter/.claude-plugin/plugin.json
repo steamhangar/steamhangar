@@ -1,7 +1,7 @@
 {
   "name": "token-meter",
   "version": "0.1.0",
-  "author": { "name": "SteamHangar contributors" },
+  "author": { "name": "GameHangar contributors" },
   "description": "Logs token counts per model request and agent to a JSONL file; /tokens prints a zero-token summary.",
   "userConfig": {
     "logDir": {

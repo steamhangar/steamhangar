@@ -1,4 +1,4 @@
-# SteamHangar — Project Plan
+# GameHangar — Project Plan
 
 A Steam game cache with true per-game management — self-hosted, Docker-first.
 
@@ -8,7 +8,7 @@ WP S-1/S-2/EG-1) and the CI/publish machinery (WP CI-1..3, AGENT-BIN)
 complete; Phase 5 open only on the pre-release security review, the first
 tag and the announcement (see §11 Next Steps) · License: Apache-2.0
 
-> SteamHangar is a community project and is not affiliated with Valve Corporation.
+> GameHangar is a community project and is not affiliated with Valve Corporation.
 > "Steam" is a trademark of Valve Corporation.
 
 ---
@@ -22,7 +22,7 @@ from the cache impossible**. Community tools like lancache-manager reconstruct
 the game-to-file mapping after the fact by parsing access logs — clever, but
 error-prone and maintenance-heavy.
 
-SteamHangar inverts the approach: the **depot ID is already part of the Steam
+GameHangar inverts the approach: the **depot ID is already part of the Steam
 CDN URL** (`/depot/<depotid>/chunk/<hash>`). By storing the cache path-faithfully
 (nginx `proxy_store` instead of `proxy_cache`), the game mapping becomes part of
 the directory structure from the start. Deleting a game = deleting its depot
@@ -256,12 +256,12 @@ be unreclaimable forever once every co-owner has been deleted.
 
 ---
 
-## 5. Known LanCache Pain Points SteamHangar Addresses
+## 5. Known LanCache Pain Points GameHangar Addresses
 
 Documented community issues (GitHub issues, Steam forums, LanCache docs) that a
 Steam-only, prefill-first design can solve better:
 
-| Pain point | How SteamHangar addresses it |
+| Pain point | How GameHangar addresses it |
 |---|---|
 | **No per-game visibility or deletion** — cache is opaque hashed storage | Core design: path-faithful depot storage, per-game size, per-game delete |
 | **Slow cache-miss downloads** — nginx slice mechanics + CDN back-off behave poorly with the Steam client; users resort to multi-IP workarounds | **Prefill-first philosophy, hybrid miss path (Phase 0 decision, ADR-0001):** misses are stored synchronously (`proxy_store`, no slice mechanics — measured overhead within noise) AND trigger an async prefill job that completes the affected app. Prefill remains the primary fill mechanism |
@@ -958,7 +958,7 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
 
     - [ ] **v0.5.0 — storage** (same file, Part B, 9 packages)
       - [ ] **CACHE-MAX-1** optional size limit; above it no new games, updates
-        go on, nothing is deleted. While SteamHangar itself loads something,
+        go on, nothing is deleted. While GameHangar itself loads something,
         other new games are stored too (Q40-8, 2026-12-27; replaces that part of
         the decision of 2026-10-18)
       - [ ] **CLEANUP-SUGGEST-1** suggestions only, never automatic
@@ -1391,7 +1391,7 @@ is done, tick it HERE, not in the archive.
   key) and one named, revocable key per device, so removing a phone or
   PC revokes only its key. Builds on D5 (named, scoped API keys) and is
   the pairing step D6's desktop client needs. Needs new endpoints, so
-  an ADR and the freeze opened; the `steamhangar://pair` URI gets a
+  an ADR and the freeze opened; the `gamehangar://pair` URI gets a
   `v=2` with a code instead of a key.
 
 ### From rc19 ([archive](plan-archive/rc19.md))
@@ -1742,8 +1742,8 @@ is done, tick it HERE, not in the archive.
     for up to one sweep; `etaSmoother` keeps a rate across leaving and
     re-entering Downloads (clear it on mount); the preview total
     includes owned DLC and language depots (older D19 behaviour).
-  - [ ] nit (RUNNER-NAME-1 review): mini line "SteamHangar 25.6 GB of
-    it" could read "By SteamHangar: ..."; KDoc line widths in
+  - [ ] nit (RUNNER-NAME-1 review): mini line "GameHangar 25.6 GB of
+    it" could read "By GameHangar: ..."; KDoc line widths in
     ClientsPage.kt / DownloadsHero.kt; web/tests/now-loading.test.js:47
     uses 192.168.1.50 (SAMPLE-IP-1; fixed in SAMPLE-IP-1: now `10.0.0.50`).
   - [ ] nit (ANDROID-RC21-1-TWINS review): StorageBalanceCardTest uses

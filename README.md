@@ -1,10 +1,10 @@
-# SteamHangar
+# GameHangar
 
 A self-hosted, Docker-first Steam LAN download cache with **true per-game
 management** — see which game occupies how much space, and delete individual
 games from the cache. Built for homelab operators and LAN party organizers.
 
-> SteamHangar is a community project and is not affiliated with Valve
+> GameHangar is a community project and is not affiliated with Valve
 > Corporation. "Steam" is a trademark of Valve Corporation.
 
 ![The web interface's library view in demo mode: a bypass-detection banner, "120 owned · 79 on the cache", per-game size and status badges over placeholder gradient art, and a used/free disk footer](docs/img/web-library.png)
@@ -19,7 +19,7 @@ bypass-detection banner, and the used/free footer.*
 ## Why this exists
 
 - **The evening you only have two hours.** You want to play, and Steam wants
-  to download a 40 GB update first. By default, SteamHangar's scheduler
+  to download a 40 GB update first. By default, GameHangar's scheduler
   checks whatever the vault-agent on your gaming PCs last reported as
   installed, without forcing a full re-download — so by the time you sit
   down, an update that already shipped is often already sitting in the
@@ -63,7 +63,7 @@ bypass-detection banner, and the used/free footer.*
 
 [LanCache](https://lancache.net/) is the de-facto standard for LAN caching of
 game downloads across multiple services (Steam, Epic, Battle.net, ...), and
-it works well for that. SteamHangar is not a replacement or a "LanCache
+it works well for that. GameHangar is not a replacement or a "LanCache
 killer" — it is a **Steam-only, narrower alternative** that trades LanCache's
 multi-service breadth for one specific capability LanCache's design can't
 offer: because it stores cached files under a generic hashed cache key,
@@ -71,7 +71,7 @@ LanCache has no clean way to delete a single game from the cache. Community
 tools like `lancache-manager` work around this by parsing access logs after
 the fact.
 
-SteamHangar inverts the approach. The Steam content delivery network (CDN)
+GameHangar inverts the approach. The Steam content delivery network (CDN)
 already encodes the depot ID in the URL (`/depot/<depotid>/chunk/<hash>`), so
 storing the cache **path-faithfully** (nginx `proxy_store` instead of
 `proxy_cache`) makes the game-to-file mapping part of the directory structure
@@ -80,7 +80,7 @@ parsing, no key reconstruction, no heuristics.
 
 If you want to cache Epic, Battle.net, or Riot downloads too, use LanCache.
 If you only care about Steam and want per-game visibility and cleanup,
-SteamHangar is built for exactly that.
+GameHangar is built for exactly that.
 
 ## Architecture
 
@@ -161,7 +161,7 @@ Check the stack came up (export the key you just set so the curls below can use 
 export VAULT_API_KEY=<the value you put in deploy/.env>
 
 curl http://<server>/health                     # -> ok                (vault-core)
-curl -I http://<server>/lancache-heartbeat       # -> X-LanCache-Processed-By: steamhangar
+curl -I http://<server>/lancache-heartbeat       # -> X-LanCache-Processed-By: gamehangar
 curl http://<server>:8080/v1/health              # -> {"status":"ok"}  (vault-api)
 curl -H "X-Api-Key: $VAULT_API_KEY" http://<server>:8080/v1/games
 ```
@@ -298,7 +298,7 @@ home" promise, made visible.*
 
 ## Your keys, and where they stop
 
-Three separate secrets are involved in running SteamHangar, and each one is
+Three separate secrets are involved in running GameHangar, and each one is
 contained a different way.
 
 **1. The Steam Web API key.** This key powers the library/cover-art lookup
@@ -346,9 +346,10 @@ shared secret, set once in `.env`, never committed and never present in
   CSS): the UI shell itself isn't API data, and every API call that
   JavaScript then goes on to make still needs the key, exactly like a call
   you'd make yourself;
-- `GET /auth/steam/app-return`, which only hands the Steam sign-in reply
+- `GET /auth/steam/app-return/gamehangar` and, for the 0.1.x app,
+  `GET /auth/steam/app-return`, which only hand the Steam sign-in reply
   (checked for shape only; the app verifies it) on to the Android app's
-  deep link and reads no key, no database and no network;
+  deep link and read no key, no database and no network;
 - `/dist/<name>`, the release files baked into the vault-api image
   (signed APK, vault-agent binaries, task scripts, systemd units,
   `SHA256SUMS`), so that a phone or PC without a key can install from the
@@ -432,7 +433,7 @@ grow it forever; see ADR-0014 for that pairing and how to turn it back to
 `dry-run`/`off`.
 
 **Is my Steam account safe?**
-SteamHangar's own components never see your Steam password. The one-time
+GameHangar's own components never see your Steam password. The one-time
 SteamPrefill login happens interactively in your own terminal (inside the
 `vault-runner` container). Signing in to the web UI or the Android app both
 use Steam's own "Sign in with Steam" OpenID flow against Valve's login
@@ -511,8 +512,8 @@ otherwise:
   Linux/SteamOS agent scope, depot mapping, credentials, agent language,
   staleness, garbage collection, the cache-event feed, persisted settings,
   the relay privacy gate, the egress lock, the prefill-runner split, the
-  product rename to SteamHangar, and the cached-sweep/auto-GC default-on
-  decision
+  product renames (now GameHangar, formerly SteamHangar), and the
+  cached-sweep/auto-GC default-on decision
 - [`DESIGN.md`](DESIGN.md) — design rules for the web UI and the Android
   app: colour roles, status tones, type, spacing, motion, and where the
   token values live
