@@ -446,15 +446,19 @@ async function confirmDelete() {
     // co-owner state immediately before removing it and is the authority
     // (same posture views/library.js's own post-delete toast documents).
     const result = await api.deleteCache(appid);
-    closeDeleteConfirm();
     showToast(`Freed ${formatBytesGB(result.total_bytes_freed) || "0 GB"}`);
     store.refreshNow();
+    // Escape can close dialog and sheet while the delete runs; a sheet
+    // opened for another game meanwhile stays (WP DELETE-DIALOG-1).
+    if (state.appid !== appid) return;
+    deleteConfirm.setBusy(false);
+    closeDeleteConfirm();
     closeDetail();
   } catch (err) {
-    closeDeleteConfirm();
     showToast(errorText(err), { warn: true });
-  } finally {
+    if (state.appid !== appid) return;
     deleteConfirm.setBusy(false);
+    closeDeleteConfirm();
   }
 }
 
@@ -464,12 +468,17 @@ async function confirmGroupDelete(appid, plan) {
   deleteConfirm.setBusy(true);
   try {
     const result = await api.deleteCacheWithPackages(appid, planMemberIds(plan));
-    deleteConfirm.setBusy(false);
-    closeDeleteConfirm();
     showToast(`Freed ${formatBytesGB(result.total_bytes_freed) || "0 GB"}`);
     store.refreshNow();
+    if (state.appid !== appid) return; // as in confirmDelete
+    deleteConfirm.setBusy(false);
+    closeDeleteConfirm();
     closeDetail();
   } catch (err) {
+    if (state.appid !== appid) {
+      showToast(errorText(err), { warn: true });
+      return;
+    }
     deleteConfirm.setBusy(false);
     if (isMembersMismatch(err)) {
       // Keep focus inside the dialog while the plan is fetched again.

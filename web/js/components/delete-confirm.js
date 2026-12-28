@@ -147,6 +147,8 @@ export function createDeleteConfirm({ onConfirm, onClose }) {
     textEl.textContent = CALCULATING_TEXT;
     noteEl.replaceChildren();
     deleteBtn.disabled = true;
+    // Escape can close the dialog while a delete is busy (WP DELETE-DIALOG-1).
+    keepBtn.disabled = false;
     if (isOpen()) return;
     invokerEl = document.activeElement;
     backdrop.classList.add("on");
