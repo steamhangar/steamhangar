@@ -1,4 +1,4 @@
-# SteamHangar -- Docker Compose deployment (Phase 1, WP 1.9).
+# GameHangar -- Docker Compose deployment (Phase 1, WP 1.9).
 #
 #   cd deploy
 #   cp .env.example .env      # then set VAULT_API_KEY
@@ -13,7 +13,11 @@
 # Full walkthrough, including the one-time interactive SteamPrefill login and the
 # port-80 / dedicated-IP story: deploy/README.md.
 
-name: steamhangar
+# The project name: prefix of every volume, network and container name.
+# COMPOSE_PROJECT_NAME in .env (or -p) wins over this line. A server installed
+# before 0.2.0 MUST set it to the name it already uses, or it starts with empty
+# volumes: deploy/README.md "0.2.0: keep your project name".
+name: gamehangar
 
 # --- Log rotation ------------------------------------------------------------
 # Applied to every service below. This is what closes core/README.md's open "log
@@ -121,7 +125,7 @@ networks:
   #
   # Configurable since WP DEPLOY-FIX-2 (ADR-0011 addendum 2026-10-01): the
   # project `name:` scopes this network's NAME, but not its subnet, so a second
-  # SteamHangar stack (or anything else) on the same host that already holds
+  # GameHangar stack (or anything else) on the same host that already holds
   # 172.30.238.0/24 makes `up -d` fail with "Pool overlaps". Set
   # VAULT_EGRESS_SUBNET in deploy/.env to another private /24 in that case.
   # The colon form `:-` is deliberate: a BLANK value must fall back to the
@@ -282,7 +286,7 @@ services:
       # another port simply never gets used (docs/PROJECT_PLAN.md §10).
       #
       # If something else on this host already owns port 80, do NOT move
-      # SteamHangar to another port -- give it its own address instead (§10):
+      # GameHangar to another port -- give it its own address instead (§10):
       #   * an IP alias on the existing NIC:
       #       ip addr add 10.0.0.50/24 dev eth0
       #       VAULT_CORE_BIND=10.0.0.50   in .env
@@ -975,11 +979,11 @@ services:
     # `docker exec` into it for the one-time SteamPrefill login,
     # ADR-0012 §5). Deliberately NOT a bare "vault-runner" literal:
     # ${COMPOSE_PROJECT_NAME} is how Compose exposes the ALREADY-RESOLVED
-    # project name (the `name: steamhangar` key at the top of this file, or
+    # project name (the `name: gamehangar` key at the top of this file, or
     # whatever `-p`/COMPOSE_PROJECT_NAME overrides it to) back into this
     # file's own variable interpolation -- confirmed empirically with
     # `docker compose config` both with no override (renders
-    # "steamhangar-vault-runner") and with `-p steamhangar-verify` (renders
+    # "gamehangar-vault-runner") and with `-p steamhangar-verify` (renders
     # "steamhangar-verify-vault-runner"). A literal container_name would
     # collide across two Compose projects on the same host, which is exactly
     # the isolation deploy/tests/verify-stack.sh's own header comment
@@ -989,7 +993,7 @@ services:
     # on its own for every service that (like the other three in this file)
     # has no explicit container_name, so a real deployment and a verify run
     # on the same host would otherwise fight over one literal name.
-    container_name: ${COMPOSE_PROJECT_NAME:-steamhangar}-vault-runner
+    container_name: ${COMPOSE_PROJECT_NAME:-gamehangar}-vault-runner
     # Empirically found running this package (not a hypothetical): on a
     # genuinely FRESH `vault-db` volume, vault-api's schema creation
     # (vault_api/db.py's init_db, called from create_app() BEFORE uvicorn

@@ -211,11 +211,13 @@ actually running for this Compose project, so the command above works
 regardless of project name. If you need the container's literal name for
 some other tool (`docker exec` without going through Compose, log
 aggregation, ...), `deploy/compose.yaml` gives it a stable one:
-`<project>-vault-runner` — `steamhangar-vault-runner` for a default
-deployment (the `name: steamhangar` at the top of `compose.yaml`):
+`<project>-vault-runner` — `gamehangar-vault-runner` for a default
+new deployment (the `name: gamehangar` at the top of `compose.yaml`; a server
+that sets `COMPOSE_PROJECT_NAME` in `.env` has that name instead of
+`gamehangar` here and in every other command of this guide):
 
 ```bash
-docker exec -it steamhangar-vault-runner \
+docker exec -it gamehangar-vault-runner \
     /opt/steamprefill/SteamPrefill select-apps
 ```
 
@@ -369,7 +371,7 @@ when it ran SteamPrefill itself — this is a real re-run against
 literal `172.17.0.1` from inside the real `vault-runner` container:
 
 ```
-$ docker exec steamhangar-vault-runner python3 -c "import urllib.request as u; r=u.urlopen('http://172.17.0.1/lancache-heartbeat',timeout=5); print(r.status, r.headers.get('X-LanCache-Processed-By'))"
+$ docker exec gamehangar-vault-runner python3 -c "import urllib.request as u; r=u.urlopen('http://172.17.0.1/lancache-heartbeat',timeout=5); print(r.status, r.headers.get('X-LanCache-Processed-By'))"
 200 gamehangar
 ```
 
@@ -390,7 +392,7 @@ time, on a stack with `VAULT_CORE_BIND` set to a dedicated (in this
 re-check, loopback) address instead of `0.0.0.0`:
 
 ```
-$ docker exec steamhangar-vault-runner python3 -c "import urllib.request as u; r=u.urlopen('http://172.17.0.1/lancache-heartbeat',timeout=5); print(r.status, r.headers.get('X-LanCache-Processed-By'))"
+$ docker exec gamehangar-vault-runner python3 -c "import urllib.request as u; r=u.urlopen('http://172.17.0.1/lancache-heartbeat',timeout=5); print(r.status, r.headers.get('X-LanCache-Processed-By'))"
 [...]
 urllib.error.URLError: <urlopen error [Errno 111] Connection refused>
 ```
@@ -734,9 +736,10 @@ Back up the two small volumes, always before an upgrade. Run the commands in
 `deploy/`. vault-api and vault-runner are stopped first, so that nothing
 writes to the database while it is copied.
 
-The volume names start with the compose project name, `steamhangar` by
-default. Look up yours with `docker volume ls --filter name=vault-db`; if it is
-not `steamhangar_vault-db`, change both names in every command below and under
+The volume names start with the compose project name: `gamehangar`, or the
+`COMPOSE_PROJECT_NAME` in your `.env` if you set one, as every server installed
+before 0.2.0 does. Look up yours with `docker volume ls --filter name=vault-db`; if it is
+not `gamehangar_vault-db`, change both names in every command below and under
 "Restore". This matters: `docker run -v` creates a volume it does not find, and
 you would back up an empty one. The `docker volume inspect` line stops the
 command instead. If you start the stack with `-p <name>`, add the same
@@ -744,14 +747,14 @@ command instead. If you start the stack with `-p <name>`, add the same
 
 <!-- verify-stack.sh step 6m runs this block as it stands: backup -->
 ```bash
-file=steamhangar-state-$(date +%F-%H%M).tar.gz
+file=gamehangar-state-$(date +%F-%H%M).tar.gz
 docker compose stop vault-api vault-runner &&
-  docker volume inspect steamhangar_vault-db steamhangar_vault-steamprefill > /dev/null &&
-  in_use=$(docker ps -q --filter volume=steamhangar_vault-db) &&
+  docker volume inspect gamehangar_vault-db gamehangar_vault-steamprefill > /dev/null &&
+  in_use=$(docker ps -q --filter volume=gamehangar_vault-db) &&
   test -z "$in_use" &&
   (umask 077
-   docker run --rm -v steamhangar_vault-db:/data:ro \
-                   -v steamhangar_vault-steamprefill:/cfg:ro \
+   docker run --rm -v gamehangar_vault-db:/data:ro \
+                   -v gamehangar_vault-steamprefill:/cfg:ro \
                    alpine:3.23.5 tar czf - /data /cfg > "$file") &&
   gzip -t "$file" && tar tzf "$file" data/vault.db ||
   { echo "STOPPED: there is no usable backup" >&2; false; }
@@ -761,7 +764,7 @@ It must end with `data/vault.db`. If it ends with `STOPPED`, delete the file
 this run wrote, if there is one (check its date and time), and keep older
 backups; the message above that line names the cause. With no such
 message, a container still uses the database:
-`docker ps --filter volume=steamhangar_vault-db` shows which one. Stop it and
+`docker ps --filter volume=gamehangar_vault-db` shows which one. Stop it and
 try again. **The file contains your Steam login:** keep it private.
 
 Then go on with the upgrade, or start the two services again:
@@ -781,12 +784,12 @@ Put the backup file in `deploy/`, set its name in the first line, and run:
 
 <!-- verify-stack.sh step 6m runs this block as it stands: restore -->
 ```bash
-file=steamhangar-state-2026-01-31-1200.tar.gz
+file=gamehangar-state-2026-01-31-1200.tar.gz
 docker compose stop vault-api vault-runner &&
-  docker volume inspect steamhangar_vault-db > /dev/null &&
-  in_use=$(docker ps -q --filter volume=steamhangar_vault-db) &&
+  docker volume inspect gamehangar_vault-db > /dev/null &&
+  in_use=$(docker ps -q --filter volume=gamehangar_vault-db) &&
   test -z "$in_use" &&
-  docker run --rm -v steamhangar_vault-db:/data -v "$PWD:/backup:ro" \
+  docker run --rm -v gamehangar_vault-db:/data -v "$PWD:/backup:ro" \
     alpine:3.23.5 sh -ec '
       trap "rm -rf /data/.restore" EXIT
       gzip -t "/backup/$1"
@@ -1471,6 +1474,7 @@ Running the published images (the Quickstart default):
 ```bash
 cd deploy
 git pull                          # picks up compose.yaml/.env.example changes
+docker compose config | grep '^name:'   # must be the name `docker compose ls` shows; if not, stop
 docker compose pull               # fetches the release VAULT_IMAGE_TAG now resolves to
 docker compose up -d              # recreates only the containers whose image changed
 ```
@@ -1482,8 +1486,53 @@ must be bumped by hand. Building locally instead:
 ```bash
 cd deploy
 git pull
+docker compose config | grep '^name:'   # same check
 docker compose up -d --build
 ```
+
+### 0.2.0: keep your project name
+
+The default compose project name is `gamehangar` since 0.2.0. It is the prefix
+of all volume, network and container names, so a server installed before 0.2.0
+has to keep the name it already uses. No data is moved. In this order:
+
+1. While the server still runs, look up its project name: `docker compose ls`.
+2. [Back up](#back-up) the database, and copy `.env`.
+3. Take the new `compose.yaml` and add one line to `deploy/.env`, with the name
+   from step 1 if yours is another one:
+
+   ```bash
+   COMPOSE_PROJECT_NAME=steamhangar
+   ```
+
+4. **Mandatory check, before `up`:**
+
+   ```bash
+   docker compose config | grep '^name:'
+   ```
+
+   It must print the name from step 1. If it prints `name: gamehangar`, the
+   line is missing: do not go on. (`docker compose config --volumes` prints the
+   names without the project, so it does not show a missing line.)
+5. Only then `docker compose pull` and `docker compose up -d`.
+
+**If you started without the line,** the server comes up with an empty database
+and without its Steam login, or does not come up at all because port 80 or the
+egress subnet is still in use. Your old volumes are untouched, and that start
+alone deletes nothing in the cache. But if `VAULT_CACHE_PATH` is set, the empty
+server works on your real cache folder:
+
+- **Do not sign in to Steam and do not prefill there.** After a new sign-in the
+  automatic cleanup runs with default settings and an empty database. It does
+  not know the settings you made in the web UI or which builds your other games
+  need, and can delete older builds that your real server would have kept.
+- Go back: `docker compose down` (**never with `-v`**), add the line, repeat the
+  check, then `docker compose up -d`.
+- The empty server also reads the event log in the cache folder and may cut it
+  once it is large, so a few requests can be missing from your real server's
+  statistics.
+
+### Other upgrade notes
 
 **rc18: blank no longer means off — write `off` instead of a blank value**
 (D16, ADR-0009 addendum 2026-10-14). Every setting that can be changed in
@@ -1550,7 +1599,7 @@ directory holds only the event log, give it back to root on the host
 > `chown 101:101 <dir> <dir>/cache <dir>/tmp <dir>/logs` on the host. For the
 > named volume, find its name with `docker volume ls` (it is
 > `<project>_vault-cache`, the project being the compose project name,
-> `steamhangar` by default) and run
+> `gamehangar` unless `.env` sets `COMPOSE_PROJECT_NAME`) and run
 > `docker run --rm -v <project>_vault-cache:/vault alpine:3.23.5 chown 101:101 /vault /vault/cache /vault/tmp /vault/logs`.
 > These commands are derived from the old preflight's checks; they have
 > **not** been run as a test.
@@ -1762,7 +1811,7 @@ releases, where a plain `{{.GlobalIPv6Address}}` prints `invalid IP` for
 "no address"):
 
 ```bash
-docker inspect steamhangar-vault-api-1 --format '{{range .NetworkSettings.Networks}}{{json .GlobalIPv6Address}}{{println}}{{end}}'
+docker inspect gamehangar-vault-api-1 --format '{{range .NetworkSettings.Networks}}{{json .GlobalIPv6Address}}{{println}}{{end}}'
 ```
 
 **2. Watch it with `tcpdump` on the host, not just from inside a container.**
@@ -1773,8 +1822,8 @@ any packet from `vault-api`'s container IP that is NOT going to
 
 ```bash
 # Find vault-api's and vault-proxy's addresses on vault-egress:
-docker inspect steamhangar-vault-api-1 --format '{{(index .NetworkSettings.Networks "steamhangar_vault-egress").IPAddress}}'
-docker inspect steamhangar-vault-proxy-1 --format '{{(index .NetworkSettings.Networks "steamhangar_vault-egress").IPAddress}}'
+docker inspect gamehangar-vault-api-1 --format '{{(index .NetworkSettings.Networks "gamehangar_vault-egress").IPAddress}}'
+docker inspect gamehangar-vault-proxy-1 --format '{{(index .NetworkSettings.Networks "gamehangar_vault-egress").IPAddress}}'
 
 # Capture on the host while you trigger some vault-api activity (an API
 # call, a scheduled sweep, whatever you have configured). Replace

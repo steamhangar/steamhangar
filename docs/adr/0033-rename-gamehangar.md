@@ -120,8 +120,24 @@ precedence over it. An existing server adds one line,
 its volumes, networks and container names. No data is moved.
 
 Without the line the new project starts with empty volumes, or fails on port 80
-or the fixed egress subnet (`deploy/compose.yaml:117-125`). Nothing is lost:
-`down`, add the line, `up -d`.
+or the fixed egress subnet (`deploy/compose.yaml`, `vault-egress`). Corrected in
+RN2-9, this section first said "nothing is lost":
+
+- The server starts with an empty database. That start alone deletes nothing in
+  the cache: GC is only queued after a successful prefill, and prefills fail
+  because the Steam login is in a volume of its own that is empty too.
+- With `VAULT_CACHE_PATH` the empty server works on the real cache folder.
+  **Nobody may sign in to Steam or prefill there:** after a new sign-in,
+  automatic GC runs with default settings (what was set in the web UI is gone)
+  and without the other games' manifest records, and can delete older builds
+  the real server would have kept.
+- Way back: `down` (never with `-v`), add the line, `up -d`.
+- Side effect: the empty server reads the event log from the start and may
+  truncate it at 64 MiB, so lines the real server had not read yet are missing
+  from its statistics.
+
+The check in step 3 of the upgrade is therefore mandatory. Whether vault-api
+gets a technical safeguard is a separate decision.
 
 Rejected: copying the volumes (double disk use, downtime, no benefit) and a
 fixed `name:` on every volume (warnings, and new installs carry the old name).
@@ -338,9 +354,12 @@ gets its own line when its path is known.
 2. Take the 0.2.0 compose file, add `COMPOSE_PROJECT_NAME=steamhangar` (or the
    name in use), set `VAULT_IMAGE_TAG=0.2.0`. Change private overrides that name
    the old image address **(T3)**.
-3. `docker compose config | grep '^name:'` must print the project name in use.
+3. **Mandatory:** `docker compose config | grep '^name:'` must print the project
+   name in use.
    Only then `pull` and `up -d`. (`config --volumes` prints names without the
    project, and `ls` lists what already runs; neither shows a missing pin.)
+   Started without the pin: do not sign in to Steam and do not prefill, see
+   "Compose project" above.
 4. Check library, history, one cached game, agents and a signed-in browser.
 5. Install the new app, pair it, sign in to Steam, remove the old one.
 6. Run the agent install again whenever convenient. Until then nothing stops
