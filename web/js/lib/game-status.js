@@ -236,7 +236,7 @@ export function cardStatusWord(game, kind, labels) {
 /**
  * Display name of a games row: the vault's own name, else the tool app's
  * name from the server (WP API-FIX-4), else "Unknown app".
- * @param {{appid: number, name?: string|null, tool_app_name?: string|null}} game
+ * @param {{game_id: string, name?: string|null, tool_app_name?: string|null}} game
  */
 export function gameDisplayName(game) {
   if (typeof game?.name === "string" && game.name.trim()) return game.name.trim();
@@ -255,30 +255,30 @@ export function gameDisplayName(game) {
  * download pill and its pause/resume are prefill-only concepts (a running
  * GC job answers `409` to pause; a queued one can be parked by "Pause all"
  * since WP PAUSE-ALL-GC-1 and is resumed from the Downloads page), so a GC
- * job for this appid must never drive its library card into a "running"
+ * job for this game_id must never drive its library card into a "running"
  * or "paused" download state. */
 const LIVE_JOB_STATUSES = new Set(["running", "paused"]);
 
 /**
  * Find the job (if any) that should drive this app's library card.
  * @param {object[] | null | undefined} jobs `GET /v1/jobs` snapshot.
- * @param {number} appid
+ * @param {string} gameId
  * @returns {object | undefined}
  */
-export function findLiveJob(jobs, appid) {
+export function findLiveJob(jobs, gameId) {
   if (!Array.isArray(jobs)) return undefined;
   return jobs.find(
-    (j) => j.appid === appid && j.type === "prefill" && LIVE_JOB_STATUSES.has(j.status),
+    (j) => j.game_id === gameId && j.type === "prefill" && LIVE_JOB_STATUSES.has(j.status),
   );
 }
 
-/** Build an `appid -> liveJob` lookup once per tick instead of re-scanning
+/** Build a `game_id -> liveJob` lookup once per tick instead of re-scanning
  * the jobs array per card (O(n) instead of O(cards*jobs)). */
-export function indexLiveJobsByAppid(jobs) {
+export function indexLiveJobsByGameId(jobs) {
   const map = new Map();
   if (!Array.isArray(jobs)) return map;
   for (const j of jobs) {
-    if (j.type === "prefill" && LIVE_JOB_STATUSES.has(j.status)) map.set(j.appid, j);
+    if (j.type === "prefill" && LIVE_JOB_STATUSES.has(j.status)) map.set(j.game_id, j);
   }
   return map;
 }
@@ -434,7 +434,7 @@ export function liveRunKind(game) {
 /**
  * The status a card should SHOW: a live job overrides the cache state.
  * @param {object} game GameSummary
- * @param {object|undefined} liveJob from indexLiveJobsByAppid, or undefined
+ * @param {object|undefined} liveJob from indexLiveJobsByGameId, or undefined
  */
 export function dispKind(game, liveJob) {
   if (liveJob) return liveJob.status === "paused" ? KIND.PAUSED : liveRunKind(game);
@@ -495,7 +495,7 @@ export function statusAction(game, liveJob, selecting) {
 }
 
 /**
- * Round-7 rule, ported: decide whether a job transition on this appid is a
+ * Round-7 rule, ported: decide whether a job transition on this game_id is a
  * genuine STATE change (rebuild warranted) or a no-op update that must NOT
  * touch the card (e.g. `log_excerpt` growing on an otherwise-unchanged
  * running job — see module header, Divergence 2). Pure so the "a growing

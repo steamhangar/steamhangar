@@ -45,7 +45,7 @@ globalThis.window = {
 
 function vaultGame(appid, name, overrides = {}) {
   return {
-    appid,
+    appid, game_id: `steam:${appid}`,
     name,
     status: "done",
     last_prefill_at: "2026-09-01T00:00:00Z",
@@ -97,7 +97,7 @@ async function until(pred, label, timeoutMs = 3000) {
     await tick(5);
   }
 }
-const card = (s, appid) => s.querySelector(`.card[data-appid="${appid}"]`);
+const card = (s, appid) => s.querySelector(`.card[data-game-id="steam:${appid}"]`);
 const fullWord = (s, appid) => {
   const st = card(s, appid).querySelector(".state");
   const full = st.querySelector(".stfull");

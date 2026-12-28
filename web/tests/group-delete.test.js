@@ -32,24 +32,24 @@ const { demoRequest, resetDemoData } = await import("../js/demo-data.js");
 
 const GIB = 1_073_741_824;
 const PLAN = {
-  appid: 553850,
+  appid: 553850, game_id: "steam:553850",
   with_packages: true,
   members: [
-    { appid: 553850, role: "parent", name: "HELLDIVERS 2", app_type: "game", depot_ids: [1, 2] },
-    { appid: 2506210, role: "package", name: "HELLDIVERS 2 - Voice", app_type: "dlc", depot_ids: [3] },
-    { appid: 2506220, role: "package", name: null, app_type: "dlc", depot_ids: [] },
+    { appid: 553850, game_id: "steam:553850", role: "parent", name: "HELLDIVERS 2", app_type: "game", depot_ids: [1, 2] },
+    { appid: 2506210, game_id: "steam:2506210", role: "package", name: "HELLDIVERS 2 - Voice", app_type: "dlc", depot_ids: [3] },
+    { appid: 2506220, game_id: "steam:2506220", role: "package", name: null, app_type: "dlc", depot_ids: [] },
   ],
-  kept_children: [{ appid: 4000001, name: "Side Game", app_type: "game", reason: "not_a_package_type" }],
+  kept_children: [{ appid: 4000001, game_id: "steam:4000001", name: "Side Game", app_type: "game", reason: "not_a_package_type" }],
   delete_depots: [{ depotid: 1, size_bytes: 2 * GIB, owners: [553850], shared_with_uncached: [] }],
   skipped_shared: [{ depotid: 2, shared_with: [4000001] }],
   unusable: [],
   total_bytes: 2 * GIB,
   blocked_by: [],
 };
-const nameFor = (id, serverName) => serverName || `App ${id}`;
+const nameFor = (id, serverName) => serverName || `App ${id.replace("steam:", "")}`;
 
 test("planMemberIds: exactly the plan's members, parent included", () => {
-  assert.deepEqual(planMemberIds(PLAN), [553850, 2506210, 2506220]);
+  assert.deepEqual(planMemberIds(PLAN), ["steam:553850", "steam:2506210", "steam:2506220"]);
   assert.deepEqual(planMemberIds(null), []);
 });
 
@@ -78,7 +78,7 @@ test("describeGroupPlan and its wording", () => {
 test("MUTATION TARGET -- the plan block lists the game and EVERY package, the bytes freed and the kept depot", () => {
   const block = buildGroupDeletePlan(PLAN, nameFor);
   const members = block.node.querySelector('[data-role="members"]').querySelectorAll("li");
-  assert.deepEqual(members.map((li) => li.dataset.appid), ["553850", "2506210", "2506220"]);
+  assert.deepEqual(members.map((li) => li.dataset.gameId), ["steam:553850", "steam:2506210", "steam:2506220"]);
   assert.deepEqual(members.map((li) => li.querySelector(".mk").textContent), ["game", "package", "package"]);
   assert.equal(members[1].querySelector(".did").textContent, "HELLDIVERS 2 - Voice");
   const kept = block.node.querySelector('[data-role="kept-depots"]').querySelectorAll("li");
@@ -93,7 +93,7 @@ test("MUTATION TARGET -- the plan block lists the game and EVERY package, the by
 
 test("MUTATION TARGET -- a member's job in flight blocks the delete and says why", () => {
   const block = buildGroupDeletePlan(
-    { ...PLAN, blocked_by: [{ appid: 2506210, job_id: 7, type: "prefill", status: "running" }] },
+    { ...PLAN, blocked_by: [{ appid: 2506210, game_id: "steam:2506210", job_id: 7, type: "prefill", status: "running" }] },
     nameFor,
   );
   assert.equal(block.blocked, true);
@@ -110,11 +110,11 @@ test("api.js: the plan and the grouped delete send exactly the documented query"
     return { ok: true, status: 200, text: async () => "{}" };
   };
   const { api } = await import("../js/api.js");
-  await api.deletePlan(553850);
-  await api.deleteCacheWithPackages(553850, [553850, 2506210]);
+  await api.deletePlan("steam:553850");
+  await api.deleteCacheWithPackages("steam:553850", ["steam:553850", "steam:2506210"]);
   assert.deepEqual(calls, [
-    ["GET", "http://vault.test/v1/cache/553850/delete-plan?with_packages=true"],
-    ["DELETE", "http://vault.test/v1/cache/553850?with_packages=true&members=553850%2C2506210"],
+    ["GET", "http://vault.test/v1/cache/steam%3A553850/delete-plan?with_packages=true"],
+    ["DELETE", "http://vault.test/v1/cache/steam%3A553850?with_packages=true&members=steam%3A553850%2Csteam%3A2506210"],
   ]);
 });
 
@@ -122,7 +122,7 @@ test("demo: Starfall Legion's plan lists its three packages; a stale member list
   resetDemoData();
   try {
     const plan = await demoRequest("GET", "/v1/cache/2010080/delete-plan", { params: { with_packages: "true" } });
-    assert.deepEqual(planMemberIds(plan), [2010080, 2010082, 2010084, 2010086]);
+    assert.deepEqual(planMemberIds(plan), ["steam:2010080", "steam:2010082", "steam:2010084", "steam:2010086"]);
     assert.deepEqual(plan.delete_depots.map((d) => d.depotid), [2010081, 2010083, 2010085, 2010089]);
     assert.equal(plan.total_bytes, 6_100_000_000 + 300_000_000 + 450_000_000 + 150_000_000);
     assert.deepEqual(plan.blocked_by, []);
@@ -175,7 +175,7 @@ test("wiring: the detail sheet deletes a game with packages through the plan, an
   };
   assert.match(fn("function openDeleteConfirm() {"), /if \(currentGroup\(\)\) \{\s*openGroupDeleteConfirm\(\);\s*return;/);
   const open = fn("async function openGroupDeleteConfirm() {");
-  assert.match(open, /await api\.deletePlan\(appid\)/);
+  assert.match(open, /await api\.deletePlan\(gameId\)/);
   assert.match(open, /deleteConfirm\.setConfirmEnabled\(!isPlanBlocked\(plan\)\);/);
   const confirm = fn("function confirmDelete() {");
   assert.match(confirm, /members: pendingGroupPlan \? planMemberIds\(pendingGroupPlan\) : null/);

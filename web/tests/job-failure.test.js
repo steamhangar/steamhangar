@@ -31,9 +31,9 @@ import {
   LOGIN_COMMAND,
   PUBLIC_IP_README_SECTION,
 } from "../js/lib/job-failure.js";
-import { appTitle, fillMissingNames, mergeOwnedLibrary, ownedNamesByAppid } from "../js/lib/owned-library.js";
+import { appTitle, fillMissingNames, mergeOwnedLibrary, ownedNamesByGameId } from "../js/lib/owned-library.js";
 
-const failed = { id: 7, appid: 20, type: "prefill", status: "error" };
+const failed = { id: 7, appid: 20, game_id: "steam:20", type: "prefill", status: "error" };
 
 // Modeled on the real excerpt shape (api/vault_api/prefill.py + worker.py):
 // SteamPrefill's output, vault-api's hint, then the reason line.
@@ -154,10 +154,10 @@ test("public-IP hint text names the container, both fixes and the README section
 
 test("MUTATION PIN (newest only): Retry belongs to the newest PREFILL job of the app; a later GC job does not count", () => {
   const jobs = [
-    { id: 1, appid: 20, type: "prefill" },
-    { id: 2, appid: 30, type: "prefill" },
-    { id: 3, appid: 20, type: "prefill" },
-    { id: 4, appid: 30, type: "gc" },
+    { id: 1, appid: 20, game_id: "steam:20", type: "prefill" },
+    { id: 2, appid: 30, game_id: "steam:30", type: "prefill" },
+    { id: 3, appid: 20, game_id: "steam:20", type: "prefill" },
+    { id: 4, appid: 30, game_id: "steam:30", type: "gc" },
   ];
   assert.equal(isNewestJobForApp(jobs[0], jobs), false, "job 3 is newer for app 20");
   assert.equal(isNewestJobForApp(jobs[2], jobs), true);
@@ -192,8 +192,8 @@ test("appTitle order: vault name, then owned name, then 'Unknown app'; blank cou
 
 test("fillMissingNames fills a missing vault name only, adds no rows, and never mutates its input", () => {
   const vault = [
-    { appid: 1, name: "Vault One" },
-    { appid: 2, name: null, status: "error" },
+    { appid: 1, game_id: "steam:1", name: "Vault One" },
+    { appid: 2, game_id: "steam:2", name: null, status: "error" },
   ];
   const owned = [
     { appid: 1, name: "Steam One" },
@@ -205,30 +205,30 @@ test("fillMissingNames fills a missing vault name only, adds no rows, and never 
   assert.equal(out[1].status, "error");
   assert.equal(vault[1].name, null, "input untouched");
   assert.equal(fillMissingNames(vault, null), vault, "no owned list: the same array back");
-  assert.deepEqual([...ownedNamesByAppid(owned).keys()], [1, 2, 3]);
+  assert.deepEqual([...ownedNamesByGameId(owned).keys()], ["steam:1", "steam:2", "steam:3"]);
 });
 
 test("mergeOwnedLibrary (refactored onto fillMissingNames) still adds owned-only rows and does not mutate the vault array", () => {
-  const vault = [{ appid: 1, name: "Vault One" }];
+  const vault = [{ appid: 1, game_id: "steam:1", name: "Vault One" }];
   const merged = mergeOwnedLibrary(vault, [{ appid: 1, name: "x" }, { appid: 9, name: "Nine" }]);
   assert.deepEqual(merged.map((g) => g.appid), [1, 9]);
   assert.equal(vault.length, 1, "the vault array is not pushed into");
   // The owned entries carry no names: fillMissingNames hands back its INPUT
   // array, which the merge must copy before pushing owned-only rows.
-  const vault2 = [{ appid: 1, name: "Vault One" }];
+  const vault2 = [{ appid: 1, game_id: "steam:1", name: "Vault One" }];
   const merged2 = mergeOwnedLibrary(vault2, [{ appid: 9 }]);
   assert.deepEqual(merged2.map((g) => g.appid), [1, 9]);
   assert.equal(vault2.length, 1, "nameless owned list: the vault array is still not pushed into");
 });
 
 test("DOWNLOADS-1: isFailedPrefill and retryOffer decide the Retry line of a failure block", () => {
-  const failed = { id: 2, appid: 10, type: "prefill", status: "error" };
+  const failed = { id: 2, appid: 10, game_id: "steam:10", type: "prefill", status: "error" };
   assert.equal(isFailedPrefill(failed), true);
   assert.equal(isFailedPrefill({ ...failed, type: "verify" }), false);
   assert.equal(isFailedPrefill({ ...failed, status: "done" }), false);
   assert.equal(isFailedPrefill(undefined), false);
   assert.equal(retryOffer(failed, [failed], undefined), "retry");
-  assert.equal(retryOffer(failed, [failed, { id: 3, appid: 10, type: "prefill", status: "queued" }], undefined), "newer");
+  assert.equal(retryOffer(failed, [failed, { id: 3, appid: 10, game_id: "steam:10", type: "prefill", status: "queued" }], undefined), "newer");
   assert.equal(typeof GENERIC_FAILURE.title, "string");
   assert.match(GENERIC_FAILURE.retry, /Retry/);
 });

@@ -20,9 +20,11 @@
  * components/group-delete-plan.js.
  */
 
-/** The app ids to confirm, exactly the plan's members (parent included). */
+import { steamGameId } from "./game-id.js";
+
+/** The game ids to confirm, exactly the plan's members (parent included). */
 export function planMemberIds(plan) {
-  return (Array.isArray(plan?.members) ? plan.members : []).map((m) => m.appid);
+  return (Array.isArray(plan?.members) ? plan.members : []).map((m) => m.game_id);
 }
 
 /** True for the 409 "members differ" answer (nothing was deleted). */
@@ -67,15 +69,15 @@ export function blockingJobText(job) {
 /**
  * The plan in display terms.
  * @param {object} plan `DeletePlanOut`
- * @param {(appid: number, serverName?: string | null) => string} nameFor
+ * @param {(gameId: string, serverName?: string | null) => string} nameFor
  */
 export function describeGroupPlan(plan, nameFor) {
   const members = (plan.members || []).map((m) => ({
-    appid: m.appid,
+    game_id: m.game_id,
     role: m.role,
-    name: nameFor(m.appid, m.name),
+    name: nameFor(m.game_id, m.name),
   }));
-  const parent = members.find((m) => m.role === "parent") || { appid: plan.appid, name: nameFor(plan.appid) };
+  const parent = members.find((m) => m.role === "parent") || { game_id: plan.game_id, name: nameFor(plan.game_id) };
   const packages = members.filter((m) => m.role !== "parent");
   return {
     subject: groupSubject(parent.name, packages.length),
@@ -84,13 +86,13 @@ export function describeGroupPlan(plan, nameFor) {
     freedBytes: typeof plan.total_bytes === "number" ? plan.total_bytes : 0,
     keptDepots: (plan.skipped_shared || []).map((s) => ({
       depotid: s.depotid,
-      usedBy: (s.shared_with || []).map((id) => nameFor(id)),
+      usedBy: (s.shared_with || []).map((appid) => nameFor(steamGameId(appid))),
     })),
     keptChildren: (plan.kept_children || []).map((c) => ({
-      appid: c.appid,
-      name: nameFor(c.appid, c.name),
+      game_id: c.game_id,
+      name: nameFor(c.game_id, c.name),
       reason: keptChildReason(c.reason),
     })),
-    blocked: (plan.blocked_by || []).map((j) => ({ appid: j.appid, name: nameFor(j.appid), text: blockingJobText(j) })),
+    blocked: (plan.blocked_by || []).map((j) => ({ game_id: j.game_id, name: nameFor(j.game_id), text: blockingJobText(j) })),
   };
 }

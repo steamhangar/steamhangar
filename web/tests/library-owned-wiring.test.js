@@ -50,7 +50,7 @@ const STEAMID = "76561198042117903";
 
 function vaultGame(appid, name, overrides = {}) {
   return {
-    appid,
+    appid, game_id: `steam:${appid}`,
     name,
     status: "done",
     last_prefill_at: "2026-09-01T00:00:00Z",
@@ -105,10 +105,10 @@ globalThis.fetch = async (url, init = {}) => {
   if (p === "/v1/prefill" && method === "POST") {
     const body = JSON.parse(init.body);
     server.prefillBodies.push(body);
-    return respond(200, body.appids.map((appid) => ({ appid, job_id: 1, status: "queued", deduplicated: false })));
+    return respond(200, body.game_ids.map((id) => Number(id.slice(6))).map((appid) => ({ appid, game_id: `steam:${appid}`, job_id: 1, status: "queued", deduplicated: false })));
   }
   if (/^\/v1\/games\/\d+$/.test(p)) {
-    const appid = Number(p.split("/").pop());
+    const appid = Number(decodeURIComponent(p.split("/").pop()).replace("steam:", ""));
     const g = server.vaultGames.find((x) => x.appid === appid);
     return g ? respond(200, { ...g, depots: [] }) : respond(404, { detail: "Unknown appid" });
   }
@@ -141,8 +141,8 @@ const noticeText = (s) => {
   assert.equal(span.hidden === true, false, "the live-region span must never be hidden; hide the whole line only");
   return line && !line.hidden ? span.textContent : "";
 };
-const cardAppids = (s) => s.querySelectorAll(".card").map((c) => Number(c.dataset.appid));
-const card = (s, appid) => s.querySelector(`.card[data-appid="${appid}"]`);
+const cardGameIds = (s) => s.querySelectorAll(".card").map((c) => Number(c.dataset.gameId.replace(/^steam:/, "")));
+const card = (s, appid) => s.querySelector(`.card[data-game-id="steam:${appid}"]`);
 
 /** A click as the browser delivers it to the disclosure: the node's own
  * handler first, then the document's, with the path fixed at dispatch
@@ -156,7 +156,7 @@ function clickThrough(node) {
 
 async function openLibrary() {
   const section = renderLibrary();
-  await until(() => cardAppids(section).length >= server.vaultGames.length, "vault cards on screen");
+  await until(() => cardGameIds(section).length >= server.vaultGames.length, "vault cards on screen");
   return section;
 }
 
@@ -172,17 +172,17 @@ test("no SteamID set: header counts the vault's games (never 'owned'), a hint po
   assert.equal(settingsBtn.textContent, "Open Settings");
   assert.equal(s.querySelector('button.linkbtn[data-action="reload"]').hidden, true, "nothing to reload without a SteamID");
   assert.equal(count("/v1/steam/owned-games"), before, "no SteamID -> no relay call");
-  assert.deepEqual(cardAppids(s).sort(), [10, 20, 30]);
+  assert.deepEqual(cardGameIds(s).sort(), [10, 20, 30]);
 });
 
 test("MUTATION PIN (old header): with the SteamID set the header reads 'N owned · M on the cache' and owned-only games join the grid", async () => {
   server.steamid = STEAMID;
   const s = await openLibrary();
-  await until(() => cardAppids(s).length === 5, "merged grid");
+  await until(() => cardGameIds(s).length === 5, "merged grid");
   // 3 owned (10, 40, 50); 2 cached (10 and 30 — 30 is on the cache, not owned).
   // The pre-WP code printed `${games.length} owned` = "5 owned".
   assert.equal(subText(s), "3 owned · 2 on the cache");
-  assert.deepEqual(cardAppids(s).sort((a, b) => a - b), [10, 20, 30, 40, 50], "deduped by appid: 10 appears once");
+  assert.deepEqual(cardGameIds(s).sort((a, b) => a - b), [10, 20, 30, 40, 50], "deduped by appid: 10 appears once");
 });
 
 test("an owned-only card shows 'Not cached' and has NO quick-action button; a vault 'not cached' card keeps its download pill", async () => {
@@ -200,7 +200,7 @@ test("an owned-only card shows 'Not cached' and has NO quick-action button; a va
 test("MUTATION PIN (no relay polling): poll ticks never re-fetch the owned list; only view open and Reload do", async () => {
   server.steamid = STEAMID;
   const s = await openLibrary();
-  await until(() => cardAppids(s).length === 5, "merged grid");
+  await until(() => cardGameIds(s).length === 5, "merged grid");
   // NITS-WEB-1: the grid can be complete from the previous test's owned list
   // before this open's relay call went out; let the open's load finish first.
   for (let n = -1; n !== count("/v1/steam/owned-games"); ) {
@@ -215,7 +215,7 @@ test("MUTATION PIN (no relay polling): poll ticks never re-fetch the owned list;
   }
   await until(() => count("/v1/games") >= gamesBefore + 2, "games poll really ticked");
   assert.equal(count("/v1/steam/owned-games"), afterOpen, "a games/jobs tick must not call the relay");
-  assert.equal(cardAppids(s).length, 5, "owned-only cards survive a games tick (re-merged, not dropped)");
+  assert.equal(cardGameIds(s).length, 5, "owned-only cards survive a games tick (re-merged, not dropped)");
 
   const reload = s.querySelector('button.linkbtn[data-action="reload"]');
   assert.ok(reload, "a Reload Steam library button");
@@ -230,7 +230,7 @@ test("relay 409: vault games still show, the notice carries the existing no-key 
   try {
     const s = await openLibrary();
     await until(() => /Showing vault games only/.test(noticeText(s)), "error notice");
-    assert.deepEqual(cardAppids(s).sort(), [10, 20, 30], "the failure must not empty the library");
+    assert.deepEqual(cardGameIds(s).sort(), [10, 20, 30], "the failure must not empty the library");
     assert.equal(noticeText(s), "No Steam Web API key is set. The server needs one to list the games you own. Showing vault games only.");
     assert.equal(subText(s), "3 games on the vault · 2 on the cache");
   } finally {
@@ -245,7 +245,7 @@ test("MUTATION PIN: relay 0 games -> the private-profile hint, and the header fa
     const s = await openLibrary();
     await until(() => /probably private/.test(noticeText(s)), "private hint");
     assert.equal(subText(s), "3 games on the vault · 2 on the cache");
-    assert.deepEqual(cardAppids(s).sort(), [10, 20, 30]);
+    assert.deepEqual(cardGameIds(s).sort(), [10, 20, 30]);
   } finally {
     server.owned = { status: 200, data: { configured: true, game_count: 3, games: [{ appid: 10, name: "Ten" }, { appid: 40, name: "Owned Forty" }, { appid: 50, name: "Owned Fifty" }] } };
   }
@@ -259,11 +259,11 @@ test("detail-only download: opening an owned-only card offers 'Download to cache
   const sheetButton = () =>
     dom.document.body.querySelectorAll("button").find((b) => b.textContent === "Download to cache") || null;
   await until(() => sheetButton() !== null, "detail sheet's download button");
-  assert.equal(count("/v1/games/40") >= 1, true, "the sheet asked the vault about the game (404 -> not tracked)");
+  assert.equal(count("/v1/games/steam%3A40") >= 1, true, "the sheet asked the vault about the game (404 -> not tracked)");
   const before = server.prefillBodies.length;
   sheetButton().dispatchEvent({ type: "click" });
   await until(() => server.prefillBodies.length === before + 1, "prefill POST");
-  assert.deepEqual(server.prefillBodies.at(-1), { appids: [40] });
+  assert.deepEqual(server.prefillBodies.at(-1), { game_ids: ["steam:40"] });
 });
 
 test("layout: the notice lives in the ONE status line under the toolbar row (WP LIBRARY-2)", async () => {
@@ -306,7 +306,7 @@ test("the role=status notice is not rebuilt by an unrelated full render (a searc
 test("MUTATION PIN (focus): the SAME Reload button node survives its own reload cycle, keeps focus, and is aria-disabled while loading", async () => {
   server.steamid = STEAMID;
   const s = await openLibrary();
-  await until(() => cardAppids(s).length === 5, "merged grid");
+  await until(() => cardGameIds(s).length === 5, "merged grid");
   const btn = s.querySelector('button.linkbtn[data-action="reload"]');
   assert.equal(btn.hidden, false);
   assert.equal(btn.getAttribute("aria-disabled"), "false");
@@ -357,7 +357,7 @@ test("DESIGN-FIX-1b: the Filters popover's controls survive a filter change and 
     const chip = panel.querySelector('[data-cat="multi"]');
     chip.focus();
     clickThrough(chip);
-    assert.deepEqual(cardAppids(s), [10], "the filter really applied");
+    assert.deepEqual(cardGameIds(s), [10], "the filter really applied");
     assert.equal(panel.querySelector('[data-cat="multi"]') === chip, true, "same chip node");
     assert.equal(chip.getAttribute("aria-pressed"), "true");
     assert.equal(active() === chip, true);
@@ -372,7 +372,7 @@ test("DESIGN-FIX-1b: the Filters popover's controls survive a filter change and 
     year.focus();
     year.value = "2016";
     year.dispatchEvent({ type: "change" });
-    assert.equal(cardAppids(s).length, 0, "nothing from 2016 on");
+    assert.equal(cardGameIds(s).length, 0, "nothing from 2016 on");
     assert.equal(panel.querySelector('[data-role="yearFrom"]') === year && active() === year, true, "same field, still focused");
     year.value = "1";
     year.dispatchEvent({ type: "change" });
@@ -394,7 +394,7 @@ test("DESIGN-FIX-1b: the Filters popover's controls survive a filter change and 
     assert.equal(chip.getAttribute("aria-pressed"), "false");
     assert.equal(clear.hidden, true, "nothing left to clear");
     assert.equal(active() === s.querySelector(".lib-filters-btn"), true, "focus moves on, not to <body>");
-    assert.deepEqual(cardAppids(s).sort(), [10, 30]);
+    assert.deepEqual(cardGameIds(s).sort(), [10, 30]);
   } finally {
     server.vaultGames = plain;
   }
@@ -434,7 +434,7 @@ async function withMetaPolls(run) {
     // The open's owned load renders everything once when it lands. Wait for
     // it, or that render would paint the panel instead of the poll.
     await until(() => s.querySelector('button.linkbtn[data-action="reload"]').getAttribute("aria-disabled") === "false", "owned load landed");
-    assert.equal(cardAppids(s).length, 3);
+    assert.equal(cardGameIds(s).length, 3);
     const panel = s.querySelector(".lib-meta");
     assert.match(panel.textContent, /carries store metadata yet/);
     markCards(s);
@@ -470,7 +470,7 @@ test("META-PANEL-STALE-1: an open popover swaps the note for the controls, then 
     const genre = panel.querySelector('[data-role="genre"]');
     genre.value = "1";
     genre.dispatchEvent({ type: "change" });
-    assert.deepEqual(cardAppids(s), [10]);
+    assert.deepEqual(cardGameIds(s), [10]);
     markCards(s);
     const year = panel.querySelector('[data-role="yearFrom"]');
     year.focus();
@@ -496,12 +496,12 @@ test("META-PANEL-STALE-1: an active filter follows new metadata in grid, chip co
     const multi = { ...META, multiplayer: true };
     await poll({ 10: multi });
     panel.querySelector('[data-cat="multi"]').dispatchEvent({ type: "click" });
-    assert.deepEqual(cardAppids(s), [10]);
+    assert.deepEqual(cardGameIds(s), [10]);
     assert.equal(chipCount(s, "all"), "1");
     assert.equal(metaNote(panel), "2 games hidden: metadata unknown");
 
     await poll({ 10: multi, 30: multi });
-    assert.deepEqual(cardAppids(s), [10, 30]);
+    assert.deepEqual(cardGameIds(s), [10, 30]);
     assert.equal(chipCount(s, "all"), "2");
     assert.equal(metaNote(panel), "1 game hidden: metadata unknown");
 
@@ -519,7 +519,7 @@ test("META-PANEL-STALE-1: an active filter follows new metadata in grid, chip co
       pick("all");
     }
     await poll({ 10: META, 20: multi, 30: multi });
-    assert.deepEqual(cardAppids(s).sort(), [20, 30], "a game that stops matching leaves");
+    assert.deepEqual(cardGameIds(s).sort(), [20, 30], "a game that stops matching leaves");
   });
 });
 
@@ -534,12 +534,12 @@ test("META-PANEL-STALE-1: a rating sort is redone only when new metadata changes
     };
     setSort("rating");
     try {
-      assert.deepEqual(cardAppids(s), [10, 20, 30]);
+      assert.deepEqual(cardGameIds(s), [10, 20, 30]);
       markCards(s);
       await poll({ 10: rated(91), 20: rated(80), 30: rated(70) });
       assert.equal(markedCards(s), 3, "same order: not repainted");
       await poll({ 10: rated(91), 20: rated(80), 30: rated(95) });
-      assert.deepEqual(cardAppids(s), [30, 10, 20]);
+      assert.deepEqual(cardGameIds(s), [30, 10, 20]);
     } finally {
       setSort("name");
     }
@@ -567,14 +567,14 @@ test("META-PANEL-STALE-1: a chosen genre that no game carries any more stays sel
     const genre = panel.querySelector('[data-role="genre"]');
     genre.value = "3";
     genre.dispatchEvent({ type: "change" });
-    assert.deepEqual(cardAppids(s), [10]);
+    assert.deepEqual(cardGameIds(s), [10]);
     await poll({ 10: META, 30: META });
-    assert.equal(cardAppids(s).length, 0, "the filter is still in force");
+    assert.equal(cardGameIds(s).length, 0, "the filter is still in force");
     assert.equal(genre.value, "3", "and the select says so");
     assert.deepEqual(genreLabels(panel), ["Any genre", "Action", "RPG"]);
     genre.value = "";
     genre.dispatchEvent({ type: "change" });
-    assert.equal(cardAppids(s).length, 3);
+    assert.equal(cardGameIds(s).length, 3);
     assert.deepEqual(genreLabels(panel), ["Any genre", "Action"], "gone once it is no longer chosen");
   });
 });
@@ -684,7 +684,7 @@ test("META-PANEL-STALE-1: metadata changing together with an added game in one p
     year.focus();
     year.value = "20";
     await poll({ 10: multi, 30: multi, 60: { ...multi, genres: [2] } }, [vaultGame(60, "Vault Sixty")]);
-    assert.deepEqual(cardAppids(s).sort(), [10, 30, 60]);
+    assert.deepEqual(cardGameIds(s).sort(), [10, 30, 60]);
     assert.equal(chipCount(s, "all"), "3");
     assert.equal(metaNote(panel), "1 game hidden: metadata unknown");
     assert.deepEqual(genreLabels(panel), ["Any genre", "Action", "Strategy"]);

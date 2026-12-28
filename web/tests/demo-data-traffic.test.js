@@ -22,10 +22,13 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const trafficSrc = readFileSync(path.join(__dirname, "..", "..", "api", "vault_api", "routers", "traffic.py"), "utf8");
 
 function modelFields(name) {
-  const m = new RegExp(`class ${name}\\((?:BaseModel|SteamGameOut|SteamGameWithParentOut)\\):([\\s\\S]*?)(?=\\n\\S)`).exec(trafficSrc);
+  const m = new RegExp(`class ${name}\\((BaseModel|SteamGameOut|SteamGameWithParentOut)\\):([\\s\\S]*?)(?=\\n\\S)`).exec(trafficSrc);
   assert.ok(m, `class ${name} not found — VALUE drift (moved or renamed): re-point this guard`);
-  const fields = [...m[1].matchAll(/^ {4}([a-z_][a-z0-9_]*)\s*:\s*\S/gm)].map((x) => x[1]);
+  const fields = [...m[2].matchAll(/^ {4}([a-z_][a-z0-9_]*)\s*:\s*\S/gm)].map((x) => x[1]);
   assert.ok(fields.length > 0, `no fields read from ${name} — GRAMMAR drift: widen modelFields`);
+  // The two bases compute the launcher-neutral ids (response_models.py).
+  if (m[1] !== "BaseModel") fields.push("game_id");
+  if (m[1] === "SteamGameWithParentOut") fields.push("parent_game_id");
   return fields.sort();
 }
 function assertKeys(obj, model, what) {

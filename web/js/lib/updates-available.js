@@ -23,7 +23,7 @@
  * non-forced, changed-chunks-only run unless a deletion or GC touched the
  * app's depots — the toast says so, as "Check & update" does.
  *
- * **Detail sheet (review fix).** `sheetUpdateAppids` picks the app ids the
+ * **Detail sheet (review fix).** `sheetUpdateGameIds` picks the app ids the
  * detail sheet's "Update now" sends for one game: the game itself and, for
  * a group, its content packages — each only while flagged and without an
  * active job, the same rule as the list.
@@ -61,10 +61,10 @@ export function pendingUpdates(games, jobs, titleOf = (g) => String(g.name ?? ""
       // An active job (lib/job-status.js) puts the app into the normal queue
       // (Active / Paused / Queue sections) and therefore out of this list.
       .filter((j) => j && j.type === "prefill" && ACTIVE_JOB_STATUSES.has(j.status))
-      .map((j) => j.appid),
+      .map((j) => j.game_id),
   );
   const rows = (Array.isArray(games) ? games : []).filter(
-    (g) => g && g.update_available === true && !isToolApp(g) && !busy.has(g.appid),
+    (g) => g && g.update_available === true && !isToolApp(g) && !busy.has(g.game_id),
   );
   return rows
     .map((g) => ({ g, t: titleOf(g).toLowerCase() }))
@@ -74,13 +74,13 @@ export function pendingUpdates(games, jobs, titleOf = (g) => String(g.name ?? ""
 
 /**
  * The app ids the detail sheet's "Update now" sends (module header): the
- * flagged members without an active job, in appid order.
+ * flagged members without an active job, in game_id order.
  * @param {object[]} members the game's raw row, plus its packages' raw rows for a group
  * @param {object[] | null | undefined} jobs `GET /v1/jobs` rows
- * @returns {number[]}
+ * @returns {string[]}
  */
-export function sheetUpdateAppids(members, jobs) {
-  return pendingUpdates(members, jobs, () => "").map((g) => g.appid);
+export function sheetUpdateGameIds(members, jobs) {
+  return pendingUpdates(members, jobs, () => "").map((g) => g.game_id);
 }
 
 /** "Updates available (N)". */
@@ -176,5 +176,5 @@ export function describeUpdateStartError(err) {
  * view rebuilds the section only then (a focused button keeps its focus
  * across unrelated poll ticks). */
 export function updatesListKey(rows, titleOf, sizeOf) {
-  return rows.map((g) => `${g.appid}|${titleOf(g)}|${sizeOf(g) ?? ""}`).join("\n");
+  return rows.map((g) => `${g.game_id}|${titleOf(g)}|${sizeOf(g) ?? ""}`).join("\n");
 }

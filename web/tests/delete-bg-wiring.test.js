@@ -30,9 +30,9 @@ dom.document.getElementById = (id) => byId.get(id) || realGetById(id);
 
 const GIB = 1_073_741_824;
 const game = (appid, name) => ({
-  appid, name, status: "done", last_prefill_at: "2026-10-01T00:00:00Z", last_manifest_check: new Date().toISOString(),
+  appid, game_id: `steam:${appid}`, name, status: "done", last_prefill_at: "2026-10-01T00:00:00Z", last_manifest_check: new Date().toISOString(),
   size_bytes: 2 * GIB, needs_force: false, installed_on: [], update_available: true, cache_complete_pct: 90,
-  cache_expected_bytes: 3 * GIB, cache_present_bytes: 2 * GIB, cache_missing_chunks: 4, parent_appid: null,
+  cache_expected_bytes: 3 * GIB, cache_present_bytes: 2 * GIB, cache_missing_chunks: 4, parent_appid: null, parent_game_id: null,
 });
 const server = { games: [game(10, "Aurora"), game(11, "Borealis"), game(12, "Cirrus")], deletes: [], gamePolls: 0 };
 const plans = new Map(); // appid -> gate of GET /v1/games/{appid}
@@ -45,25 +45,25 @@ globalThis.fetch = async (url, init = {}) => {
     return respond(200, server.games);
   }
   if (["/v1/jobs", "/v1/clients", "/v1/mapping"].includes(p)) return respond(200, []);
-  let m = p.match(/^\/v1\/games\/(\d+)$/);
+  let m = p.match(/^\/v1\/games\/steam%3A(\d+)$/);
   if (m) {
     const g = server.games.find((x) => x.appid === Number(m[1]));
     if (plans.has(g.appid) && (await plans.get(g.appid).promise) === "fail") return respond(500, { detail: "Disk error" });
     return respond(200, { ...g, depots: [{ depotid: g.appid * 10, shared: false, size_bytes: g.size_bytes }] });
   }
-  m = p.match(/^\/v1\/cache\/(\d+)$/);
+  m = p.match(/^\/v1\/cache\/steam%3A(\d+)$/);
   if (m && method === "DELETE") {
     const appid = Number(m[1]);
     return new Promise((resolve) =>
       server.deletes.push({
-        appid,
+        appid, game_id: `steam:${appid}`,
         done(gib) {
           server.games = server.games.map((g) =>
             g.appid === appid
               ? { ...g, size_bytes: null, status: "idle", last_prefill_at: null, update_available: false, cache_complete_pct: null }
               : g,
           );
-          resolve(respond(200, { appid, failed: [], total_bytes_freed: gib * GIB }));
+          resolve(respond(200, { appid, game_id: `steam:${appid}`, failed: [], total_bytes_freed: gib * GIB }));
         },
         fail: (status, detail) => resolve(respond(status, { detail })),
       }),
@@ -114,7 +114,7 @@ const leaveWarnings = () => {
 
 const section = renderLibrary();
 body.appendChild(section);
-const card = (id) => section.querySelector(`.card[data-appid="${id}"]`);
+const card = (id) => section.querySelector(`.card[data-game-id="steam:${id}"]`);
 const word = (id) => card(id).querySelector(".state").textContent;
 
 test("single delete from the sheet: dialog gone at once, no second action, no flicker on a poll, entry and announcement at the end", async () => {
@@ -146,7 +146,7 @@ test("single delete from the sheet: dialog gone at once, no second action, no fl
   assert.ok(role("deleting-note"));
 
   server.deletes[0].done(2);
-  await until(() => !cacheDeletes.isDeleting(10), "the delete ended");
+  await until(() => !cacheDeletes.isDeleting("steam:10"), "the delete ended");
   assert.equal(word(10), "Not cached");
   assert.equal(role("deleting-note"), null);
   assert.equal(dom.document.activeElement?.id, "detail-tab-overview", "focus moves to the selected tab");
@@ -189,7 +189,7 @@ test("bulk delete: selection and dialog end at once, requests go one by one, a f
   assert.equal(word(12), "Deleting…");
   assert.equal(leaveWarnings(), 0, "nothing would be lost any more");
   server.deletes[1].fail(409, "Prefill job 7 for app 12 is running.");
-  await until(() => !cacheDeletes.isDeleting(11) && !cacheDeletes.isDeleting(12), "both ended");
+  await until(() => !cacheDeletes.isDeleting("steam:11") && !cacheDeletes.isDeleting("steam:12"), "both ended");
   assert.equal(checkAll().disabled, false);
   assert.equal(toastText(), "Cirrus: Prefill job 7 for app 12 is running.");
   assert.equal(word(12), "Update available", "nothing was deleted: the game is back to its state");

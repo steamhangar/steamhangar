@@ -52,7 +52,7 @@ const GIB = 1024 ** 3;
 const iso = (msAgo) => new Date(Date.now() - msAgo).toISOString().replace(/\.\d{3}Z$/, "Z");
 const HOUR = 3_600_000;
 const job = (id, status, finishedAgo) => ({
-  id, appid: 10 + id, type: "prefill", status, stop_request: null,
+  id, appid: 10 + id, game_id: `steam:${10 + id}`, type: "prefill", status, stop_request: null,
   created_at: iso(finishedAgo + 60_000), started_at: iso(finishedAgo + 30_000), finished_at: status === "running" ? null : iso(finishedAgo),
 });
 
@@ -71,7 +71,7 @@ function throughput(range, state) {
       // Request and byte rates differ on purpose: the tile shows the byte rate.
       hit_rate: 0.5, byte_hit_rate: 50 / 60, average_bytes_per_second: 50 * MIB, peak_bytes_per_second: 100 * MIB, active_clients: 3,
     },
-    jobs: [{ job_id: 1, appid: 11, name: null, started_at: iso(HOUR), bytes_per_second: state === "ok" ? 30 * MIB : null, bytes_since_start: state === "ok" ? 8.8 * GIB : null, exclusive_depots: 1 }],
+    jobs: [{ job_id: 1, appid: 11, game_id: "steam:11", name: null, started_at: iso(HOUR), bytes_per_second: state === "ok" ? 30 * MIB : null, bytes_since_start: state === "ok" ? 8.8 * GIB : null, exclusive_depots: 1 }],
   };
 }
 function series(range, state) {

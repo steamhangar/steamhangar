@@ -11,7 +11,7 @@ import {
 } from "../js/lib/bulk-plan.js";
 
 const game = (appid, over) => ({
-  appid,
+  appid, game_id: `steam:${appid}`,
   name: `Game ${appid}`,
   status: "idle",
   last_prefill_at: null,
@@ -26,7 +26,7 @@ const CACHED_2 = game(4, { status: "done", size_bytes: 1_000_000_000 });
 const ERRORED_WITH_BYTES = game(5, { status: "error", size_bytes: 2_000_000_000 });
 
 test("classifyBulkSelection: busy (queued/running/paused prefill) is excluded from both buckets", () => {
-  const jobs = [{ id: 1, appid: NOT_CACHED.appid, type: "prefill", status: "queued" }];
+  const jobs = [{ id: 1, appid: NOT_CACHED.appid, game_id: `steam:${NOT_CACHED.appid}`, type: "prefill", status: "queued" }];
   const { busy, needsDownload, current } = classifyBulkSelection([NOT_CACHED, CACHED], jobs);
   assert.deepEqual(busy.map((g) => g.appid), [1]);
   assert.deepEqual(needsDownload.map((g) => g.appid), []);
@@ -43,7 +43,7 @@ test("classifyBulkSelection: none AND error both land in needsDownload", () => {
 });
 
 test("classifyBulkSelection: a GC job for the appid does not count as busy", () => {
-  const jobs = [{ id: 1, appid: NOT_CACHED.appid, type: "gc", status: "running" }];
+  const jobs = [{ id: 1, appid: NOT_CACHED.appid, game_id: `steam:${NOT_CACHED.appid}`, type: "gc", status: "running" }];
   const { busy, needsDownload } = classifyBulkSelection([NOT_CACHED], jobs);
   assert.deepEqual(busy, []);
   assert.deepEqual(needsDownload.map((g) => g.appid), [1]);
@@ -60,7 +60,7 @@ test("plan: something needs downloading -> primary targets exactly that, skip co
   const plan = buildBulkDownloadPlan(classification, 2);
   assert.equal(plan.primaryEnabled, true);
   assert.equal(plan.primaryLabel, "Download 1 of 2");
-  assert.deepEqual(plan.primaryTargets, [1]);
+  assert.deepEqual(plan.primaryTargets, ["steam:1"]);
   assert.match(plan.note, /already cached/);
   assert.equal(plan.secondaryLabel, null);
 });
@@ -72,11 +72,11 @@ test("plan: nothing needs downloading, some already cached -> disabled + explici
   assert.equal(plan.primaryLabel, "All cached — nothing to download");
   assert.deepEqual(plan.primaryTargets, []);
   assert.equal(plan.secondaryLabel, "Re-download 2");
-  assert.deepEqual(plan.secondaryTargets, [2, 4]);
+  assert.deepEqual(plan.secondaryTargets, ["steam:2", "steam:4"]);
 });
 
 test("plan: everything picked is already busy -> disabled, 'Already downloading', no secondary", () => {
-  const jobs = [{ id: 1, appid: NOT_CACHED.appid, type: "prefill", status: "running" }];
+  const jobs = [{ id: 1, appid: NOT_CACHED.appid, game_id: `steam:${NOT_CACHED.appid}`, type: "prefill", status: "running" }];
   const classification = classifyBulkSelection([NOT_CACHED], jobs);
   const plan = buildBulkDownloadPlan(classification, 1);
   assert.equal(plan.primaryEnabled, false);
@@ -117,7 +117,7 @@ test("classifyBulkDeleteEligibility: a not-cached (never downloaded) game is exc
 });
 
 test("classifyBulkDeleteEligibility: a busy (job in flight) game is excluded even if it has bytes", () => {
-  const jobs = [{ id: 1, appid: CACHED.appid, type: "prefill", status: "running" }];
+  const jobs = [{ id: 1, appid: CACHED.appid, game_id: `steam:${CACHED.appid}`, type: "prefill", status: "running" }];
   const eligible = classifyBulkDeleteEligibility([CACHED], jobs);
   assert.deepEqual(eligible, []);
 });

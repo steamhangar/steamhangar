@@ -280,7 +280,7 @@ test("MUTATION PIN: no fake progress — the bar exists only with a real 0..1 pr
   assert.equal(jobProgress({ progress: 1.2 }), null);
   assert.equal(jobProgress({ progress: "0.5" }), null);
   assert.equal(jobProgress({ progress: 0.62 }), 0.62);
-  const job = { id: 7, appid: 70, status: "running" };
+  const job = { id: 7, appid: 70, game_id: "steam:70", status: "running" };
   const plain = createJobCard({ job, title: "Seven", kind: "running", word: "Downloading" });
   assert.equal(plain.querySelector('[data-role="job-progress"]'), null);
   const real = createJobCard({ job: { ...job, progress: 0.62 }, title: "Seven", kind: "running", word: "Downloading" });
@@ -290,11 +290,11 @@ test("MUTATION PIN: no fake progress — the bar exists only with a real 0..1 pr
 });
 
 test("createJobCard: name, meta, pill, speed line for a running job; hold note instead for a paused one", () => {
-  const job = { id: 7, appid: 70, status: "running" };
+  const job = { id: 7, appid: 70, game_id: "steam:70", status: "running" };
   const card = createJobCard({ job, title: "Seven", kind: "updating", word: "Updating" });
   assert.equal(card.className, "job");
   assert.equal(card.getAttribute("data-dk"), "updating");
-  assert.equal(card.querySelector(".nm").getAttribute("data-appid"), "70");
+  assert.equal(card.querySelector(".nm").getAttribute("data-game-id"), "steam:70");
   assert.equal(card.querySelector(".meta").textContent, "job #7 · appid 70");
   assert.equal(card.querySelector('[data-role="job-pill"]').className, "pill run");
   assert.equal(card.querySelector('[data-role="job-speed"]').hidden, true);
@@ -307,21 +307,21 @@ test("createJobCard: name, meta, pill, speed line for a running job; hold note i
 test("createAttentionRow / createQueueRow: the kit .jr anatomy; a row without a button shows its note", () => {
   const btn = dom.document.createElement("button");
   btn.textContent = "Update";
-  const row = createAttentionRow({ appid: 10, title: "Aurora", meta: "3.0 GB", button: btn, dataKey: "updateAppid" });
+  const row = createAttentionRow({ gameId: "steam:10", title: "Aurora", meta: "3.0 GB", button: btn, dataKey: "updateGameId" });
   assert.equal(row.className, "jr urow");
-  assert.equal(row.getAttribute("data-update-appid"), "10");
+  assert.equal(row.getAttribute("data-update-game-id"), "steam:10");
   assert.deepEqual(row.children.map((c) => c.textContent), ["Aurora3.0 GB", "", "Update"]);
-  const damaged = createAttentionRow({ appid: 11, title: "Broken", meta: "99% on disk", button: null, note: "Damaged", dataKey: "incompleteAppid" });
+  const damaged = createAttentionRow({ gameId: "steam:11", title: "Broken", meta: "99% on disk", button: null, note: "Damaged", dataKey: "incompleteGameId" });
   assert.equal(damaged.querySelector('[data-role="damaged-note"]').textContent, "Damaged");
   assert.equal(damaged.children.length, 3, "the 72px column stays (empty)");
   const grip = dom.document.createElement("span");
   const remove = dom.document.createElement("button");
   remove.textContent = "Remove";
-  const q = createQueueRow({ jobId: 5, appid: 12, title: "Queued", size: "1.0 GB", grip, removeButton: remove });
+  const q = createQueueRow({ jobId: 5, gameId: "steam:12", title: "Queued", size: "1.0 GB", grip, removeButton: remove });
   assert.equal(q.className, "jr qrow");
   assert.equal(q.getAttribute("data-jid"), "5");
   assert.equal(q.querySelector(".sz").textContent, "1.0 GB");
-  assert.equal(q.querySelector(".sz").getAttribute("data-size-appid"), "12");
+  assert.equal(q.querySelector(".sz").getAttribute("data-size-game-id"), "steam:12");
   assert.equal(verifyAllAriaLabel(1), "Verify all 1 game");
   assert.equal(verifyAllAriaLabel(2), "Verify all 2 games");
 });
@@ -330,7 +330,7 @@ test("createAttentionRow / createQueueRow: the kit .jr anatomy; a row without a 
 // history-list.js
 // ---------------------------------------------------------------------
 
-function item(job = { id: 9, appid: 90, status: "error", type: "prefill" }, expanded = false) {
+function item(job = { id: 9, appid: 90, game_id: "steam:90", status: "error", type: "prefill" }, expanded = false) {
   let toggled = 0;
   const el = createHistoryItem({ job, title: "Nine", kind: "error", meta: "job #9 · Failed · now", expanded, onToggle: () => (toggled += 1) });
   return { el, toggled: () => toggled };

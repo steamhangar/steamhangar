@@ -20,7 +20,7 @@ const read = (rel) => readFileSync(path.join(jsDir, rel), "utf8");
 function functionBody(src, signature) {
   const idx = src.indexOf(signature);
   if (idx === -1) return null;
-  const start = src.indexOf("{", idx);
+  const start = idx + signature.length - 1; // every signature ends with its "{"
   let depth = 1;
   let j = start + 1;
   while (depth > 0 && j < src.length) {
@@ -32,20 +32,20 @@ function functionBody(src, signature) {
 }
 
 test("notification panel: gameNameFor falls back to the owned list through appTitle", () => {
-  const body = functionBody(read("components/notifications.js"), "function gameNameFor(appid) {");
+  const body = functionBody(read("components/notifications.js"), "function gameNameFor(gameId) {");
   assert.ok(body, "gameNameFor not found");
-  assert.match(body, /appTitle\(appid, game && game\.name, ownedNamesByAppid\(ownedLibrary\.current\(\)\.games\)\.get\(appid\)\)/);
+  assert.match(body, /appTitle\(gameId, game && game\.name, ownedNamesByGameId\(ownedLibrary\.current\(\)\.games\)\.get\(gameId\)\)/);
 });
 
 test("detail sheet: openDetail takes the owned name when the opener has none; all three delete plans (plain, grouped) use the named map", () => {
   const src = read("components/game-detail-sheet.js");
-  const open = functionBody(src, "export function openDetail(appid, name) {");
+  const open = functionBody(src, "export function openDetail({ game_id: gameId, appid }, name) {");
   assert.ok(open, "openDetail not found");
-  assert.match(open, /state\.name = name \|\| ownedNamesByAppid\(ownedLibrary\.current\(\)\.games\)\.get\(appid\) \|\| null;/);
+  assert.match(open, /state\.name = name \|\| ownedNamesByGameId\(ownedLibrary\.current\(\)\.games\)\.get\(gameId\) \|\| null;/);
   // WP TOOL-APPS-2c: the grouped-delete plan is the third user of the map.
-  assert.equal((src.match(/const gamesByAppid = namedGamesByAppid\(\);/g) || []).length, 3);
+  assert.equal((src.match(/const gamesByGameId = namedGamesByGameId\(\);/g) || []).length, 3);
   assert.equal((src.match(/new Map\(state\.games\.map/g) || []).length, 0, "no unnamed vault map left");
-  assert.match(functionBody(src, "function namedGamesByAppid() {"), /fillMissingNames\(state\.games, ownedLibrary\.current\(\)\.games\)/);
+  assert.match(functionBody(src, "function namedGamesByGameId() {"), /fillMissingNames\(state\.games, ownedLibrary\.current\(\)\.games\)/);
 });
 
 test("one owned-list loader per page: the Library uses owned-singleton.js", () => {

@@ -23,7 +23,7 @@ import { partitionJobs, jobIconKind, jobStatusWord } from "../js/lib/job-partiti
 import { offersRetryFor } from "../js/lib/job-failure.js";
 
 const LABELS = { error: "Failed", none: "Not cached" };
-const row = (over = {}) => ({ appid: 7, name: "Game", status: "not_owned", size_bytes: null, ...over });
+const row = (over = {}) => ({ appid: 7, game_id: "steam:7", name: "Game", status: "not_owned", size_bytes: null, ...over });
 
 test("a not_owned row shows its own kind and word, never Failed", () => {
   assert.equal(dispKind(row(), undefined), KIND.NOT_OWNED);
@@ -55,17 +55,17 @@ test("a live job still wins over not_owned", () => {
 });
 
 test("a not_owned job is history with the neutral word", () => {
-  const job = { id: 1, appid: 7, type: "prefill", status: "not_owned" };
+  const job = { id: 1, appid: 7, game_id: "steam:7", type: "prefill", status: "not_owned" };
   assert.equal(jobIconKind(job), "notinuse");
   assert.equal(jobStatusWord(job), "Not available to prefill (not owned)");
   assert.ok(partitionJobs([job]).history.includes(job));
 });
 
 test("bulk download never targets a not_owned app", () => {
-  const picked = [row(), row({ appid: 8, status: "idle" })];
+  const picked = [row(), row({ appid: 8, game_id: "steam:8", status: "idle" })];
   const c = classifyBulkSelection(picked, []);
   assert.deepEqual(c.notOwned.map((g) => g.appid), [7]);
   const plan = buildBulkDownloadPlan(c, picked.length);
-  assert.deepEqual(plan.primaryTargets, [8]);
+  assert.deepEqual(plan.primaryTargets, ["steam:8"]);
   assert.match(plan.note, /not available to prefill \(not owned\)/);
 });

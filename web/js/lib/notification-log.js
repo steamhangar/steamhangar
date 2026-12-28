@@ -45,6 +45,8 @@
  * web/tests/notification-log.test.js.
  */
 
+import { steamGameId } from "./game-id.js";
+
 /**
  * Presentation metadata per event type (mirrors the mockup's round-5
  * `NOTE_KIND` table), mapped onto THIS app's real status-icon vocabulary
@@ -154,7 +156,7 @@ export function markAllRead(log) {
  * **`update_ready` target upgrade (WP 4a.4, the recorded WP 4a.7 TODO):**
  * now that the detail sheet exists (`components/game-detail-sheet.js`), a
  * game turning stale has a real per-game destination to deep-link into —
- * `update_ready`'s diffed event already carries `appid`/`name`
+ * `update_ready`'s diffed event already carries `game_id`/`name`
  * (`notifications.js`'s `diffGamesForNotifications`), so no new data is
  * needed to open it there instead of the whole Library view.
  */
@@ -178,15 +180,15 @@ const NAVIGATION_KIND = Object.freeze({
 
 /**
  * @param {object} entry a log entry (event fields + id/read/at)
- * @returns {{kind: "downloads", jobId: number} | {kind: "detail", appid: number, name?: string} | {kind: "clients"} | {kind: "library"}}
+ * @returns {{kind: "downloads", jobId: number} | {kind: "detail", game_id: string, appid: number, name?: string} | {kind: "clients"} | {kind: "library"}}
  */
 export function navigationTargetFor(entry) {
   // Fails toward the Library, not a crash, for anything this table doesn't
   // recognize (same posture "detail" itself couldn't have without an
-  // appid) — unchanged from before the update_ready upgrade.
+  // game_id) — unchanged from before the update_ready upgrade.
   const kind = (entry && NAVIGATION_KIND[entry.type]) || "library";
   if (kind === "downloads") return { kind, jobId: entry.jobId };
-  if (kind === "detail") return { kind, appid: entry.appid, name: entry.name };
+  if (kind === "detail") return { kind, game_id: entry.game_id, appid: entry.appid, name: entry.name };
   return { kind };
 }
 
@@ -205,8 +207,8 @@ export const UPDATE_CHECK_DUE_KEY = "update_check_due";
  * spamming, there is only ever ONE such entry, and it is unread only while
  * it names a game the user has not acknowledged yet:
  *   - empty list -> the entry is removed (the games were checked);
- *   - no entry yet, or a new appid joins -> one fresh entry on top, unread
- *     unless EVERY appid is in `seen` (acknowledged earlier, possibly
+ *   - no entry yet, or a new game_id joins -> one fresh entry on top, unread
+ *     unless EVERY game_id is in `seen` (acknowledged earlier, possibly
  *     before a reload: the bell persists `seen`, see
  *     `ackUpdateCheckDue`/`pruneUpdateCheckDueSeen`);
  *   - otherwise (same games, fewer games, day counts moving) -> the entry
@@ -215,8 +217,8 @@ export const UPDATE_CHECK_DUE_KEY = "update_check_due";
  * makes it unread again. Pure/immutable like `appendNotifications`.
  *
  * @param {object[]} log newest-first
- * @param {Array<{appid: number, days: number}>} items
- * @param {{at: string, startId: number, seen?: Iterable<number>}} stamp
+ * @param {Array<{game_id: string, days: number}>} items
+ * @param {{at: string, startId: number, seen?: Iterable<string>}} stamp
  *   `at`/`startId` are used only for a fresh entry
  * @returns {{log: object[], nextId: number}}
  */
@@ -228,48 +230,61 @@ export function syncUpdateCheckDue(log, items, { at, startId, seen = [] }) {
   if (list.length === 0) {
     return { log: existing ? baseline.filter((_, i) => i !== idx) : baseline, nextId: startId };
   }
-  const known = new Set(existing ? existing.appids : []);
-  const grew = !existing || list.some((i) => !known.has(i.appid));
-  const fields = { appids: list.map((i) => i.appid), items: list.map((i) => ({ ...i })) };
+  const known = new Set(existing ? existing.gameIds : []);
+  const grew = !existing || list.some((i) => !known.has(i.game_id));
+  const fields = { gameIds: list.map((i) => i.game_id), items: list.map((i) => ({ ...i })) };
   if (!grew) {
     const sameItems =
       existing.items.length === list.length &&
-      existing.items.every((e, i) => e.appid === list[i].appid && e.days === list[i].days);
+      existing.items.every((e, i) => e.game_id === list[i].game_id && e.days === list[i].days);
     if (sameItems) return { log: baseline, nextId: startId };
     const next = baseline.slice();
     next[idx] = { ...existing, ...fields };
     return { log: next, nextId: startId };
   }
   const acknowledged = new Set(seen);
-  const read = list.every((i) => acknowledged.has(i.appid));
+  const read = list.every((i) => acknowledged.has(i.game_id));
   const fresh = { type: UPDATE_CHECK_DUE_KEY, key: UPDATE_CHECK_DUE_KEY, ...fields, id: startId, read, at };
   const rest = existing ? baseline.filter((_, i) => i !== idx) : baseline;
   return { log: [fresh, ...rest].slice(0, MAX_LOG_ENTRIES), nextId: startId + 1 };
 }
 
 /**
- * The acknowledged appids after the bell was opened: `seen` plus every
+ * The stored `seen` list as game ids. Versions before LP-5 stored bare app
+ * ids; each becomes its game id, so an acknowledged game stays acknowledged
+ * (ADR-0034 section 9). Anything else is dropped.
+ * @param {unknown} stored the parsed `steamvault.updateCheckDueSeen` value
+ * @returns {string[]}
+ */
+export function storedSeenGameIds(stored) {
+  if (!Array.isArray(stored)) return [];
+  const ids = stored.map((a) => (Number.isInteger(a) ? steamGameId(a) : a));
+  return [...new Set(ids.filter((a) => typeof a === "string" && a))].sort();
+}
+
+/**
+ * The acknowledged game ids after the bell was opened: `seen` plus every
  * game the "update check due" entry currently names. Sorted, deduplicated.
- * @param {Iterable<number>} seen
+ * @param {Iterable<string>} seen
  * @param {object[]} log
- * @returns {number[]}
+ * @returns {string[]}
  */
 export function ackUpdateCheckDue(seen, log) {
   const out = new Set(seen);
   const entry = (Array.isArray(log) ? log : []).find((e) => e && e.key === UPDATE_CHECK_DUE_KEY);
-  if (entry) for (const appid of entry.appids) out.add(appid);
-  return [...out].sort((a, b) => a - b);
+  if (entry) for (const gameId of entry.gameIds) out.add(gameId);
+  return [...out].sort();
 }
 
 /**
  * `seen` reduced to the games that are still overdue: a game that was
  * checked (and so left the list) is forgotten, and becomes news again if
  * it is ever 14 days overdue again.
- * @param {Iterable<number>} seen
- * @param {Array<{appid: number}>} items
- * @returns {number[]}
+ * @param {Iterable<string>} seen
+ * @param {Array<{game_id: string}>} items
+ * @returns {string[]}
  */
 export function pruneUpdateCheckDueSeen(seen, items) {
-  const current = new Set((Array.isArray(items) ? items : []).map((i) => i.appid));
-  return [...new Set(seen)].filter((a) => current.has(a)).sort((a, b) => a - b);
+  const current = new Set((Array.isArray(items) ? items : []).map((i) => i.game_id));
+  return [...new Set(seen)].filter((a) => current.has(a)).sort();
 }

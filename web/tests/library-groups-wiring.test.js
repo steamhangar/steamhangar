@@ -47,7 +47,7 @@ globalThis.window = {
 const GIB = 1_073_741_824;
 function vaultGame(appid, name, overrides = {}) {
   return {
-    appid,
+    appid, game_id: `steam:${appid}`,
     name,
     status: "done",
     last_prefill_at: "2026-09-01T00:00:00Z",
@@ -58,7 +58,7 @@ function vaultGame(appid, name, overrides = {}) {
     installed_on: [],
     update_available: false,
     update_checked_at: null,
-    parent_appid: null,
+    parent_appid: null, parent_game_id: null,
     app_type: null,
     ...overrides,
   };
@@ -70,9 +70,9 @@ function freshGames() {
     // WP TOOL-APPS-2: the server's depot union (2.5 GiB; the list sizes
     // 2 + 1 would sum to 3).
     vaultGame(20, "Starfall Legion", { app_type: "game", group_size_bytes: 2.5 * GIB }),
-    vaultGame(21, "Starfall Legion - Voice Pack", { parent_appid: 20, app_type: "dlc", size_bytes: 1 * GIB, depot_count: 2 }),
+    vaultGame(21, "Starfall Legion - Voice Pack", { parent_appid: 20, parent_game_id: "steam:20", app_type: "dlc", size_bytes: 1 * GIB, depot_count: 2 }),
     vaultGame(22, "Starfall Legion - Cosmetics", {
-      parent_appid: 20,
+      parent_appid: 20, parent_game_id: "steam:20",
       app_type: "dlc",
       status: "error",
       size_bytes: null,
@@ -102,10 +102,10 @@ const server = {
 };
 function groupPlan() {
   return {
-    appid: 20,
+    appid: 20, game_id: "steam:20",
     with_packages: true,
     members: server.planMembers.map((appid) => ({
-      appid,
+      appid, game_id: `steam:${appid}`,
       role: appid === 20 ? "parent" : "package",
       name: appid === 23 ? "Starfall Legion - Late Pack" : null,
       app_type: appid === 20 ? "game" : "dlc",
@@ -116,7 +116,7 @@ function groupPlan() {
     skipped_shared: [{ depotid: 299, shared_with: [10] }],
     unusable: [],
     total_bytes: 2 * GIB,
-    blocked_by: server.planBlocked ? [{ appid: 22, job_id: 77, type: "prefill", status: "running" }] : [],
+    blocked_by: server.planBlocked ? [{ appid: 22, game_id: "steam:22", job_id: 77, type: "prefill", status: "running" }] : [],
   };
 }
 const count = (key) => server.calls.get(key) || 0;
@@ -127,41 +127,41 @@ function respond(status, data) {
 // "flat": every row ungrouped (parent_appid null), as the server sends a
 // list without content packages (no "older vault-api" mode since
 // OLD-SERVER-FALLBACK-1).
-const strip = (g) => ({ ...g, parent_appid: null, app_type: null, group_size_bytes: g.size_bytes ?? null });
+const strip = (g) => ({ ...g, parent_appid: null, parent_game_id: null, app_type: null, group_size_bytes: g.size_bytes ?? null });
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(String(url));
   const p = u.pathname;
   const method = init.method || "GET";
   server.calls.set(`${method} ${p}`, count(`${method} ${p}`) + 1);
   if (p === "/v1/games") return respond(200, server.mode === "new" ? server.games : server.games.map(strip));
-  const m = p.match(/^\/v1\/games\/(\d+)$/);
+  const m = p.match(/^\/v1\/games\/steam%3A(\d+)$/);
   if (m) {
     const g = server.games.find((x) => x.appid === Number(m[1]));
     return g ? respond(200, { ...g, depots: DEPOTS[g.appid] || [] }) : respond(404, { detail: "nope" });
   }
   if (p === "/v1/jobs") return respond(200, []);
   if (p === "/v1/mapping") return respond(200, []);
-  if (p === "/v1/cache/10" && method === "DELETE") {
+  if (p === "/v1/cache/steam%3A10" && method === "DELETE") {
     server.deletes.push(`10${u.search}`);
-    return respond(200, { appid: 10, deleted_depots: [], skipped_shared: [], failed: [], total_bytes_freed: 1 * GIB });
+    return respond(200, { appid: 10, game_id: "steam:10", deleted_depots: [], skipped_shared: [], failed: [], total_bytes_freed: 1 * GIB });
   }
-  if (p === "/v1/cache/20/delete-plan" && method === "GET") {
+  if (p === "/v1/cache/steam%3A20/delete-plan" && method === "GET") {
     if (u.searchParams.get("with_packages") !== "true") return respond(422, { detail: "rig: expected with_packages=true" });
     return respond(200, groupPlan());
   }
-  if (p === "/v1/cache/20" && method === "DELETE") {
+  if (p === "/v1/cache/steam%3A20" && method === "DELETE") {
     server.deletes.push(u.search);
-    const confirmed = (u.searchParams.get("members") || "").split(",").map(Number).sort((a, b) => a - b);
+    const confirmed = (u.searchParams.get("members") || "").split(",").map((id) => Number(id.replace("steam:", ""))).sort((a, b) => a - b);
     const current = server.planMembers.slice().sort((a, b) => a - b);
     if (u.searchParams.get("with_packages") !== "true" || JSON.stringify(confirmed) !== JSON.stringify(current)) {
       return respond(409, { detail: { message: "differ", server_members: current, confirmed_members: confirmed } });
     }
-    return respond(200, { appid: 20, deleted_depots: [], skipped_shared: [], failed: [], total_bytes_freed: 2 * GIB, with_packages: true });
+    return respond(200, { appid: 20, game_id: "steam:20", deleted_depots: [], skipped_shared: [], failed: [], total_bytes_freed: 2 * GIB, with_packages: true });
   }
   if (p === "/v1/prefill" && method === "POST") {
     const body = JSON.parse(init.body);
     server.prefillBodies.push(body);
-    return respond(202, body.appids.map((appid, i) => ({ appid, job_id: 500 + i, status: "queued", deduplicated: false })));
+    return respond(202, body.game_ids.map((id) => Number(id.slice(6))).map((appid, i) => ({ appid, game_id: `steam:${appid}`, job_id: 500 + i, status: "queued", deduplicated: false })));
   }
   if (p === "/v1/settings") {
     return respond(200, {
@@ -189,8 +189,8 @@ async function until(pred, label, timeoutMs = 3000) {
     await tick(5);
   }
 }
-const cards = (s) => s.querySelectorAll(".card").map((c) => Number(c.dataset.appid));
-const card = (s, appid) => s.querySelector(`.card[data-appid="${appid}"]`);
+const cards = (s) => s.querySelectorAll(".card").map((c) => Number(c.dataset.gameId.replace(/^steam:/, "")));
+const card = (s, appid) => s.querySelector(`.card[data-game-id="steam:${appid}"]`);
 
 async function openLibrary(expectCards) {
   pathname = "/library";
@@ -221,7 +221,7 @@ test("MUTATION PIN -- the group card shows the server's group_size_bytes (2.5 Gi
   const s = await openLibrary(2);
   assert.equal(card(s, 20).querySelector(".meta .size").textContent, "2.5 GB");
   await tick(30);
-  for (const id of [20, 21, 22]) assert.equal(count(`GET /v1/games/${id}`), 0, `no detail read for ${id}`);
+  for (const id of [20, 21, 22]) assert.equal(count(`GET /v1/games/steam%3A${id}`), 0, `no detail read for ${id}`);
 });
 
 test("a server with grouping but without group_size_bytes shows the parent's own size, still with no extra request", async () => {
@@ -230,7 +230,7 @@ test("a server with grouping but without group_size_bytes shows the parent's own
   const s = await openLibrary(2);
   await until(() => card(s, 20).querySelector(".meta .size").textContent === "2.0 GB", "parent's own size after the re-read");
   await tick(30);
-  assert.equal(count("GET /v1/games/20") + count("GET /v1/games/21"), 0);
+  assert.equal(count("GET /v1/games/steam%3A20") + count("GET /v1/games/steam%3A21"), 0);
   server.games = freshGames();
 });
 
@@ -268,7 +268,7 @@ test("MUTATION PIN (ADR-0022 §4) -- bulk download of a picked group card target
   assert.equal(primary.textContent, "Download 1 of 3");
   primary.dispatchEvent({ type: "click" });
   await until(() => server.prefillBodies.length === 1, "POST /v1/prefill sent");
-  assert.deepEqual(server.prefillBodies[0], { appids: [22] });
+  assert.deepEqual(server.prefillBodies[0], { game_ids: ["steam:22"] });
 });
 
 test("MUTATION PIN (ADR-0022 §4) -- deleting a group card: the server's plan lists every package, DELETE closes the dialog and sends exactly those members; after a 409 a new confirm lists the new set", async () => {
@@ -283,7 +283,7 @@ test("MUTATION PIN (ADR-0022 §4) -- deleting a group card: the server's plan li
   assert.equal(del.textContent, "Delete 1 game");
   del.dispatchEvent({ type: "click" });
   const dialog = () => dom.document.body.querySelectorAll(".dialog-backdrop").find((b) => b.classList.contains("on"));
-  const members = () => dialog().querySelector('[data-role="members"]')?.querySelectorAll("li").map((li) => Number(li.dataset.appid)) || [];
+  const members = () => dialog().querySelector('[data-role="members"]')?.querySelectorAll("li").map((li) => Number(li.dataset.gameId.replace(/^steam:/, ""))) || [];
   await until(() => dialog() && members().length === 3, "plan listed");
   const text = dialog().querySelector(".dialog p").textContent;
   assert.equal(text, "Deleting Starfall Legion and its 2 content packages frees about 2.0 GB.");
@@ -298,22 +298,22 @@ test("MUTATION PIN (ADR-0022 §4) -- deleting a group card: the server's plan li
   yes.dispatchEvent({ type: "click" });
   assert.equal(dialog(), undefined, "the dialog is closed at once");
   await until(() => server.deletes.length === 1 && results.length === 1, "first DELETE answered");
-  assert.equal(server.deletes[0], "?with_packages=true&members=20%2C21%2C22");
+  assert.equal(server.deletes[0], "?with_packages=true&members=steam%3A20%2Csteam%3A21%2Csteam%3A22");
   assert.deepEqual(results[0].map((e) => [e.type, e.appid]), [["delete_failed", 20]]);
   assert.match(results[0][0].text, /nothing was deleted\. Open the game/);
-  assert.equal(count("GET /v1/cache/20/delete-plan"), 1, "no dialog comes back on its own");
+  assert.equal(count("GET /v1/cache/steam%3A20/delete-plan"), 1, "no dialog comes back on its own");
 
   // Confirming again fetches the plan anew and sends the new list.
-  await until(() => !cacheDeletes.isDeleting(20), "mark gone");
+  await until(() => !cacheDeletes.isDeleting("steam:20"), "mark gone");
   card(s, 20).dispatchEvent({ type: "contextmenu", preventDefault() {} });
   s.querySelector(".bulkbtns .btn.danger").dispatchEvent({ type: "click" });
   await until(() => dialog() && members().length === 4, "new plan listed");
   assert.equal(dialog().querySelector('[data-role="members"]').parentNode.querySelector(".cflabel").textContent, "Will be deleted (4)");
   dialog().querySelector("button.btn.danger").dispatchEvent({ type: "click" });
   await until(() => results.length === 2, "second DELETE answered");
-  assert.equal(server.deletes[1], "?with_packages=true&members=20%2C21%2C22%2C23");
+  assert.equal(server.deletes[1], "?with_packages=true&members=steam%3A20%2Csteam%3A21%2Csteam%3A22%2Csteam%3A23");
   assert.deepEqual(results[1].map((e) => [e.type, e.text]), [["delete_finished", "Freed 2.0 GB."]]);
-  await until(() => !cacheDeletes.isDeleting(20), "mark gone again");
+  await until(() => !cacheDeletes.isDeleting("steam:20"), "mark gone again");
   off();
 });
 
@@ -356,8 +356,8 @@ test("mixed bulk delete: the plain games get a heading naming them; the selectio
   assert.equal(dialog(), undefined);
   assert.equal(s.querySelector(".bulk").classList.contains("up"), false, "select mode is over");
   assert.equal(toastText.textContent, "Deleting 2 games…");
-  await until(() => !cacheDeletes.isDeleting(10) && !cacheDeletes.isDeleting(20), "both done");
-  assert.deepEqual(server.deletes, ["10", "?with_packages=true&members=20%2C21%2C22"]);
+  await until(() => !cacheDeletes.isDeleting("steam:10") && !cacheDeletes.isDeleting("steam:20"), "both done");
+  assert.deepEqual(server.deletes, ["10", "?with_packages=true&members=steam%3A20%2Csteam%3A21%2Csteam%3A22"]);
 });
 
 test("a late plan of a plain game does not reach the dialog of a group (WP DELETE-BG-1a)", async () => {
@@ -375,7 +375,7 @@ test("a late plan of a plain game does not reach the dialog of a group (WP DELET
   const held = new Promise((r) => (release = r));
   globalThis.fetch = async (url, init) => {
     const answer = realFetch(url, init);
-    if (new URL(String(url)).pathname === "/v1/games/10") await held;
+    if (new URL(String(url)).pathname === "/v1/games/steam%3A10") await held;
     return answer;
   };
   try {

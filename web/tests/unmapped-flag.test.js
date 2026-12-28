@@ -8,7 +8,7 @@ import { completenessLine, unmappedNote, UNKNOWN_LINE } from "../js/lib/cache-co
 
 const GB = 1_073_741_824;
 const row = (extra = {}) => ({
-  appid: 1,
+  appid: 1, game_id: "steam:1",
   cache_complete_pct: 100,
   cache_expected_bytes: 3 * GB,
   cache_present_bytes: 3 * GB,

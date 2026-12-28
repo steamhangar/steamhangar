@@ -18,7 +18,7 @@ const ctx = { picked: false, selecting: false, onOpen: noop, onLongPress: noop, 
 
 function game(over = {}) {
   return {
-    appid: 2010050,
+    appid: 2010050, game_id: "steam:2010050",
     name: "Frostline Convoy",
     status: "done",
     last_prefill_at: "2026-08-01T00:00:00Z",
@@ -68,7 +68,7 @@ test("no pill without a real zero playtime (the ADR-0010 default), with playtime
 
 test("a running download is not 'fully cached': no pill while a live job exists", () =>
   withFakeDom(({ buildCard }) => {
-    const card = buildCard(game(), { ...ctx, liveJob: { id: 1, appid: 2010050, type: "prefill", status: "running" } });
+    const card = buildCard(game(), { ...ctx, liveJob: { id: 1, appid: 2010050, game_id: "steam:2010050", type: "prefill", status: "running" } });
     assert.ok(!card.querySelector(".playbadge"));
   }));
 
@@ -86,7 +86,7 @@ test("MUTATION TARGET -- patchCardVolatile adds and removes the line without tou
   }));
 
 test("withOwnedPlaytime copies only real playtime values onto matching rows", () => {
-  const rows = [{ appid: 1 }, { appid: 2 }, { appid: 3 }];
+  const rows = [{ appid: 1, game_id: "steam:1" }, { appid: 2, game_id: "steam:2" }, { appid: 3, game_id: "steam:3" }];
   const owned = [
     { appid: 1, playtime_forever: 0 },
     { appid: 2 }, // gate off: no field at all
@@ -97,7 +97,7 @@ test("withOwnedPlaytime copies only real playtime values onto matching rows", ()
   assert.equal("owned_playtime_forever" in out[1], false, "absent stays absent, never a zero");
   assert.equal("owned_playtime_forever" in out[2], false);
   assert.equal(rows[0].owned_playtime_forever, undefined, "input rows are not mutated");
-  const none = [{ appid: 1 }];
+  const none = [{ appid: 1, game_id: "steam:1" }];
   assert.equal(withOwnedPlaytime(none, [{ appid: 1 }]), none, "nothing to copy: the same array");
 });
 

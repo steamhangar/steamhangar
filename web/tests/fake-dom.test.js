@@ -95,13 +95,13 @@ test("bare [attr] presence selector (WP WEB-FEAT-1): matches by presence, value-
   const grid = document.createElement("div");
   const a = document.createElement("div");
   a.className = "card";
-  a.dataset.appid = "10";
+  a.dataset.gameId = "steam:10";
   const b = document.createElement("div");
-  b.className = "card"; // no data-appid
+  b.className = "card"; // no data-game-id
   grid.append(a, b);
-  assert.equal(grid.querySelectorAll(".card[data-appid]").length, 1);
-  assert.equal(grid.querySelector(".card[data-appid]").dataset.appid, "10");
-  assert.equal(grid.querySelectorAll('.card[data-appid="10"]').length, 1, "the exact-match form is unchanged");
-  assert.equal(grid.querySelectorAll('.card[data-appid="11"]').length, 0);
-  assert.throws(() => grid.querySelectorAll('.card[data-appid^="1"]'), /does not support/);
+  assert.equal(grid.querySelectorAll(".card[data-game-id]").length, 1);
+  assert.equal(grid.querySelector(".card[data-game-id]").dataset.gameId, "steam:10");
+  assert.equal(grid.querySelectorAll('.card[data-game-id="steam:10"]').length, 1, "the exact-match form is unchanged");
+  assert.equal(grid.querySelectorAll('.card[data-game-id="steam:11"]').length, 0);
+  assert.throws(() => grid.querySelectorAll('.card[data-game-id^="1"]'), /does not support/);
 });

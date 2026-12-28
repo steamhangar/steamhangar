@@ -166,7 +166,7 @@ test("MUTATION TARGET: a History row's glyph says the job outcome, never Current
     ["notinuse", "Not available to prefill (not owned)"],
   ];
   for (const [kind, word] of cases) {
-    const item = createHistoryItem({ job: { id: 1, appid: 2 }, title: "T", kind, word, meta: `job #1 · ${word} · now`, expanded: false, onToggle() {} });
+    const item = createHistoryItem({ job: { id: 1, appid: 2, game_id: "steam:2" }, title: "T", kind, word, meta: `job #1 · ${word} · now`, expanded: false, onToggle() {} });
     const label = item.querySelector(".hic .sr-only").textContent;
     assert.equal(label, word, `${kind} -> ${word}`);
     assert.ok(!item.textContent.includes("Current") && !item.textContent.includes("Not in use"), `${word}: no library word in the row text`);

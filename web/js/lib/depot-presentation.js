@@ -3,7 +3,7 @@
  * "Depots with computed sharing (holders/sole-holder/orphan wording)") —
  * presentation logic layered on top of `lib/multiplan.js`'s
  * `buildMultiPlan` arithmetic, which this sheet reuses AS-IS for a
- * single-id batch (`buildMultiPlan([appid], ...)`, mirroring the Android
+ * single-id batch (`buildMultiPlan([game_id], ...)`, mirroring the Android
  * sibling's `DetailController` kdoc) rather than re-deriving the
  * co-owner/holder computation a second time — the ADR-0003 guarantee ("a
  * shared depot with an outside cached holder is never counted as freed",
@@ -23,7 +23,7 @@
  * apart (`SOLE_HOLDER` vs `ORPHANED`) by taking `thisAppIsHolder` as an
  * explicit input, computed ONCE per detail (by the same
  * `hasProtectedCacheContent` predicate used for every OTHER co-owner in
- * `row.holderAppids` itself) rather than re-deriving it per depot row.
+ * `row.holderGameIds` itself) rather than re-deriving it per depot row.
  *
  * **Recorded divergence (WP 4b.6, adopted here per this WP's brief):** the
  * depot-sharing presentation has a FOURTH state beyond the mockup's three —
@@ -48,9 +48,9 @@ export const DEPOT_TAG = Object.freeze({
 
 /**
  * @param {object} row one `MultiPlanDepotRow` from
- *   `buildMultiPlan([thisAppid], ...)` — `{depotid, sizeBytes, shared,
- *   others, holderAppids, free}`.
- * @param {Map<number, object>} gamesByAppid for resolving a co-owner's
+ *   `buildMultiPlan([thisGameId], ...)` — `{depotid, sizeBytes, shared,
+ *   others, holderGameIds, free}`.
+ * @param {Map<string, object>} gamesByGameId for resolving a co-owner's
  *   display name — falls back to "Unknown app" for one never seen on a
  *   `GET /v1/games` poll, same literal convention `views/library.js` and
  *   `views/downloads.js` already use.
@@ -59,13 +59,13 @@ export const DEPOT_TAG = Object.freeze({
  *   irrelevant for an EXCLUSIVE row, decisive for the SOLE_HOLDER/ORPHANED
  *   split.
  * @returns {{depotid: number, sizeBytes: number|null, tag: string,
- *   coOwners: {appid: number, name: string, cached: boolean}[]}}
+ *   coOwners: {game_id: string, name: string, cached: boolean}[]}}
  */
-export function buildDepotPresentation(row, gamesByAppid, thisAppIsHolder) {
+export function buildDepotPresentation(row, gamesByGameId, thisAppIsHolder) {
   let tag;
   if (!row.shared) {
     tag = DEPOT_TAG.EXCLUSIVE;
-  } else if (row.holderAppids.length > 0) {
+  } else if (row.holderGameIds.length > 0) {
     tag = DEPOT_TAG.PROTECTED;
   } else if (thisAppIsHolder) {
     tag = DEPOT_TAG.SOLE_HOLDER;
@@ -73,10 +73,10 @@ export function buildDepotPresentation(row, gamesByAppid, thisAppIsHolder) {
     tag = DEPOT_TAG.ORPHANED;
   }
 
-  const coOwners = row.others.map((appid) => ({
-    appid,
-    name: gamesByAppid.get(appid)?.name || UNKNOWN_APP_NAME,
-    cached: row.holderAppids.includes(appid),
+  const coOwners = row.others.map((gameId) => ({
+    game_id: gameId,
+    name: gamesByGameId.get(gameId)?.name || UNKNOWN_APP_NAME,
+    cached: row.holderGameIds.includes(gameId),
   }));
 
   return { depotid: row.depotid, sizeBytes: row.sizeBytes, tag, coOwners };

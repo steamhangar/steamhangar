@@ -44,8 +44,8 @@ const PLAN = {
   occupiedBytes: 8e9,
   keptBytes: 3e9,
   sharedRows: [
-    { depotid: 11, free: false, sizeBytes: 3e9, holderAppids: [2], others: [] },
-    { depotid: 12, free: true, sizeBytes: 5e9, holderAppids: [], others: [3] },
+    { depotid: 11, free: false, sizeBytes: 3e9, holderGameIds: [2], others: [] },
+    { depotid: 12, free: true, sizeBytes: 5e9, holderGameIds: [], others: [3] },
   ],
 };
 const names = (ids) => ids.map((i) => `G${i}`).join(", ");

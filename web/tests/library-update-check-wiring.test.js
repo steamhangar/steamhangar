@@ -51,7 +51,7 @@ globalThis.window = {
 
 function vaultGame(appid, name, overrides = {}) {
   return {
-    appid,
+    appid, game_id: `steam:${appid}`,
     name,
     status: "done",
     last_prefill_at: "2026-09-01T00:00:00Z",
@@ -169,7 +169,7 @@ const pressChip = (s, key) => {
   const el = chip(s, key);
   s.querySelector(".chips").dispatchEvent({ type: "click", target: { closest: () => el } });
 };
-const card = (s, appid) => s.querySelector(`.card[data-appid="${appid}"]`);
+const card = (s, appid) => s.querySelector(`.card[data-game-id="steam:${appid}"]`);
 const statusReads = () => count("GET /v1/updates/status");
 // WP UPD-6: a flagged cached card says "Update available" as its status
 // word with the orange refresh glyph; the separate .updbadge is gone there.
@@ -267,7 +267,7 @@ test("badge + 'Updates' chip from update_available; the chip filters the grid", 
   assert.ok(chipKeys(s).includes("updates"));
   assert.equal(chip(s, "updates").querySelector(".n").textContent, "1");
   pressChip(s, "updates");
-  assert.deepEqual(s.querySelectorAll(".card").map((c) => Number(c.dataset.appid)), [10]);
+  assert.deepEqual(s.querySelectorAll(".card").map((c) => Number(c.dataset.gameId.replace(/^steam:/, ""))), [10]);
   pressChip(s, "all");
 });
 

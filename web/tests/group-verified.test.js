@@ -26,7 +26,7 @@ import { createFakeDom } from "./fake-dom.js";
 
 const GB = 1_073_741_824;
 const row = (over = {}) => ({
-  appid: 553850,
+  appid: 553850, game_id: "steam:553850",
   name: "HELLDIVERS 2",
   status: "done",
   last_prefill_at: "2026-10-18T14:30:00Z",
@@ -44,7 +44,7 @@ const row = (over = {}) => ({
   ...over,
 });
 const pkg = (appid) => ({
-  ...row({ appid, name: `Package ${appid}`, parent_appid: 553850, size_bytes: 0.25 * GB }),
+  ...row({ appid, game_id: `steam:${appid}`, name: `Package ${appid}`, parent_appid: 553850, parent_game_id: "steam:553850", size_bytes: 0.25 * GB }),
   cache_complete_pct: null,
   group_cache_complete_pct: null,
   group_cache_unmeasured_depots: 0,

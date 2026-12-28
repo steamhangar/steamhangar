@@ -14,7 +14,7 @@ import {
 
 const job = (id, status, extra = {}) => ({
   id,
-  appid: 1000 + id,
+  appid: 1000 + id, game_id: `steam:${1000 + id}`,
   type: "prefill",
   status,
   stop_request: null,
@@ -70,7 +70,7 @@ test("partitionJobs: history keeps the snapshot's own (newest-first) order", () 
 // requirement in the WP brief is built on.
 // ---------------------------------------------------------------------
 test("partitionJobs: a paused job and a DIFFERENT app's running job coexist in separate buckets", () => {
-  const jobs = [job(1, "paused", { appid: 440 }), job(2, "running", { appid: 730 })];
+  const jobs = [job(1, "paused", { appid: 440, game_id: "steam:440" }), job(2, "running", { appid: 730, game_id: "steam:730" })];
   const p = partitionJobs(jobs);
   assert.deepEqual(
     p.running.map((j) => j.id),

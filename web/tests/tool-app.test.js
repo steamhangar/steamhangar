@@ -49,7 +49,7 @@ const webDir = path.join(__dirname, "..");
  * failed jobs, installed on a PC, no cached bytes of its own. */
 function redist(over = {}) {
   return {
-    appid: 228980,
+    appid: 228980, game_id: "steam:228980",
     name: null,
     status: "error",
     last_prefill_at: null,
@@ -66,7 +66,7 @@ function redist(over = {}) {
 
 function game(over = {}) {
   return {
-    appid: 440,
+    appid: 440, game_id: "steam:440",
     name: "Team Fortress 2",
     status: "error",
     last_prefill_at: null,
@@ -98,8 +98,8 @@ test("the tool-app words are the agreed copy", () => {
 test("isToolApp: only a strict true flag counts", () => {
   assert.equal(isToolApp(redist()), true);
   assert.equal(isToolApp(game()), false);
-  assert.equal(isToolApp({ appid: 228980, name: null, status: "error" }), false);
-  assert.equal(isToolApp({ appid: 228980, tool_app: "true" }), false);
+  assert.equal(isToolApp({ appid: 228980, game_id: "steam:228980", name: null, status: "error" }), false);
+  assert.equal(isToolApp({ appid: 228980, game_id: "steam:228980", tool_app: "true" }), false);
   assert.equal(isToolApp(undefined), false);
 });
 
@@ -111,7 +111,7 @@ test("MUTATION TARGET -- dispKind: a tool app is TOOL, never ERROR, even with st
 });
 
 test("dispKind: a live job still wins for a tool app (honest 'Downloading')", () => {
-  const job = { appid: 228980, type: "prefill", status: "running" };
+  const job = { appid: 228980, game_id: "steam:228980", type: "prefill", status: "running" };
   assert.equal(dispKind(redist(), job), KIND.RUNNING);
 });
 
@@ -147,7 +147,7 @@ test("gameDisplayName: vault name, then the tool app's name, then Unknown app", 
 
 test("library filters: a tool app is in 'All' only, never in 'Failed' or 'Not cached'", () => {
   const games = [redist(), game()];
-  const ids = (key) => visibleGames(games, { query: "", filterKey: key, liveJobsByAppid: new Map() }).map((g) => g.appid);
+  const ids = (key) => visibleGames(games, { query: "", filterKey: key, liveJobsByGameId: new Map() }).map((g) => g.appid);
   assert.deepEqual(ids("failed"), [440]);
   assert.deepEqual(ids("none"), []);
   assert.deepEqual(ids("all").sort(), [228980, 440]);
@@ -163,7 +163,7 @@ test("MUTATION TARGET -- bulk: a picked tool app is never a download target", ()
   assert.deepEqual(classification.toolApps.map((g) => g.appid), [228980]);
   assert.deepEqual(classification.needsDownload.map((g) => g.appid), [440]);
   const plan = buildBulkDownloadPlan(classification, picked.length);
-  assert.deepEqual(plan.primaryTargets, [440]);
+  assert.deepEqual(plan.primaryTargets, ["steam:440"]);
   assert.equal(plan.primaryLabel, "Download 1 of 2");
   assert.equal(plan.note, "1 Steam tool package — cached together with the games that use it.");
 });
@@ -181,7 +181,7 @@ test("bulk: a cached tool app is not offered for re-download either", () => {
   const cachedGame = game({ status: "done", size_bytes: 1000 });
   const picked = [redist({ status: "done", size_bytes: 1000 }), cachedGame];
   const plan = buildBulkDownloadPlan(classifyBulkSelection(picked, []), 2);
-  assert.deepEqual(plan.secondaryTargets, [440]);
+  assert.deepEqual(plan.secondaryTargets, ["steam:440"]);
 });
 
 // ---------------------------------------------------------------------
@@ -315,11 +315,11 @@ test("sheet wiring: the header uses the tool name, the dash glyph and the tool w
 // ---------------------------------------------------------------------
 
 test("MUTATION TARGET -- downloads: a tool app's job is titled from its games row", () => {
-  assert.equal(vaultRowTitle(228980, redist()), "Steamworks Common Redistributables");
+  assert.equal(vaultRowTitle("steam:228980", redist()), "Steamworks Common Redistributables");
   assert.equal(vaultRowTitle(440, game()), "Team Fortress 2");
   // No games row (or a row without the flag): no client-side list.
-  assert.equal(vaultRowTitle(228980, undefined), "Unknown app");
-  assert.equal(vaultRowTitle(228980, { appid: 228980, name: null, tool_app_name: "X" }), "Unknown app");
+  assert.equal(vaultRowTitle("steam:228980", undefined), "Unknown app");
+  assert.equal(vaultRowTitle("steam:228980", { appid: 228980, game_id: "steam:228980", name: null, tool_app_name: "X" }), "Unknown app");
 });
 
 test("MUTATION TARGET -- downloads: no Retry for a tool app's failed job", () => {
@@ -334,8 +334,8 @@ const historyListJs = readFileSync(path.join(webDir, "js", "components", "histor
 
 test("downloads wiring: nameFor uses vaultRowTitle; the hint block gates Retry on offersRetryFor", () => {
   assert.match(
-    functionBody(downloadsJs, "function nameFor(appid, gamesByAppid) {"),
-    /vaultRowTitle\(appid, gamesByAppid\.get\(appid\)\)/,
+    functionBody(downloadsJs, "function nameFor(gameId, gamesByGameId) {"),
+    /vaultRowTitle\(gameId, gamesByGameId\.get\(gameId\)\)/,
   );
   // WP DOWNLOADS-2: the view decides the offer (retryOffer -> offersRetryFor)
   // and components/history-list.js renders it.
@@ -344,7 +344,7 @@ test("downloads wiring: nameFor uses vaultRowTitle; the hint block gates Retry o
   assert.match(functionBody(downloadsJs, "function paintExcerpt(itemEl, jobId) {"), /paintExcerptInto\(panel, jobId, getExcerptState\(jobId\)\)/);
   const paint = functionBody(downloadsJs, "function paintExcerptInto(panel, jobId, st) {");
   assert.ok(paint, "paintExcerptInto() not found in downloads.js");
-  assert.match(paint, /retryOffer\(job, state\.jobs, gamesByAppidMap\(\)\.get\(job\.appid\)\)/);
+  assert.match(paint, /retryOffer\(job, state\.jobs, gamesByGameIdMap\(\)\.get\(job\.game_id\)\)/);
   const panel = historyListJs.slice(historyListJs.indexOf("export function paintHistoryPanel("));
   assert.ok(panel.length > 0, "paintHistoryPanel() not found in history-list.js");
   assert.match(panel, /appendRetryOffer\(box, retry\.offer, text\.retry, retry\.make\)/);

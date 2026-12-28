@@ -80,7 +80,7 @@ export function createHistoryItem({ job, title, kind, word = "", meta, expanded,
 
   const info = el("span", "hinfo");
   const nm = el("span", "nm", title);
-  nm.dataset.appid = String(job.appid);
+  nm.dataset.gameId = String(job.game_id);
   info.append(nm, el("span", "meta", meta));
 
   const chev = el("span", "chev");

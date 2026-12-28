@@ -40,7 +40,7 @@ async function withFakeDom(fn) {
 
 const GB = 1_073_741_824;
 const row = (over = {}) => ({
-  appid: 2010010,
+  appid: 2010010, game_id: "steam:2010010",
   name: "Aurora Cascade",
   status: "done",
   last_prefill_at: "2026-10-01T00:00:00Z",
@@ -65,7 +65,7 @@ test("MUTATION TARGET -- block: the figure line, and Verify carrying its app ids
     const btn = role(el, "verify");
     assert.equal(btn.textContent, "Verify");
     assert.equal(btn.getAttribute("aria-label"), "Verify — Aurora Cascade");
-    assert.equal(btn.dataset.appids, "2010010");
+    assert.equal(btn.dataset.gameIds, "2010010");
     const hint = role(el, "verify-hint");
     assert.match(hint.textContent, /downloads what is missing/, "visible explanation");
     assert.equal(btn.getAttribute("aria-describedby"), hint.id, "and the button's description");
@@ -97,12 +97,12 @@ test("MUTATION TARGET -- block: damaged-only shows the note and no Verify (empty
 test("block: a group shows the group line; none for a tool app or a game with nothing on disk", () =>
   withFakeDom(async ({ buildCompletenessSection }) => {
     const { groupGames } = await import("../js/lib/content-groups.js");
-    const parent = row({ appid: 500, group_cache_complete_pct: 70 });
-    const pkg = row({ appid: 501, parent_appid: 500, group_cache_complete_pct: null });
+    const parent = row({ appid: 500, game_id: "steam:500", group_cache_complete_pct: 70 });
+    const pkg = row({ appid: 501, game_id: "steam:501", parent_appid: 500, parent_game_id: "steam:500", group_cache_complete_pct: null });
     const [group] = groupGames([parent, pkg]).rows;
     const el = buildCompletenessSection(parent, group, [500, 501], async () => {});
     assert.equal(role(el, "complete-group").textContent, "With content packages: 70% complete");
-    assert.equal(role(el, "verify").dataset.appids, "500,501");
+    assert.equal(role(el, "verify").dataset.gameIds, "500,501");
     assert.equal(buildCompletenessSection(row({ tool_app: true }), null, [], async () => {}), null);
     assert.equal(buildCompletenessSection(row({ size_bytes: null }), null, [], async () => {}), null);
   }));
@@ -144,23 +144,23 @@ test("MUTATION TARGET -- wiring: render() builds the block after the facts with 
   assert.match(
     r,
     // WP CACHE-REPAIR-UI-1: plus the Repair handler while showsRepair holds.
-    /const verifyIds = currentVerifyAppids\(\);\s*const title = sheetTitle\(gameLike\);\s*const completeness = buildCompletenessSection\(\s*gameLike,\s*group,\s*verifyIds,\s*\(\) => startSheetVerify\(verifyIds\),\s*title,\s*currentShowsRepair\(gameLike\) \? \(\) => startSheetRepair\(gameLike\.appid, title\) : null,\s*\);\s*if \(completeness\) panel\.append\(buildMaintenanceBox\("Verify", \[completeness\]\)\);/,
+    /const verifyIds = currentVerifyGameIds\(\);\s*const title = sheetTitle\(gameLike\);\s*const completeness = buildCompletenessSection\(\s*gameLike,\s*group,\s*verifyIds,\s*\(\) => startSheetVerify\(verifyIds\),\s*title,\s*currentShowsRepair\(gameLike\) \? \(\) => startSheetRepair\(gameLike\.game_id, title\) : null,\s*\);\s*if \(completeness\) panel\.append\(buildMaintenanceBox\("Verify", \[completeness\]\)\);/,
   );
   assert.match(body("function render() {"), /const maintenance = buildMaintenancePanel\(gameLike, group\);/);
 });
 
-test("MUTATION TARGET -- wiring: Verify ids are verifyAppids over the game (and its packages)", () => {
-  const v = body("function currentVerifyAppids() {");
-  assert.match(v, /return verifyAppids\(group \? \[gameLike, \.\.\.group\.packages\] : \[gameLike\]\);/);
+test("MUTATION TARGET -- wiring: Verify ids are verifyGameIds over the game (and its packages)", () => {
+  const v = body("function currentVerifyGameIds() {");
+  assert.match(v, /return verifyGameIds\(group \? \[gameLike, \.\.\.group\.packages\] : \[gameLike\]\);/);
 });
 
 test("MUTATION TARGET -- wiring: the request is POST /v1/prefill/verify, worded by summarizeVerifyStart", () => {
-  const s = body("async function startSheetVerify(appids) {");
-  assert.match(s, /await api\.prefillVerify\(appids\)/);
+  const s = body("async function startSheetVerify(gameIds) {");
+  assert.match(s, /await api\.prefillVerify\(gameIds\)/);
   assert.match(s, /summarizeVerifyStart\(refs, "verify"\)/);
   assert.match(s, /store\.refreshNow\(\)/);
   const apiSrc = readFileSync(new URL("../js/api.js", import.meta.url), "utf8");
-  assert.match(apiSrc, /prefillVerify: \(appids\) => request\("POST", "\/v1\/prefill\/verify", \{ body: \{ appids \} \}\)/);
+  assert.match(apiSrc, /prefillVerify: \(gameIds\) => request\("POST", "\/v1\/prefill\/verify", \{ body: \{ game_ids: gameIds \} \}\)/);
   assert.doesNotMatch(apiSrc, /prefill\/incomplete/, "Verify all sends the listed ids, never the server's selection");
 });
 
@@ -168,7 +168,7 @@ test("MUTATION TARGET -- wiring: the structural key carries the completeness par
   assert.match(body("function computeStructuralKey() {"), /completeness: completenessStructuralPart\(dispKind\(gameLike, liveJob\)\)/);
   const part = body("function completenessStructuralPart(kind) {");
   assert.match(part, /cardDisplay\(currentUpdateRow\(\) \|\| gameLike, kind, STATUS_LABEL\)\.key/);
-  assert.match(part, /currentVerifyAppids\(\)\.join\(","\)/);
+  assert.match(part, /currentVerifyGameIds\(\)\.join\(","\)/);
   assert.match(part, /isDamagedOnly\(gameLike\)/);
   const patch = body("function patchVolatile() {");
   assert.match(patch, /completeLineEl\.textContent = completenessLine\(gameLike\)/);

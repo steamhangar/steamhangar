@@ -41,9 +41,9 @@ globalThis.window = {
 const T = "2026-10-09T08:00:00Z";
 const server = {
   games: [
-    { appid: 10, name: "Vault Ten", status: "running", last_prefill_at: T, needs_force: false, size_bytes: 5e9 },
+    { appid: 10, game_id: "steam:10", name: "Vault Ten", status: "running", last_prefill_at: T, needs_force: false, size_bytes: 5e9 },
   ],
-  jobs: [{ id: 1, appid: 10, type: "prefill", status: "running", stop_request: null, created_at: T, started_at: T, finished_at: null }],
+  jobs: [{ id: 1, appid: 10, game_id: "steam:10", type: "prefill", status: "running", stop_request: null, created_at: T, started_at: T, finished_at: null }],
   gamesGate: null,
   calls: new Map(),
 };

@@ -7,7 +7,7 @@
  * These builders only make the markup; every handler, busy state and
  * offline gate stays in `views/downloads.js`, which passes the finished
  * buttons in (so one place keeps the WEB-FEAT-1 aria-disabled rules). The
- * name node always carries `data-appid`, which the view's `patchNames`
+ * name node always carries `data-game-id`, which the view's `patchNames`
  * rewrites when a better title arrives.
  *
  * **No fake progress.** vault-api's job rows carry no progress figure
@@ -53,9 +53,9 @@ export function jobProgress(job) {
 }
 
 /** The name node every row shares (`patchNames` keeps it current). */
-function nameNode(appid, title) {
+function nameNode(gameId, title) {
   const nm = el("div", "nm", title);
-  nm.dataset.appid = String(appid);
+  nm.dataset.gameId = String(gameId);
   return nm;
 }
 
@@ -80,7 +80,7 @@ export function createJobCard({ job, title, kind, word, held = false, holdNote =
 
   const top = el("div", "t");
   const info = el("div");
-  info.append(nameNode(job.appid, title), el("div", "meta", `job #${job.id} · appid ${job.appid}`));
+  info.append(nameNode(job.game_id, title), el("div", "meta", `job #${job.id} · appid ${job.appid}`));
   const pill = createPill({ kind, text: word, shortText: JOB_SHORT_WORD[word] });
   pill.dataset.role = "job-pill";
   top.append(info, pill);
@@ -161,15 +161,15 @@ export function fillJobSpeed(node, text) {
  * short only of damaged chunks has "Repair" and says why it is not Verify;
  * without a repair, the note alone says why there is no button).
  *
- * @param {{appid: number, title: string, meta: string, button: HTMLElement|null, note?: string, dataKey: string}} options
- *   `dataKey` names the row's data attribute (`updateAppid` / `incompleteAppid`).
+ * @param {{gameId: string, title: string, meta: string, button: HTMLElement|null, note?: string, dataKey: string}} options
+ *   `dataKey` names the row's data attribute (`updateGameId` / `incompleteGameId`).
  * @returns {HTMLDivElement}
  */
-export function createAttentionRow({ appid, title, meta, button, note = "", dataKey }) {
+export function createAttentionRow({ gameId, title, meta, button, note = "", dataKey }) {
   const row = el("div", "jr urow");
-  row.dataset[dataKey] = String(appid);
+  row.dataset[dataKey] = String(gameId);
   const info = el("div");
-  info.append(nameNode(appid, title), el("div", "meta", meta));
+  info.append(nameNode(gameId, title), el("div", "meta", meta));
   if (note) {
     const n = el("div", "unote", note);
     n.dataset.role = "damaged-note";
@@ -183,16 +183,16 @@ export function createAttentionRow({ appid, title, meta, button, note = "", data
  * One queue row: the grip (the view wires drag and the keyboard path on
  * it), the name, the game's size, and the ghost Remove button.
  *
- * @param {{jobId: number, appid: number, title: string, size: string, grip: HTMLElement, removeButton: HTMLElement}} options
+ * @param {{jobId: number, gameId: string, title: string, size: string, grip: HTMLElement, removeButton: HTMLElement}} options
  * @returns {HTMLDivElement}
  */
-export function createQueueRow({ jobId, appid, title, size, grip, removeButton }) {
+export function createQueueRow({ jobId, gameId, title, size, grip, removeButton }) {
   const row = el("div", "jr qrow");
   row.dataset.jid = String(jobId);
   const lead = el("div", "qlead");
-  lead.append(grip, nameNode(appid, title));
+  lead.append(grip, nameNode(gameId, title));
   const sz = el("span", "sz", size);
-  sz.dataset.sizeAppid = String(appid); // the view's patchNames keeps it current
+  sz.dataset.sizeGameId = String(gameId); // the view's patchNames keeps it current
   row.append(lead, sz, removeButton);
   return row;
 }

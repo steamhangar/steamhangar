@@ -6,7 +6,7 @@
  * against, quoted rather than re-derived).
  *
  * **The response is a flat `PrefillJobRef[]`** — one entry per selected
- * app, `{appid, job_id, status, deduplicated}` — that silently conflates
+ * app, `{game_id, job_id, status, deduplicated}` — that silently conflates
  * FIVE different real outcomes if a caller reports only its length:
  *   - a brand-new job just queued (`deduplicated: false`, `status:
  *     "queued"` always, per the contract).
@@ -47,7 +47,7 @@
  * decision was made whenever IT was first queued, not by this later press).
  * That is exactly the "claims work started when it did not" failure class
  * this module exists to prevent — the composition now lives here, gated on
- * `partition.queued.length > 0`, and scoped to only the appids actually in
+ * `partition.queued.length > 0`, and scoped to only the game ids actually in
  * that bucket (`countForcedCachedGames`'s new `queuedRefs` parameter) —
  * never in untested view glue again.
  *
@@ -103,7 +103,7 @@ export function partitionCachedPrefillOutcome(refs) {
 }
 
 /** Cached games among ONLY the given `queuedRefs` (a `partitionCachedPrefillOutcome`
- * bucket — the appids THIS press actually enqueued fresh, review round 1
+ * bucket — the game ids THIS press actually enqueued fresh, review round 1
  * blocker fix) that carry `needs_force: true` right now. Deliberately NOT a
  * function of the whole `GET /v1/games` snapshot: a deduplicated entry's
  * force decision was already made whenever that job was first queued, not
@@ -120,10 +120,10 @@ export function partitionCachedPrefillOutcome(refs) {
  * @param {object[] | null | undefined} games `GET /v1/games` snapshot.
  */
 export function countForcedCachedGames(queuedRefs, games) {
-  const gamesByAppid = new Map((Array.isArray(games) ? games : []).map((g) => [g.appid, g]));
+  const gamesByGameId = new Map((Array.isArray(games) ? games : []).map((g) => [g.game_id, g]));
   let count = 0;
   for (const ref of Array.isArray(queuedRefs) ? queuedRefs : []) {
-    const game = ref && gamesByAppid.get(ref.appid);
+    const game = ref && gamesByGameId.get(ref.game_id);
     if (game && game.needs_force) count += 1;
   }
   return count;
@@ -185,7 +185,7 @@ export function summarizeCachedPrefillOutcome(refs, games) {
   // Forced-run heads-up — gated on p.queued.length > 0 (review round 1
   // blocker: an all-deduplicated outcome queues nothing fresh, so there is
   // nothing here for a forced run to apply to) and scoped to ONLY the
-  // appids p.queued actually names (never the whole games snapshot).
+  // game ids p.queued actually names (never the whole games snapshot).
   //
   // These are two independent layers and each one alone would suffice: with an
   // empty p.queued the scoping already yields 0. The gate is deliberate

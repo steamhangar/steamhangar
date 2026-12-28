@@ -72,9 +72,9 @@ test("browser demo: resetDemoData() with no options seeds the same showcase", as
 test("browser demo: the seeded gate exposes only the fixture's playtime, never a fabricated zero", async () => {
   resetDemoData();
   const owned = await demoRequest("GET", "/v1/steam/owned-games", { params: { steamid: DEMO_STEAMID } });
-  const byAppid = new Map(owned.games.map((g) => [g.appid, g]));
-  assert.equal(byAppid.get(FROSTLINE).playtime_forever, 0);
-  assert.equal(byAppid.get(2010010).playtime_forever, 4312);
+  const byGameId = new Map(owned.games.map((g) => [g.appid, g]));
+  assert.equal(byGameId.get(FROSTLINE).playtime_forever, 0);
+  assert.equal(byGameId.get(2010010).playtime_forever, 4312);
   for (const g of owned.games) {
     assert.equal("rtime_last_played" in g, false, "the last-played gate stays off");
   }

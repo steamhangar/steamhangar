@@ -6,7 +6,7 @@
  * `buildUpdateNowButton`) are driven against fake-dom.js, and the wiring
  * (header, render branch, structural key, the request itself) is pinned by
  * bounded source-text checks. The key's `updates` part is pinned in
- * detail-render-plan.test.js, `sheetUpdateAppids` in
+ * detail-render-plan.test.js, `sheetUpdateGameIds` in
  * updates-available.test.js.
  *
  * Run: node --test "web/tests/*.test.js"   (see web/tests/README.md)
@@ -42,7 +42,7 @@ async function withFakeDom(fn) {
 }
 
 const row = (over = {}) => ({
-  appid: 2010040,
+  appid: 2010040, game_id: "steam:2010040",
   name: "Emberreach",
   status: "done",
   last_prefill_at: "2026-10-01T00:00:00Z",
@@ -72,7 +72,7 @@ test("header: no flag (or not cached) keeps the plain status", () =>
 
 test("header: a tool app keeps the dash glyph and the tool word (even if flagged)", () =>
   withFakeDom(({ buildDetailStatusRow }) => {
-    const r = buildDetailStatusRow(row({ appid: 228980, tool_app: true, update_available: true }), "tool");
+    const r = buildDetailStatusRow(row({ appid: 228980, game_id: "steam:228980", tool_app: true, update_available: true }), "tool");
     assert.match(r.querySelector(".sic").className, /\bk-notinuse\b/);
     assert.equal(r.textContent, "Steam tool package");
   }));
@@ -80,8 +80,8 @@ test("header: a tool app keeps the dash glyph and the tool word (even if flagged
 test("header: a group row (flag on a package only) shows the update state, like the Library card", () =>
   withFakeDom(async ({ buildDetailStatusRow }) => {
     const { groupGames } = await import("../js/lib/content-groups.js");
-    const parent = row({ appid: 500, name: "Parent" });
-    const pkg = row({ appid: 501, name: "Parent - Pack", parent_appid: 500, app_type: "dlc", update_available: true });
+    const parent = row({ appid: 500, game_id: "steam:500", name: "Parent" });
+    const pkg = row({ appid: 501, game_id: "steam:501", name: "Parent - Pack", parent_appid: 500, parent_game_id: "steam:500", app_type: "dlc", update_available: true });
     const [group] = groupGames([parent, pkg]).rows;
     assert.equal(buildDetailStatusRow(group, "cached").textContent, "Update available");
   }));
@@ -96,7 +96,7 @@ test("MUTATION TARGET -- 'Update now' button: label, primary, carries its app id
     });
     assert.equal(btn.textContent, "Update now");
     assert.match(btn.className, /\bpri\b/, "kit primary");
-    assert.equal(btn.dataset.appids, "500,501");
+    assert.equal(btn.dataset.gameIds, "500,501");
     btn.dispatchEvent({ type: "click" });
     assert.equal(calls, 1);
     assert.equal(btn.disabled, true, "busy while the request is out");
@@ -123,13 +123,13 @@ test("MUTATION TARGET -- wiring: render() offers 'Update now' when there is no j
   const r = body("function buildPrimaryAction(gameLike, trackedJob) {");
   assert.match(
     r,
-    /if \(action\) return buildDownloadButton\(action\);[\s\S]*?const updateAppids = currentUpdateAppids\(\);\s*if \(updateAppids\.length\) return buildUpdateNowButton\(updateAppids, \(\) => startSheetUpdate\(updateAppids\)\);/,
+    /if \(action\) return buildDownloadButton\(action\);[\s\S]*?const updateGameIds = currentUpdateGameIds\(\);\s*if \(updateGameIds\.length\) return buildUpdateNowButton\(updateGameIds, \(\) => startSheetUpdate\(updateGameIds\)\);/,
   );
 });
 
 test("MUTATION TARGET -- wiring: the request is POST /v1/prefill with exactly those ids (never /cached, no force)", () => {
-  const b = body("async function startSheetUpdate(appids) {");
-  assert.match(b, /await api\.prefill\(appids\)/);
+  const b = body("async function startSheetUpdate(gameIds) {");
+  assert.match(b, /await api\.prefill\(gameIds\)/);
   assert.doesNotMatch(b, /prefillCached|force/);
 });
 
@@ -137,5 +137,5 @@ test("MUTATION TARGET -- wiring: the structural key carries the update part, so 
   assert.match(body("function computeStructuralKey() {"), /updates: updatesStructuralPart\(dispKind\(gameLike, liveJob\)\)/);
   const part = body("function updatesStructuralPart(kind) {");
   assert.match(part, /showsUpdateState\(currentUpdateRow\(\), kind\)/);
-  assert.match(part, /currentUpdateAppids\(\)/);
+  assert.match(part, /currentUpdateGameIds\(\)/);
 });

@@ -40,7 +40,7 @@ dom.document.getElementById = (id) => shell[id] || origGetById(id);
 
 const T = "2026-10-14T08:00:00Z";
 const game = (appid, name, over = {}) => ({
-  appid,
+  appid, game_id: `steam:${appid}`,
   name,
   status: "done",
   last_prefill_at: T,
@@ -87,10 +87,10 @@ globalThis.fetch = async (url, init = {}) => {
     const body = init.body === undefined ? undefined : JSON.parse(init.body);
     server.posts.push({ path: p, body });
     if (server.gated) await new Promise((r) => server.held.push(r));
-    const refs = (body?.appids || []).map((appid) => {
+    const refs = (body?.game_ids || []).map((id) => Number(id.slice(6))).map((appid) => {
       const id = server.nextJobId++;
-      server.jobs = [{ id, appid, type: "prefill", status: "queued", stop_request: null, created_at: T }, ...server.jobs];
-      return { appid, job_id: id, status: "queued", deduplicated: false };
+      server.jobs = [{ id, appid, game_id: `steam:${appid}`, type: "prefill", status: "queued", stop_request: null, created_at: T }, ...server.jobs];
+      return { appid, game_id: `steam:${appid}`, job_id: id, status: "queued", deduplicated: false };
     });
     return respond(202, refs);
   }
@@ -130,7 +130,7 @@ const heading = (s) => `${box(s).querySelector("h2.sec").textContent} (${box(s).
 const note = (s) => box(s).querySelector(".dl-updates-note");
 const rows = (s) => box(s).querySelectorAll(".urow");
 const rowNames = (s) => rows(s).map((r) => r.querySelector(".nm").textContent);
-const nowBtn = (s, appid) => box(s).querySelector(`.urow[data-update-appid="${appid}"] [data-role="update-now"]`);
+const nowBtn = (s, appid) => box(s).querySelector(`.urow[data-update-game-id="steam:${appid}"] [data-role="update-now"]`);
 const allBtn = (s) => box(s).querySelector('[data-role="update-all"]');
 const toastText = () => shell["toast-text"].textContent;
 
@@ -218,7 +218,7 @@ test("MUTATION PIN: 'Update now' sends POST /v1/prefill with exactly that appid 
     btn.focus();
     click(btn);
     await until(() => server.posts.length === 1, "POST sent");
-    assert.deepEqual(server.posts[0], { path: "/v1/prefill", body: { appids: [10] } });
+    assert.deepEqual(server.posts[0], { path: "/v1/prefill", body: { game_ids: ["steam:10"] } });
     // Busy: the pressed row says so; every update button is aria-disabled, never `disabled`.
     assert.equal(nowBtn(s, 10).textContent, "Starting…");
     assert.equal(nowBtn(s, 10), btn, "MUTATION PIN: busy is patched in place, the pressed button is not rebuilt");
@@ -236,7 +236,7 @@ test("MUTATION PIN: 'Update now' sends POST /v1/prefill with exactly that appid 
     await until(() => rowNames(s).join() === "Zephyr Run", "the started game left the list once its job showed");
     assert.equal(heading(s), "Updates available (1)");
     assert.equal(dom.document.activeElement, allBtn(s), "MUTATION PIN: the pressed row is gone, focus moved to 'Update all'");
-    assert.ok(s.querySelector('.qrow .nm[data-appid="10"]'), "and sits in the Queue");
+    assert.ok(s.querySelector('.qrow .nm[data-game-id="steam:10"]'), "and sits in the Queue");
     assert.equal(nowBtn(s, 30).getAttribute("aria-disabled"), null, "idle again");
   } finally {
     releaseGates();
@@ -251,14 +251,14 @@ test("MUTATION PIN: 'Update all' sends every listed appid in one POST /v1/prefil
     game(20, "Basalt", { update_available: true }),
     game(30, "Cinder", { update_available: true }),
   ];
-  server.jobs = [{ id: 1, appid: 20, type: "prefill", status: "paused", stop_request: null, created_at: T }];
+  server.jobs = [{ id: 1, appid: 20, game_id: "steam:20", type: "prefill", status: "paused", stop_request: null, created_at: T }];
   try {
     const s = await open();
     await until(() => rows(s).length === 2, "the paused one is not listed");
     allBtn(s).focus();
     click(allBtn(s));
     await until(() => server.posts.length === 1, "POST sent");
-    assert.deepEqual(server.posts[0], { path: "/v1/prefill", body: { appids: [10, 30] } });
+    assert.deepEqual(server.posts[0], { path: "/v1/prefill", body: { game_ids: ["steam:10", "steam:30"] } });
     await until(() => box(s).hidden === true, "all moved into the queue");
     assert.equal(toastText(), "2 queued for update");
     const queueHeading = s.querySelector(".dl-queue h2.sec");
@@ -277,7 +277,7 @@ test("MUTATION PIN: a new job alone (games poll still out) takes the game out of
     const s = await open();
     await until(() => rows(s).length === 2, "two rows");
     server.gamesGate = new Promise((r) => (release = r));
-    server.jobs = [{ id: 7, appid: 30, type: "prefill", status: "queued", stop_request: null, created_at: T }];
+    server.jobs = [{ id: 7, appid: 30, game_id: "steam:30", type: "prefill", status: "queued", stop_request: null, created_at: T }];
     store.refreshNow();
     await until(() => rowNames(s).join() === "Aurora", "jobs tick alone removed Zephyr Run");
   } finally {
@@ -312,7 +312,7 @@ test("a game being deleted from the cache leaves the list at once and is not par
   const { cacheDeletes } = await import("../js/delete-singleton.js");
   const s = await open();
   await until(() => rows(s).length === 2, "both listed");
-  const run = cacheDeletes.start([{ appid: 10, name: "Aurora", members: null }]); // the fake server answers 404
+  const run = cacheDeletes.start([{ appid: 10, game_id: "steam:10", name: "Aurora", members: null }]); // the fake server answers 404
   assert.deepEqual(rowNames(s), ["Borealis"]);
   await run;
   await until(() => rows(s).length === 2, "listed again: nothing was deleted");

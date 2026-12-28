@@ -8,32 +8,32 @@ import assert from "node:assert/strict";
 import { findTrackedJob, detailJobActions, DETAIL_JOB_ACTION } from "../js/lib/detail-job.js";
 
 function job(overrides) {
-  return { id: 1, appid: 440, type: "prefill", status: "running", ...overrides };
+  return { id: 1, appid: 440, game_id: "steam:440", type: "prefill", status: "running", ...overrides };
 }
 
 test("findTrackedJob: finds a queued/running/paused PREFILL job for the appid", () => {
   const jobs = [job({ status: "queued" })];
-  assert.equal(findTrackedJob(jobs, 440), jobs[0]);
+  assert.equal(findTrackedJob(jobs, "steam:440"), jobs[0]);
 });
 
 test("findTrackedJob: deliberately BROADER than lib/game-status.js's findLiveJob -- includes queued", () => {
   const jobs = [job({ id: 5, status: "queued" })];
-  assert.equal(findTrackedJob(jobs, 440).id, 5);
+  assert.equal(findTrackedJob(jobs, "steam:440").id, 5);
 });
 
 test("findTrackedJob: excludes GC jobs -- pause/resume/download are prefill-only concepts", () => {
   const jobs = [job({ id: 9, type: "gc", status: "running" })];
-  assert.equal(findTrackedJob(jobs, 440), undefined);
+  assert.equal(findTrackedJob(jobs, "steam:440"), undefined);
 });
 
 test("findTrackedJob: excludes a different appid, and a finished job", () => {
-  assert.equal(findTrackedJob([job({ appid: 999 })], 440), undefined);
-  assert.equal(findTrackedJob([job({ status: "done" })], 440), undefined);
+  assert.equal(findTrackedJob([job({ appid: 999, game_id: "steam:999" })], "steam:440"), undefined);
+  assert.equal(findTrackedJob([job({ status: "done" })], "steam:440"), undefined);
 });
 
 test("findTrackedJob: handles a missing/non-array jobs snapshot", () => {
-  assert.equal(findTrackedJob(undefined, 440), undefined);
-  assert.equal(findTrackedJob(null, 440), undefined);
+  assert.equal(findTrackedJob(undefined, "steam:440"), undefined);
+  assert.equal(findTrackedJob(null, "steam:440"), undefined);
 });
 
 test("detailJobActions: mirrors api/README.md's job control table exactly", () => {

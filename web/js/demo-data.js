@@ -65,6 +65,7 @@ import { validSteamId64 } from "./lib/steamid.js";
 import { validSteamWebApiKey } from "./lib/steam-key-form.js";
 import { demoClientsOverview, demoLive, demoSeries, demoThroughput } from "./demo-traffic.js";
 import { normalizeClientName } from "./lib/client-names.js";
+import { steamGameId } from "./lib/game-id.js";
 
 function isoAgo(msAgo) {
   return new Date(Date.now() - msAgo).toISOString();
@@ -2678,8 +2679,8 @@ function groupDeletePlan(appid, withPackages) {
 }
 
 function parseMembers(raw) {
-  if (typeof raw !== "string" || !/^\d+(,\d+)*$/.test(raw)) throw validationError("members must be comma-separated app ids");
-  return new Set(raw.split(",").map(Number));
+  if (typeof raw !== "string" || !raw) throw validationError("members must be comma-separated game ids");
+  return new Set(raw.split(",").map(appidFromId));
 }
 
 function handleGroupDelete(appid, membersRaw) {
@@ -2873,13 +2874,60 @@ function handlePostUpdatesCheck() {
   return { status: "started", enabled: true };
 }
 
+// ---------------------------------------------------------------------
+// Game ids (WP LP-5, ADR-0034). Like the server, the demo keeps bare app
+// ids inside and speaks `game_id` at its edge: requests are turned into
+// numbers before the routes below see them, answers get `game_id` next to
+// every `appid`.
+// ---------------------------------------------------------------------
+
+/** The answers that name games (ADR-0034 section 2); `/v1/mapping`,
+ * `/v1/steam` and the other Steam functions stay numbers only. */
+const GAME_ID_ANSWERS_RE = /^\/v1\/(games|prefill|jobs|cache|throughput|clients)(\/|$)/;
+
+/** `steam:570` or `570` as a number; anything else is a 422. */
+function appidFromId(value) {
+  const m = /^(?:steam:)?([1-9]\d{0,9})$/.exec(value);
+  if (!m) throw validationError(`invalid game id ${value}`);
+  return Number(m[1]);
+}
+
+/** The path with the number of a game id, e.g. `/v1/cache/steam%3A570/gc`
+ * as `/v1/cache/570/gc`. Other paths are returned as they are. */
+function numericPath(path) {
+  return path.replace(/^(\/v1\/(?:games|cache)\/)(steam(?::|%3A)[^/]*)/i, (_, base, id) => base + appidFromId(decodeURIComponent(id)));
+}
+
+/** The prefill body as `appids`: exactly one of the two lists. */
+function numericBody(body) {
+  if (body?.game_ids == null) return body;
+  if (body.appids != null) throw validationError("send either game_ids or appids");
+  const appids = body.game_ids.map((id) => {
+    if (typeof id !== "string" || !id.startsWith("steam:")) throw validationError(`invalid game id ${id}`);
+    return appidFromId(id);
+  });
+  return { appids };
+}
+
+function withGameIds(value) {
+  if (Array.isArray(value)) return value.map(withGameIds);
+  if (value === null || typeof value !== "object") return value;
+  const out = {};
+  for (const [key, v] of Object.entries(value)) {
+    out[key] = withGameIds(v);
+    if (key === "appid") out.game_id = steamGameId(v);
+    if (key === "parent_appid") out.parent_game_id = v == null ? null : steamGameId(v);
+  }
+  return out;
+}
+
 /** How long a demo cache delete takes (WP DELETE-BG-1a). */
 export const DEMO_DELETE_MS = 2500;
 
 /** Delay before `api.js` answers a demo request; 0 for all but the delete
  * of cached games, whose "Deleting…" state would otherwise never show. */
 export function demoDelayMs(method, path) {
-  return method === "DELETE" && CACHE_APPID_RE.test(path) ? DEMO_DELETE_MS : 0;
+  return method === "DELETE" && CACHE_APPID_RE.test(numericPath(path)) ? DEMO_DELETE_MS : 0;
 }
 
 /**
@@ -2892,6 +2940,13 @@ export function demoDelayMs(method, path) {
  * @param {{body?: unknown, params?: Record<string, unknown>}} [opts]
  */
 export async function demoRequest(method, path, { body, params } = {}) {
+  const prefill = path === "/v1/prefill" || path === "/v1/prefill/verify";
+  const answer = await answerDemo(method, numericPath(path), { body: prefill ? numericBody(body) : body, params });
+  return GAME_ID_ANSWERS_RE.test(path) ? withGameIds(answer) : answer;
+}
+
+/** The routes, in bare app ids. */
+async function answerDemo(method, path, { body, params }) {
   if (method === "GET" && path === "/v1/health") {
     return { status: "ok" };
   }

@@ -83,19 +83,19 @@ export function offersPackageRetry(pkg, liveJob, trackedJob) {
 export function packagesStructuralKey(packages, { liveJobFor, trackedJobFor }) {
   return packages
     .map((p) => {
-      const live = liveJobFor(p.appid);
-      return `${p.appid}:${dispKind(p, live)}:${offersPackageRetry(p, live, trackedJobFor(p.appid)) ? 1 : 0}${showsNotOwnedNote(p) ? ":n" : ""}${p.deleting === true ? ":x" : ""}`;
+      const live = liveJobFor(p.game_id);
+      return `${p.game_id}:${dispKind(p, live)}:${offersPackageRetry(p, live, trackedJobFor(p.game_id)) ? 1 : 0}${showsNotOwnedNote(p) ? ":n" : ""}${p.deleting === true ? ":x" : ""}`;
     })
     .join(",");
 }
 
 /**
- * @param {{appid: number, name?: string, packages: object[]}} group the open
+ * @param {{game_id: string, name?: string, packages: object[]}} group the open
  *   game's group row (lib/content-groups.js `groupGames`)
  * @param {{
  *   groupSizeBytes: number | null,
- *   liveJobFor: (appid: number) => object | undefined,
- *   trackedJobFor: (appid: number) => object | undefined,
+ *   liveJobFor: (gameId: string) => object | undefined,
+ *   trackedJobFor: (gameId: string) => object | undefined,
  *   onRetry: (pkg: object, button: HTMLButtonElement) => void,
  * }} ctx
  * @returns {HTMLElement}
@@ -125,12 +125,12 @@ export function buildPackagesSection(group, ctx) {
 
 function buildPackageRow(pkg, parentName, ctx) {
   const full = packageFullName(pkg);
-  const live = ctx.liveJobFor(pkg.appid);
+  const live = ctx.liveJobFor(pkg.game_id);
   const kind = dispKind(pkg, live);
 
   const row = document.createElement("div");
   row.className = "pkg-row";
-  row.dataset.appid = String(pkg.appid);
+  row.dataset.gameId = String(pkg.game_id);
   row.title = full;
 
   const main = document.createElement("div");
@@ -164,7 +164,7 @@ function buildPackageRow(pkg, parentName, ctx) {
   state.textContent = deleting ? deletingWord(pkg) : statusWordFor(kind, STATUS_LABEL);
   row.appendChild(state);
 
-  if (offersPackageRetry(pkg, live, ctx.trackedJobFor(pkg.appid))) {
+  if (offersPackageRetry(pkg, live, ctx.trackedJobFor(pkg.game_id))) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "btn sm";
@@ -191,7 +191,7 @@ export function patchPackagesSection(container, packages, groupSizeBytes) {
     total.hidden = !text;
   }
   for (const pkg of packages) {
-    const row = container.querySelector(`.pkg-row[data-appid="${pkg.appid}"]`);
+    const row = container.querySelector(`.pkg-row[data-game-id="${pkg.game_id}"]`);
     const facts = row ? row.querySelector('[data-role="pkgfacts"]') : null;
     if (facts) facts.textContent = packageFactsText(pkg);
   }

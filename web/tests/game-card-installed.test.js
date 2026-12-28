@@ -38,7 +38,7 @@ function baseCtx(over = {}) {
 
 function game(over = {}) {
   return {
-    appid: 2010010,
+    appid: 2010010, game_id: "steam:2010010",
     name: "Aurora Cascade",
     status: "done",
     last_prefill_at: "2026-08-01T00:00:00Z",
@@ -110,7 +110,7 @@ test("MUTATION TARGET -- buildCard: aria-label states BOTH facts for a running d
     // entirely — game-status.js's dispKind), so STATUS_LABEL's word is
     // "Downloading", not "Not cached" — no collision risk, so the full
     // "Installed, not cached" phrasing must appear verbatim.
-    const liveJob = { id: 1, appid: 2010010, type: "prefill", status: "running" };
+    const liveJob = { id: 1, appid: 2010010, game_id: "steam:2010010", type: "prefill", status: "running" };
     // last_prefill_at null: a first fill. With a completed copy the same
     // job reads "Updating" (WP WEB-FEAT-6, update-verify.test.js).
     const card = buildCard(game({ installed_on: installedOn(1), size_bytes: null, status: "idle", last_prefill_at: null }), baseCtx({ liveJob }));

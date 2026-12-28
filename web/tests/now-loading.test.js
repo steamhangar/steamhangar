@@ -59,10 +59,10 @@ function source(kind, fields = {}) {
 }
 
 const RUNNER_DL = source("runner", {
-  apps: [{ appid: 275850, name: "No Man's Sky", bytes_per_second: 30 * MIB }],
+  apps: [{ appid: 275850, game_id: "steam:275850", name: "No Man's Sky", bytes_per_second: 30 * MIB }],
   bytes_per_second: 30 * MIB,
   miss_bytes_per_second: 30 * MIB,
-  job: { job_id: 200, appid: 275850, name: "No Man's Sky", stop_request: null },
+  job: { job_id: 200, appid: 275850, game_id: "steam:275850", name: "No Man's Sky", stop_request: null },
 });
 
 function current(total, runner, hit) {
@@ -141,12 +141,12 @@ test("two devices with their games, named as on the Clients page", () => {
   const pc = source("client", {
     key: "agent:pc-one", name: "Gaming PC", addresses: ["10.0.0.20"],
     bytes_per_second: 12 * MIB, hit_bytes_per_second: 12 * MIB, miss_bytes_per_second: 0,
-    apps: [{ appid: 1, name: "Game One", bytes_per_second: 8 * MIB }, { appid: 2, name: "Game Two", bytes_per_second: 4 * MIB }],
+    apps: [{ appid: 1, game_id: "steam:1", name: "Game One", bytes_per_second: 8 * MIB }, { appid: 2, game_id: "steam:2", name: "Game Two", bytes_per_second: 4 * MIB }],
   });
   const laptop = source("client", {
     key: "addr:10.0.0.21", name: "Laptop", addresses: ["10.0.0.21"],
     bytes_per_second: 4 * MIB, hit_bytes_per_second: 1 * MIB, miss_bytes_per_second: 3 * MIB,
-    apps: [{ appid: 3, name: null, bytes_per_second: 4 * MIB }],
+    apps: [{ appid: 3, game_id: "steam:3", name: null, bytes_per_second: 4 * MIB }],
   });
   const rows = rowsOf([pc, laptop], { cur: current(16 * MIB, 0, 0), activeClients: 2 });
   assert.deepEqual(rows.map((r) => r.name), ["Gaming PC", "Laptop"]);
@@ -163,7 +163,7 @@ test("a device loading only from the internet, and one without a linked game", (
 });
 
 test("an unknown address is a New device with its address", () => {
-  const [row] = rowsOf([source("client", { known: false, apps: [{ appid: 9, name: "Game Nine", bytes_per_second: 1 }] })]);
+  const [row] = rowsOf([source("client", { known: false, apps: [{ appid: 9, game_id: "steam:9", name: "Game Nine", bytes_per_second: 1 }] })]);
   assert.equal(row.name, LOADING_NEW_DEVICE);
   assert.equal(row.detail, "10.0.0.50 · Game Nine · from the internet");
   // Missing `known` (never false) keeps the server's name.

@@ -17,11 +17,11 @@
  * pure arithmetic over data the CALLER assembles from three real sources
  * (library.js's `fetchMultiPlanInputs`):
  *   - `details`: `GET /v1/games/{appid}` responses for every id being
- *     deleted (`{appid, depots: [{depotid, shared, size_bytes}]}`);
+ *     deleted (`{game_id, depots: [{depotid, shared, size_bytes}]}`);
  *   - `mapping`: the full `GET /v1/mapping` table (`{depotid, appid}` for
  *     every mapping row on the server) — the only source of "which OTHER
  *     apps map this depot", since `shared` alone is a boolean;
- *   - `gamesByAppid` + `activeJobAppids`: the already-polled games/jobs
+ *   - `gamesByGameId` + `activeJobGameIds`: the already-polled games/jobs
  *     snapshots (web/js/store.js) — no new poll loop, per this WP's brief
  *     ("wire the view to the store, do not create parallel polling"); a
  *     one-off `GET /v1/games/{appid}` / `GET /v1/mapping` fetch on demand
@@ -33,8 +33,8 @@
  * `web/js/demo-data.js`'s `hasCacheContent` and again as
  * `hasProtectedCacheContent` in `web/js/lib/game-status.js` — reused here,
  * not reimplemented a third time) — NOT the byte-based "is this visibly
- * cached" check the grid uses. An owner appid this module cannot resolve
- * (missing from `gamesByAppid`) is treated as protecting the depot
+ * cached" check the grid uses. An owner game_id this module cannot resolve
+ * (missing from `gamesByGameId`) is treated as protecting the depot
  * (fail-closed, mirrors the server's own "unreadable mapping row / no apps
  * row -> protected" rule, api/README.md "Last cached remnants").
  *
@@ -47,26 +47,27 @@
  * `total_bytes_freed`, not this module's prediction.
  */
 
+import { steamGameId } from "./game-id.js";
 import { hasProtectedCacheContent } from "./game-status.js";
 
 /**
- * @param {number[]} ids appids being deleted, as ONE batch.
+ * @param {string[]} ids game ids being deleted, as ONE batch.
  * @param {{
- *   details: {appid: number, depots: {depotid: number, shared: boolean, size_bytes: number|null}[]}[],
+ *   details: {game_id: string, depots: {depotid: number, shared: boolean, size_bytes: number|null}[]}[],
  *   mapping: {depotid: number, appid: number}[],
- *   gamesByAppid: Map<number, object>,
- *   activeJobAppids: Set<number>,
+ *   gamesByGameId: Map<string, object>,
+ *   activeJobGameIds: Set<string>,
  * }} inputs
  * @returns {{
- *   ids: number[],
- *   rows: {depotid: number, sizeBytes: number|null, shared: boolean, others: number[], holderAppids: number[], free: boolean}[],
+ *   ids: string[],
+ *   rows: {depotid: number, sizeBytes: number|null, shared: boolean, others: string[], holderGameIds: string[], free: boolean}[],
  *   sharedRows: object[],
  *   freedBytes: number,
  *   keptBytes: number,
  *   occupiedBytes: number,
  * }}
  */
-export function buildMultiPlan(ids, { details, mapping, gamesByAppid, activeJobAppids }) {
+export function buildMultiPlan(ids, { details, mapping, gamesByGameId, activeJobGameIds }) {
   const idSet = new Set(ids);
 
   // De-dupe depots across the WHOLE selection. Keying by depotid means the
@@ -86,16 +87,16 @@ export function buildMultiPlan(ids, { details, mapping, gamesByAppid, activeJobA
     }
   }
 
-  const ownersByDepot = new Map(); // depotid -> appid[]
+  const ownersByDepot = new Map(); // depotid -> gameId[]
   for (const row of Array.isArray(mapping) ? mapping : []) {
     if (!ownersByDepot.has(row.depotid)) ownersByDepot.set(row.depotid, []);
-    ownersByDepot.get(row.depotid).push(row.appid);
+    ownersByDepot.get(row.depotid).push(steamGameId(row.appid));
   }
 
-  function protects(appid) {
-    const game = gamesByAppid?.get(appid);
+  function protects(gameId) {
+    const game = gamesByGameId?.get(gameId);
     if (!game) return true; // fail-closed: unresolvable owner protects the depot
-    return hasProtectedCacheContent(game, !!activeJobAppids?.has(appid));
+    return hasProtectedCacheContent(game, !!activeJobGameIds?.has(gameId));
   }
 
   const rows = [...depotsSeen.values()].map((d) => {
@@ -103,15 +104,15 @@ export function buildMultiPlan(ids, { details, mapping, gamesByAppid, activeJobA
     // Everyone mapping this depot EXCEPT the batch being deleted — a
     // co-owner INSIDE the batch is never a reason to keep it (the whole
     // point of computing this per-SET rather than per-game).
-    const others = owners.filter((appid) => !idSet.has(appid));
-    const holderAppids = others.filter(protects);
+    const others = owners.filter((gameId) => !idSet.has(gameId));
+    const holderGameIds = others.filter(protects);
     return {
       depotid: d.depotid,
       sizeBytes: d.size_bytes,
       shared: owners.length > 1,
       others,
-      holderAppids,
-      free: holderAppids.length === 0,
+      holderGameIds,
+      free: holderGameIds.length === 0,
     };
   });
 

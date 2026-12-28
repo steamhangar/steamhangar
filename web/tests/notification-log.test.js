@@ -72,7 +72,7 @@ test("appendNotifications: empty/undefined events is a no-op (returns the SAME l
 test("appendNotifications: new events land newest-first, ahead of the existing log", () => {
   const log = [{ id: 1, type: "job_finished", jobId: 1, read: true, at: "2026-01-01T00:00:00Z" }];
   const events = [
-    { type: "update_ready", key: "game:1:stale", appid: 1, name: "Nebula Drift" },
+    { type: "update_ready", key: "game:1:stale", appid: 1, game_id: "steam:1", name: "Nebula Drift" },
     { type: "bypass_suspected", key: "client:x:suspected", clientId: "x" },
   ];
   const { log: next, nextId } = appendNotifications(log, events, {
@@ -169,9 +169,9 @@ test("navigationTargetFor: job_finished and job_failed both go to Downloads, car
 });
 
 test("navigationTargetFor: update_ready opens the detail sheet, carrying appid/name (WP 4a.4 target upgrade)", () => {
-  assert.deepEqual(navigationTargetFor({ type: "update_ready", appid: 42, name: "Nebula Drift" }), {
+  assert.deepEqual(navigationTargetFor({ type: "update_ready", appid: 42, game_id: "steam:42", name: "Nebula Drift" }), {
     kind: "detail",
-    appid: 42,
+    appid: 42, game_id: "steam:42",
     name: "Nebula Drift",
   });
 });
@@ -200,51 +200,51 @@ const due = (log) => log.filter((e) => e.key === UPDATE_CHECK_DUE_KEY);
 
 test("syncUpdateCheckDue: first sight adds ONE unread entry on top", () => {
   const log = [{ id: 1, type: "job_finished", jobId: 1, read: true, at: "x" }];
-  const r = syncUpdateCheckDue(log, [{ appid: 7, days: 20 }], { at: AT, startId: 2 });
+  const r = syncUpdateCheckDue(log, [{ appid: 7, game_id: "steam:7", days: 20 }], { at: AT, startId: 2 });
   assert.equal(r.log.length, 2);
   assert.deepEqual(
-    { type: r.log[0].type, appids: r.log[0].appids, read: r.log[0].read, id: r.log[0].id, at: r.log[0].at },
-    { type: "update_check_due", appids: [7], read: false, id: 2, at: AT },
+    { type: r.log[0].type, gameIds: r.log[0].gameIds, read: r.log[0].read, id: r.log[0].id, at: r.log[0].at },
+    { type: "update_check_due", gameIds: ["steam:7"], read: false, id: 2, at: AT },
   );
   assert.equal(r.nextId, 3);
   assert.equal(unreadCount(r.log), 1);
 });
 
 test("MUTATION PIN (no spam): the same games on the next poll change nothing — same log, still read once read", () => {
-  const first = syncUpdateCheckDue([], [{ appid: 7, days: 20 }], { at: AT, startId: 1 });
+  const first = syncUpdateCheckDue([], [{ appid: 7, game_id: "steam:7", days: 20 }], { at: AT, startId: 1 });
   const read = markAllRead(first.log);
-  const again = syncUpdateCheckDue(read, [{ appid: 7, days: 20 }], { at: AT, startId: first.nextId });
+  const again = syncUpdateCheckDue(read, [{ appid: 7, game_id: "steam:7", days: 20 }], { at: AT, startId: first.nextId });
   assert.equal(again.log, read, "reference-equal: nothing to do");
   assert.equal(again.nextId, first.nextId);
   assert.equal(unreadCount(again.log), 0);
 });
 
 test("MUTATION PIN (no spam): a day passing or a game leaving updates the entry in place, read state and position kept", () => {
-  const start = syncUpdateCheckDue([], [{ appid: 7, days: 20 }, { appid: 8, days: 15 }], { at: AT, startId: 1 });
+  const start = syncUpdateCheckDue([], [{ appid: 7, game_id: "steam:7", days: 20 }, { appid: 8, game_id: "steam:8", days: 15 }], { at: AT, startId: 1 });
   const read = markAllRead(start.log);
   const withNews = appendNotifications(read, [{ type: "job_finished", key: "job:9:done", jobId: 9 }], { at: AT, startId: 2 });
-  const later = syncUpdateCheckDue(withNews.log, [{ appid: 7, days: 21 }], { at: "later", startId: withNews.nextId });
+  const later = syncUpdateCheckDue(withNews.log, [{ appid: 7, game_id: "steam:7", days: 21 }], { at: "later", startId: withNews.nextId });
   assert.equal(later.log.length, 2);
   assert.equal(later.log[1].key, UPDATE_CHECK_DUE_KEY, "position kept (below the newer job entry)");
-  assert.deepEqual(later.log[1].items, [{ appid: 7, days: 21 }]);
+  assert.deepEqual(later.log[1].items, [{ appid: 7, game_id: "steam:7", days: 21 }]);
   assert.equal(later.log[1].read, true);
   assert.equal(later.log[1].at, AT, "still the time it was raised");
   assert.equal(later.nextId, withNews.nextId);
 });
 
 test("a game JOINING the list raises a fresh unread entry on top, replacing the old one", () => {
-  const start = syncUpdateCheckDue([], [{ appid: 7, days: 20 }], { at: AT, startId: 1 });
+  const start = syncUpdateCheckDue([], [{ appid: 7, game_id: "steam:7", days: 20 }], { at: AT, startId: 1 });
   const read = markAllRead(start.log);
-  const r = syncUpdateCheckDue(read, [{ appid: 7, days: 21 }, { appid: 8, days: 14 }], { at: "later", startId: 2 });
+  const r = syncUpdateCheckDue(read, [{ appid: 7, game_id: "steam:7", days: 21 }, { appid: 8, game_id: "steam:8", days: 14 }], { at: "later", startId: 2 });
   assert.equal(due(r.log).length, 1, "never two such entries");
-  assert.deepEqual(r.log[0].appids, [7, 8]);
+  assert.deepEqual(r.log[0].gameIds, ["steam:7", "steam:8"]);
   assert.equal(r.log[0].read, false);
   assert.equal(r.log[0].at, "later");
   assert.equal(r.nextId, 3);
 });
 
 test("an empty list removes the entry (the games were checked); with no entry it is a no-op", () => {
-  const start = syncUpdateCheckDue([], [{ appid: 7, days: 20 }], { at: AT, startId: 1 });
+  const start = syncUpdateCheckDue([], [{ appid: 7, game_id: "steam:7", days: 20 }], { at: AT, startId: 1 });
   const r = syncUpdateCheckDue(start.log, [], { at: AT, startId: 2 });
   assert.deepEqual(r.log, []);
   const empty = [];
@@ -252,32 +252,32 @@ test("an empty list removes the entry (the games were checked); with no entry it
 });
 
 test("navigationTargetFor: update_check_due opens the Library (where 'Check updates' is)", () => {
-  assert.deepEqual(navigationTargetFor({ type: "update_check_due", appids: [7] }), { kind: "library" });
+  assert.deepEqual(navigationTargetFor({ type: "update_check_due", gameIds: ["steam:7"] }), { kind: "library" });
 });
 
 test("MUTATION PIN (persisted acknowledgement): after a reload, the same games raise the entry READ; a new game makes it unread", () => {
   // Session 1: raised, the user opens the bell.
-  const s1 = syncUpdateCheckDue([], [{ appid: 7, days: 20 }], { at: AT, startId: 1, seen: [] });
+  const s1 = syncUpdateCheckDue([], [{ appid: 7, game_id: "steam:7", days: 20 }], { at: AT, startId: 1, seen: [] });
   assert.equal(s1.log[0].read, false);
   const seen = ackUpdateCheckDue([], markAllRead(s1.log));
-  assert.deepEqual(seen, [7]);
+  assert.deepEqual(seen, ["steam:7"]);
   // Session 2 (reload: empty log, seen from storage).
-  const s2 = syncUpdateCheckDue([], [{ appid: 7, days: 21 }], { at: AT, startId: 1, seen });
+  const s2 = syncUpdateCheckDue([], [{ appid: 7, game_id: "steam:7", days: 21 }], { at: AT, startId: 1, seen });
   assert.equal(s2.log.length, 1);
   assert.equal(s2.log[0].read, true, "same games: not news again");
   assert.equal(unreadCount(s2.log), 0);
   // A new game joins: unread.
-  const s3 = syncUpdateCheckDue(s2.log, [{ appid: 7, days: 21 }, { appid: 8, days: 14 }], { at: AT, startId: 2, seen });
+  const s3 = syncUpdateCheckDue(s2.log, [{ appid: 7, game_id: "steam:7", days: 21 }, { appid: 8, game_id: "steam:8", days: 14 }], { at: AT, startId: 2, seen });
   assert.equal(s3.log[0].read, false);
-  assert.deepEqual(s3.log[0].appids, [7, 8]);
+  assert.deepEqual(s3.log[0].gameIds, ["steam:7", "steam:8"]);
 });
 
 test("ackUpdateCheckDue adds the entry's games; pruneUpdateCheckDueSeen forgets games that left the list", () => {
-  const log = syncUpdateCheckDue([], [{ appid: 9, days: 30 }, { appid: 3, days: 20 }], { at: AT, startId: 1 }).log;
-  assert.deepEqual(ackUpdateCheckDue([5, 3], log), [3, 5, 9]);
-  assert.deepEqual(ackUpdateCheckDue([5], []), [5], "no entry: unchanged");
-  assert.deepEqual(pruneUpdateCheckDueSeen([3, 5, 9], [{ appid: 9 }, { appid: 3 }]), [3, 9]);
-  assert.deepEqual(pruneUpdateCheckDueSeen([3, 9], []), [], "all checked: a later overdue episode is news again");
+  const log = syncUpdateCheckDue([], [{ appid: 9, game_id: "steam:9", days: 30 }, { appid: 3, game_id: "steam:3", days: 20 }], { at: AT, startId: 1 }).log;
+  assert.deepEqual(ackUpdateCheckDue(["steam:5", "steam:3"], log), ["steam:3", "steam:5", "steam:9"]);
+  assert.deepEqual(ackUpdateCheckDue(["steam:5"], []), ["steam:5"], "no entry: unchanged");
+  assert.deepEqual(pruneUpdateCheckDueSeen(["steam:3", "steam:5", "steam:9"], [{ appid: 9, game_id: "steam:9" }, { appid: 3, game_id: "steam:3" }]), ["steam:3", "steam:9"]);
+  assert.deepEqual(pruneUpdateCheckDueSeen(["steam:3", "steam:9"], []), [], "all checked: a later overdue episode is news again");
 });
 
 test("WP PILL-TONE-1 (UPDATE-WORD-1): the update entry's text says 'available', twin of the Android notification body", async () => {
@@ -289,7 +289,7 @@ test("WP PILL-TONE-1 (UPDATE-WORD-1): the update entry's text says 'available', 
 
 test("navigationTargetFor: a delete of one game leads to that game, a folded entry to the Library (WP DELETE-BG-1a)", () => {
   for (const type of ["delete_finished", "delete_partial", "delete_failed", "delete_no_answer", "delete_kept"]) {
-    assert.deepEqual(navigationTargetFor({ type, appid: 10, name: "A" }), { kind: "detail", appid: 10, name: "A" });
+    assert.deepEqual(navigationTargetFor({ type, appid: 10, game_id: "steam:10", name: "A" }), { kind: "detail", appid: 10, game_id: "steam:10", name: "A" });
   }
   for (const type of ["delete_bulk_finished", "delete_bulk_kept", "delete_bulk_problems"]) {
     assert.deepEqual(navigationTargetFor({ type }), { kind: "library" });

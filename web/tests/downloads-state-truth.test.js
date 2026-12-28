@@ -34,7 +34,7 @@ globalThis.window = {
 
 const T = "2026-10-01T10:00:00Z";
 const job = (id, appid) => ({
-  id, appid, type: "prefill", status: "done", stop_request: null, created_at: T, started_at: T, finished_at: T,
+  id, appid, game_id: `steam:${appid}`, type: "prefill", status: "done", stop_request: null, created_at: T, started_at: T, finished_at: T,
 });
 
 // `poll` is the store's `/v1/jobs`, `range` the History's `?range=` fetch:
@@ -60,7 +60,7 @@ globalThis.fetch = async (url) => {
   const u = new URL(String(url));
   const p = u.pathname;
   if (p === "/v1/jobs") return jobsAnswer(u.searchParams.has("range") ? "range" : "poll");
-  if (p === "/v1/games") return respond(200, [{ appid: 10, name: "Ten", status: "done" }, { appid: 20, name: "Twenty", status: "done" }]);
+  if (p === "/v1/games") return respond(200, [{ appid: 10, game_id: "steam:10", name: "Ten", status: "done" }, { appid: 20, game_id: "steam:20", name: "Twenty", status: "done" }]);
   if (p === "/v1/clients") return respond(200, []);
   if (p === "/v1/cache/summary") return respond(200, {});
   if (p === "/v1/settings") return respond(200, { readonly: false, settings: [] });

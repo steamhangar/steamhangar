@@ -54,7 +54,7 @@
  * server's own two-line rule on the same fields.
  *
  * **Actions.** "Verify" (detail sheet) and "Complete now" (one row) send
- * `POST /v1/prefill/verify {appids}`; "Verify all" (VERIFY-ALL-LABEL-1,
+ * `POST /v1/prefill/verify {game_ids}`; "Verify all" (VERIFY-ALL-LABEL-1,
  * `components/job-row.js`) sends the same route
  * with exactly the listed rows "Complete now" is offered for (like UPD-6's
  * "Update all"), never `POST /v1/prefill/incomplete`: the server's own
@@ -280,17 +280,17 @@ export function showsCompletenessBlock(gameLike, group) {
  * packages — each with bytes on disk, not a tool app and not short only of
  * wrong-size chunks (a forced run cannot help those). In appid order.
  * @param {object[]} members the game's own row, plus its packages for a group
- * @returns {number[]}
+ * @returns {string[]}
  */
-export function verifyAppids(members) {
+export function verifyGameIds(members) {
   return (Array.isArray(members) ? members : [])
     // WP NOT-OWNED-2: a known-not-owned package would only end not_owned again.
     .filter(
       (m) =>
         m && hasVisibleCacheContent(m) && !isToolApp(m) && !isDamagedOnly(m) && !isNotOwnedApp(m),
     )
-    .map((m) => m.appid)
-    .sort((a, b) => a - b);
+    .sort((a, b) => a.appid - b.appid)
+    .map((m) => m.game_id);
 }
 
 // ---------------------------------------------------------------------
@@ -314,10 +314,10 @@ export function pendingIncomplete(games, jobs, titleOf = (g) => String(g.name ??
   const busy = new Set(
     (Array.isArray(jobs) ? jobs : [])
       .filter((j) => j && j.type === "prefill" && ACTIVE_JOB_STATUSES.has(j.status))
-      .map((j) => j.appid),
+      .map((j) => j.game_id),
   );
   const rows = (Array.isArray(games) ? games : []).filter((g) => {
-    if (!g || isToolApp(g) || busy.has(g.appid) || g.update_available === true) return false;
+    if (!g || isToolApp(g) || busy.has(g.game_id) || g.update_available === true) return false;
     const pct = knownPct(g.cache_complete_pct);
     return pct !== null && pct < 100;
   });
@@ -427,6 +427,6 @@ export function describeVerifyStartError(err) {
  * would (the view rebuilds it only then, so a poll tick keeps focus). */
 export function incompleteListKey(rows, titleOf) {
   return rows
-    .map((g) => `${g.appid}|${titleOf(g)}|${incompletePctText(g)}|${isCompletable(g) ? 1 : 0}`)
+    .map((g) => `${g.game_id}|${titleOf(g)}|${incompletePctText(g)}|${isCompletable(g) ? 1 : 0}`)
     .join("\n");
 }

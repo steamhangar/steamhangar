@@ -101,7 +101,7 @@ const ctx = (liveJob, over = {}) => ({
   ...over,
 });
 const game = (over = {}) => ({
-  appid: 275850,
+  appid: 275850, game_id: "steam:275850",
   name: "No Man's Sky",
   status: "none",
   size_bytes: null,
@@ -112,8 +112,8 @@ const game = (over = {}) => ({
 
 // Every pill shape the card can build: [label, game, liveJob, ctx overrides].
 const ICON_ONLY = [
-  ["paused job (resume button)", game({ status: "running" }), { status: "paused", appid: 275850 }, {}],
-  ["running job (pause button)", game({ status: "running" }), { status: "running", appid: 275850 }, {}],
+  ["paused job (resume button)", game({ status: "running" }), { status: "paused", appid: 275850, game_id: "steam:275850" }, {}],
+  ["running job (pause button)", game({ status: "running" }), { status: "running", appid: 275850, game_id: "steam:275850" }, {}],
   ["not cached (download button)", game(), undefined, {}],
   ["update ready (update button)", game({ status: "done", size_bytes: 5e9, needs_force: false, stale: true }), undefined, {}],
   ["failed", game({ status: "error" }), undefined, {}],
@@ -137,7 +137,7 @@ test("MUTATION TARGET: no status icon on the cover for any kind; the size badge 
 });
 
 test("the paused card from the report: a resume button with the pause glyph in the status line, the word 'Paused'", () => {
-  const card = buildCard(game({ status: "running" }), ctx({ status: "paused", appid: 275850 }));
+  const card = buildCard(game({ status: "running" }), ctx({ status: "paused", appid: 275850, game_id: "steam:275850" }));
   const act = card.querySelector(".stt button.icnact");
   assert.ok(act, "the quick action stays on the card");
   assert.ok(act.querySelector(".sic.k-paused"));
@@ -184,13 +184,13 @@ test("MUTATION TARGET -- keyboard: Enter/Space on the status-line quick action r
     assert.equal(prevented, false, `${JSON.stringify(key)}: the button's own activation is not cancelled`);
     // The browser then activates the button (click), which runs the action only.
     btn.dispatchEvent({ type: "click", stopPropagation() {} });
-    assert.deepEqual(calls, [["action", 275850, "download"]], JSON.stringify(key));
+    assert.deepEqual(calls, [["action", "steam:275850", "download"]], JSON.stringify(key));
   }
   // Enter on the card itself still opens the sheet.
   const opened = [];
   const card = buildCard(game(), ctx(undefined, { onOpen: (id) => opened.push(id) }));
   card.dispatchEvent({ type: "keydown", key: "Enter", preventDefault() {} });
-  assert.deepEqual(opened, [275850]);
+  assert.deepEqual(opened, ["steam:275850"]);
 });
 
 // ---------------------------------------------------------------------

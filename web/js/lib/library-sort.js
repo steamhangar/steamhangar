@@ -153,16 +153,16 @@ function byNameAsc(x, y) {
 /**
  * @param {object[]} games
  * @param {{key: string, dir: string}} choice already normalized
- * @param {Map<number, object>} [liveJobsByAppid]
+ * @param {Map<string, object>} [liveJobsByGameId]
  * @returns {object[]} a new array
  */
-export function sortGames(games, choice, liveJobsByAppid) {
+export function sortGames(games, choice, liveJobsByGameId) {
   const sign = choice.dir === SORT_DIR.DESC ? -1 : 1;
   const byName = choice.key === SORT_KEY.NAME;
   const rows = games.map((g) => ({
     g,
     name: realName(g),
-    value: byName ? null : valueOf(g, choice.key, liveJobsByAppid?.get(g.appid)),
+    value: byName ? null : valueOf(g, choice.key, liveJobsByGameId?.get(g.game_id)),
   }));
   rows.sort((x, y) => {
     if (byName) {

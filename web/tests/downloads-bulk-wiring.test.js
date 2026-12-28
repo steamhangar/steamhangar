@@ -103,7 +103,7 @@ const tick = (ms = 25) => new Promise((r) => setTimeout(r, ms));
 const click = (el) => el.dispatchEvent({ type: "click" });
 const job = (id, status, extra = {}) => ({
   id,
-  appid: 1000 + id,
+  appid: 1000 + id, game_id: `steam:${1000 + id}`,
   type: "prefill",
   status,
   stop_request: null,

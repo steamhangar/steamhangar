@@ -19,14 +19,14 @@ import {
   summarizeUpdateStart,
   describeUpdateStartError,
   updatesListKey,
-  sheetUpdateAppids,
+  sheetUpdateGameIds,
   MANUAL_ONLY_NOTE,
   STARTING_LABEL,
 } from "../js/lib/updates-available.js";
 import { ERROR_KINDS } from "../js/errors.js";
 
 const g = (appid, name, over = {}) => ({
-  appid,
+  appid, game_id: `steam:${appid}`,
   name,
   status: "done",
   size_bytes: 2e9,
@@ -34,7 +34,7 @@ const g = (appid, name, over = {}) => ({
   update_available: true,
   ...over,
 });
-const job = (appid, status, type = "prefill") => ({ id: appid * 10, appid, status, type });
+const job = (appid, status, type = "prefill") => ({ id: appid * 10, appid, game_id: `steam:${appid}`, status, type });
 
 test("MUTATION TARGET -- pendingUpdates: only update_available === true, sorted by name", () => {
   const rows = pendingUpdates([
@@ -65,10 +65,10 @@ test("pendingUpdates: sorts by the caller's title (unnamed apps), ties by appid"
   assert.deepEqual(rows.map((r) => r.appid), [7, 8, 9]);
 });
 
-test("MUTATION TARGET -- sheetUpdateAppids: flagged members without an active job, in appid order", () => {
+test("MUTATION TARGET -- sheetUpdateGameIds: flagged members without an active job, in appid order", () => {
   const members = [g(500, "Parent", { update_available: false }), g(502, "Pack B"), g(501, "Pack A"), g(503, "Pack C")];
-  assert.deepEqual(sheetUpdateAppids(members, [job(503, "queued")]), [501, 502]);
-  assert.deepEqual(sheetUpdateAppids([g(1, "A", { update_available: false })], []), []);
+  assert.deepEqual(sheetUpdateGameIds(members, [job(503, "queued")]), ["steam:501", "steam:502"]);
+  assert.deepEqual(sheetUpdateGameIds([g(1, "A", { update_available: false })], []), []);
 });
 
 test("wording: heading, aria-labels", () => {
@@ -108,16 +108,16 @@ test("MUTATION TARGET -- scheduleNote: with 'Include cached games' off the sweep
 
 test("summarizeUpdateStart: every PrefillJobRef outcome reads honestly", () => {
   assert.deepEqual(summarizeUpdateStart([], []), { message: "Nothing to update.", warn: false });
-  assert.deepEqual(summarizeUpdateStart([{ appid: 1, job_id: 9, status: "queued", deduplicated: false }], []), {
+  assert.deepEqual(summarizeUpdateStart([{ appid: 1, game_id: "steam:1", job_id: 9, status: "queued", deduplicated: false }], []), {
     message: "1 queued for update",
     warn: false,
   });
   const mixed = summarizeUpdateStart(
     [
-      { appid: 1, job_id: 9, status: "queued", deduplicated: false },
-      { appid: 2, job_id: 8, status: "queued", deduplicated: true },
-      { appid: 3, job_id: 7, status: "running", deduplicated: true },
-      { appid: 4, job_id: 6, status: "paused", deduplicated: true },
+      { appid: 1, game_id: "steam:1", job_id: 9, status: "queued", deduplicated: false },
+      { appid: 2, game_id: "steam:2", job_id: 8, status: "queued", deduplicated: true },
+      { appid: 3, game_id: "steam:3", job_id: 7, status: "running", deduplicated: true },
+      { appid: 4, game_id: "steam:4", job_id: 6, status: "paused", deduplicated: true },
     ],
     [],
   );
@@ -129,8 +129,8 @@ test("MUTATION TARGET -- summarizeUpdateStart: the forced-run note counts only f
   const games = [g(1, "A", { needs_force: true }), g(2, "B", { needs_force: true })];
   const out = summarizeUpdateStart(
     [
-      { appid: 1, job_id: 9, status: "queued", deduplicated: false },
-      { appid: 2, job_id: 8, status: "running", deduplicated: true },
+      { appid: 1, game_id: "steam:1", job_id: 9, status: "queued", deduplicated: false },
+      { appid: 2, game_id: "steam:2", job_id: 8, status: "running", deduplicated: true },
     ],
     games,
   );
@@ -170,7 +170,7 @@ test("demo: the flagged game is listed, the demo window gives the automatic note
     const schedule = await demoRequest("GET", "/v1/schedule");
     assert.equal(scheduleNote(schedule), "These download automatically in the schedule window 03:00–07:00.");
 
-    const refs = await demoRequest("POST", "/v1/prefill", { body: { appids: rows.map((r) => r.appid) } });
+    const refs = await demoRequest("POST", "/v1/prefill", { body: { game_ids: rows.map((r) => r.game_id) } });
     assert.match(summarizeUpdateStart(refs, games).message, /queued for update/);
     const after = pendingUpdates(await demoRequest("GET", "/v1/games"), await demoRequest("GET", "/v1/jobs"));
     assert.deepEqual(after, [], "every listed game now has a queued job");

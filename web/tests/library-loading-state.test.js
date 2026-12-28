@@ -49,7 +49,7 @@ globalThis.window = {
 };
 
 const game = (appid, name) => ({
-  appid, name, status: "done", last_prefill_at: "2026-09-01T00:00:00Z", last_manifest_check: null,
+  appid, game_id: `steam:${appid}`, name, status: "done", last_prefill_at: "2026-09-01T00:00:00Z", last_manifest_check: null,
   depot_count: 1, size_bytes: 2_000_000_000, needs_force: false, installed_on: [],
 });
 

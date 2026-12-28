@@ -85,7 +85,7 @@ test("a failed games poll is retried after the short delay, not a full interval"
     games: async () => {
       calls.games++;
       if (fail) throw new Error("vault-api restarting");
-      return [{ appid: 1 }];
+      return [{ appid: 1, game_id: "steam:1" }];
     },
   };
   // A tiny base (the shape under test is "base, doubling, capped at the
@@ -118,12 +118,12 @@ test("refreshed(kind): an answer already on its way does not count, the next one
     store.refreshed("games").then(() => {
       done = true;
     });
-    gates[0]([{ appid: 1 }]);
+    gates[0]([{ appid: 1, game_id: "steam:1" }]);
     await until(() => gates.length === 2, "a second poll follows at once");
     assert.equal(done, false, "the answer requested before the call is not enough");
     gates[1]([]);
     await until(() => done, "resolved by the later answer");
-    assert.deepEqual(seen, [[{ appid: 1 }], []], "subscribers saw it first");
+    assert.deepEqual(seen, [[{ appid: 1, game_id: "steam:1" }], []], "subscribers saw it first");
     assert.throws(() => store.refreshed("nope"), RangeError);
   } finally {
     store.stop();

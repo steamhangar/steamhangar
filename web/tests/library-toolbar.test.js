@@ -164,7 +164,7 @@ test("MUTATION TARGET -- sheet: the header row carries Verify and the primary ac
   const r = functionBody(sheetJs, "function render() {");
   assert.match(r, /const headVerify = buildHeadVerifyButton\(gameLike\);\s*if \(headVerify\) acts\.append\(headVerify\);/);
   const v = functionBody(sheetJs, "function buildHeadVerifyButton(gameLike) {");
-  assert.match(v, /const ids = currentVerifyAppids\(\);\s*if \(!ids\.length \|\| !showsCompletenessBlock\(gameLike, currentGroup\(\)\)\) return null;/, "offered exactly when the Maintenance Verify is");
+  assert.match(v, /const ids = currentVerifyGameIds\(\);\s*if \(!ids\.length \|\| !showsCompletenessBlock\(gameLike, currentGroup\(\)\)\) return null;/, "offered exactly when the Maintenance Verify is");
   assert.match(v, /withButtonBusy\(btn, \(\) => startSheetVerify\(ids\)\)/, "the same POST as the Maintenance Verify");
 });
 

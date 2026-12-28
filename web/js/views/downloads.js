@@ -27,7 +27,7 @@
  * `stop_request` is the ONLY volatile field the real API has here — no
  * live byte progress exists to patch, unlike the mockup.
  *
- * **Titles (WP WEB-FIX-4).** A job carries only an appid, and vault-api
+ * **Titles (WP WEB-FIX-4).** A job carries only a game_id, and vault-api
  * has no name for an app it never resolved (an owned-only game queued from
  * its detail sheet gets an `apps` row with `name = NULL`). Every title here
  * is `appTitle`'s order: vault name, then the owned-games list's name
@@ -386,22 +386,22 @@ function mounted() {
 
 let els = null;
 
-/** Vault rows by appid, names filled from the owned list (WP WEB-FIX-4). */
-function gamesByAppidMap() {
-  return new Map(fillMissingNames(state.games, ownedLibrary.current().games).map((g) => [g.appid, g]));
+/** Vault rows by game_id, names filled from the owned list (WP WEB-FIX-4). */
+function gamesByGameIdMap() {
+  return new Map(fillMissingNames(state.games, ownedLibrary.current().games).map((g) => [g.game_id, g]));
 }
-function nameFor(appid, gamesByAppid) {
-  const game = gamesByAppid.get(appid);
+function nameFor(gameId, gamesByGameId) {
+  const game = gamesByGameId.get(gameId);
   // WP TOOL-APPS-2c (ADR-0022 §2): a content package without a name of its
   // own reads "<parent name> · content <appid>", not "App <appid>".
   if (game && !hasText(game.name)) {
     const grouped = contentPackageFallbackTitle(game, (p) =>
-      gamesByAppid.has(p) ? vaultRowTitle(p, gamesByAppid.get(p)) : null,
+      gamesByGameId.has(p) ? vaultRowTitle(p, gamesByGameId.get(p)) : null,
     );
     if (grouped) return grouped;
   }
   // WP API-FIX-4: vaultRowTitle adds the Steam tool app's server-sent name.
-  const title = vaultRowTitle(appid, gamesByAppid.get(appid));
+  const title = vaultRowTitle(gameId, gamesByGameId.get(gameId));
   // WP WEB-FIX-20.2: no name YET is not an unknown app. Until the first
   // games answer is in, or while the owned list may still arrive (its first
   // load, or a retry after a vault-api restart), say so; patchNames swaps
@@ -418,12 +418,12 @@ export const NAME_LOADING_TEXT = "Loading…";
 function maybeLoadOwnedNames() {
   if (!state.gamesKnown) return;
   const named = new Set(
-    state.games.filter((g) => hasText(g.name) || (isToolApp(g) && hasText(g.tool_app_name))).map((g) => g.appid),
+    state.games.filter((g) => hasText(g.name) || (isToolApp(g) && hasText(g.tool_app_name))).map((g) => g.game_id),
   );
   // WP WEB-FIX-20.2: the History's deep rows (`?range=` fetch) too, not
   // only the store's newest jobs: an older owned-only job read "Unknown
   // app" because nothing ever started the owned-list load for it.
-  if (state.jobs.some((j) => !named.has(j.appid)) || history.jobs.some((j) => !named.has(j.appid))) {
+  if (state.jobs.some((j) => !named.has(j.game_id)) || history.jobs.some((j) => !named.has(j.game_id))) {
     ownedLibrary.loadIfNeverLoaded();
   }
 }
@@ -482,12 +482,12 @@ async function onCancel(jobId) {
 }
 /** WP WEB-FIX-4: the not_logged_in block's Retry — a new prefill for the
  * same app (`POST /v1/prefill`; vault-api dedupes an in-flight one). */
-async function onRetry(appid) {
-  if (cacheDeletes.isDeleting(appid)) {
+async function onRetry(gameId) {
+  if (cacheDeletes.isDeleting(gameId)) {
     showToast(BEING_DELETED_TEXT, { warn: true });
     return;
   }
-  await api.prefill([appid]);
+  await api.prefill([gameId]);
   showToast("Queued for download");
   store.refreshNow();
 }
@@ -675,7 +675,7 @@ function paintBulkBar() {
 // Updates available (WP UPD-6)
 // ---------------------------------------------------------------------
 
-/** `null`, `"all"`, or the appid whose "Update now" request is in flight.
+/** `null`, `"all"`, or the game_id whose "Update now" request is in flight.
  * One request at a time; every update button is aria-disabled meanwhile. */
 let updatesInFlight = null;
 /** Bumped per mount so a late `GET /v1/schedule` answer for an old mount
@@ -726,16 +726,16 @@ async function loadRateCap() {
 }
 
 /**
- * Queue updates for `appids` (`POST /v1/prefill`, see module header).
- * @param {number[]} appids
+ * Queue updates for `gameIds` (`POST /v1/prefill`, see module header).
+ * @param {string[]} gameIds
  * @param {"all"|number} which what the busy label goes on
  */
-async function startUpdates(appids, which) {
-  if (updatesInFlight !== null || !appids.length) return;
+async function startUpdates(gameIds, which) {
+  if (updatesInFlight !== null || !gameIds.length) return;
   updatesInFlight = which;
   paintUpdates();
   try {
-    const refs = await api.prefill(appids);
+    const refs = await api.prefill(gameIds);
     const outcome = summarizeUpdateStart(refs, state.games);
     showToast(outcome.message, { warn: outcome.warn });
     store.refreshNow();
@@ -765,21 +765,21 @@ function updateButton(label, variant, ariaLabel, onClick) {
   return btn;
 }
 
-function buildUpdateRow(game, gamesByAppid) {
-  const title = nameFor(game.appid, gamesByAppid);
-  const btn = updateButton(ROW_UPDATE_LABEL, "w72", updateNowAriaLabel(title), () => startUpdates([game.appid], game.appid));
+function buildUpdateRow(game, gamesByGameId) {
+  const title = nameFor(game.game_id, gamesByGameId);
+  const btn = updateButton(ROW_UPDATE_LABEL, "w72", updateNowAriaLabel(title), () => startUpdates([game.game_id], game.game_id));
   btn.dataset.role = "update-now";
-  // Not `data-appid`: patchNames rewrites the text of every such node.
-  btn.dataset.updateAppid = String(game.appid);
-  return createAttentionRow({ appid: game.appid, title, meta: sizeOfRow(game) || "—", button: btn, dataKey: "updateAppid" });
+  // Not `data-game-id`: patchNames rewrites the text of every such node.
+  btn.dataset.updateGameId = String(game.game_id);
+  return createAttentionRow({ gameId: game.game_id, title, meta: sizeOfRow(game) || "—", button: btn, dataKey: "updateGameId" });
 }
 
-/** Which update button `btn` is: `"all"`, its row's appid, or null. Reads
+/** Which update button `btn` is: `"all"`, its row's game_id, or null. Reads
  * the button's own data attributes (no `closest`, see buildUpdateRow). */
 function updateButtonId(btn) {
   if (!btn || !btn.dataset) return null;
   if (btn.dataset.role === "update-all") return "all";
-  if (btn.dataset.role === "update-now" && btn.dataset.updateAppid) return Number(btn.dataset.updateAppid);
+  if (btn.dataset.role === "update-now" && btn.dataset.updateGameId) return btn.dataset.updateGameId;
   return null;
 }
 
@@ -809,7 +809,7 @@ function paintUpdateBusy() {
 
 /** WP DELETE-BG-1a: no update, verify or repair for a game being deleted. */
 function offerableGames() {
-  return state.games.filter((g) => !cacheDeletes.isDeleting(g.appid));
+  return state.games.filter((g) => !cacheDeletes.isDeleting(g.game_id));
 }
 
 /**
@@ -822,8 +822,8 @@ function offerableGames() {
  */
 function paintUpdates() {
   if (!mounted() || !els.updates) return;
-  const gamesByAppid = gamesByAppidMap();
-  const titleOf = (g) => nameFor(g.appid, gamesByAppid);
+  const gamesByGameId = gamesByGameIdMap();
+  const titleOf = (g) => nameFor(g.game_id, gamesByGameId);
   const rows = state.gamesKnown ? pendingUpdates(offerableGames(), state.jobs, titleOf) : [];
   const note = scheduleNote(state.schedule);
   const key = [updatesListKey(rows, titleOf, sizeOfRow), note ?? "", String(isConnectionLost())].join("\u0000");
@@ -844,13 +844,13 @@ function paintUpdates() {
   if (rows.length) {
     const all = updateButton(UPDATE_ALL_LABEL, "", updateAllAriaLabel(rows.length), () =>
       startUpdates(
-        rows.map((g) => g.appid),
+        rows.map((g) => g.game_id),
         "all",
       ),
     );
     all.dataset.role = "update-all";
     updatesActs.appendChild(all);
-    for (const g of rows) updatesBody.appendChild(buildUpdateRow(g, gamesByAppid));
+    for (const g of rows) updatesBody.appendChild(buildUpdateRow(g, gamesByGameId));
   }
   paintUpdateBusy();
   syncAttentionColumn();
@@ -868,7 +868,7 @@ function paintUpdates() {
 // Incomplete (WP CACHE-COMPLETE-1c)
 // ---------------------------------------------------------------------
 
-/** `null`, `"all"`, or the appid whose "Complete now" request is in flight.
+/** `null`, `"all"`, or the game_id whose "Complete now" request is in flight.
  * One request at a time; every button of the section is aria-disabled
  * meanwhile. */
 let incompleteInFlight = null;
@@ -876,15 +876,15 @@ let incompleteInFlight = null;
 /**
  * Queue the completion: `POST /v1/prefill/verify` with one game ("Complete
  * now") or exactly the listed completable rows ("Verify all").
- * @param {number[]} appids
+ * @param {string[]} gameIds
  * @param {"all"|number} which what the busy label goes on
  */
-async function startCompletion(appids, which) {
-  if (incompleteInFlight !== null || !appids.length) return;
+async function startCompletion(gameIds, which) {
+  if (incompleteInFlight !== null || !gameIds.length) return;
   incompleteInFlight = which;
   paintIncomplete();
   try {
-    const refs = await api.prefillVerify(appids);
+    const refs = await api.prefillVerify(gameIds);
     const outcome = summarizeVerifyStart(refs, "complete");
     showToast(outcome.message, { warn: outcome.warn });
     store.refreshNow();
@@ -919,13 +919,13 @@ function completionButton(label, variant, ariaLabel, onClick) {
  * dry run is in flight; the dialog takes over from there, and its "Show
  * job" lands on the queued job in this view (`highlightJob`).
  */
-async function startRowRepair(appid, title) {
+async function startRowRepair(gameId, title) {
   if (incompleteInFlight !== null) return;
-  incompleteInFlight = repairButtonKey(appid);
+  incompleteInFlight = repairButtonKey(gameId);
   paintIncomplete();
   try {
     await startRepair({
-      appid,
+      gameId,
       title,
       onShowJob: (jobId) => highlightJob(jobId),
       // After a repair the row (and its button) is gone; the job is queued.
@@ -937,43 +937,43 @@ async function startRowRepair(appid, title) {
   }
 }
 
-function repairButtonKey(appid) {
-  return `repair:${appid}`;
+function repairButtonKey(gameId) {
+  return `repair:${gameId}`;
 }
 
-function buildIncompleteRow(game, gamesByAppid) {
-  const title = nameFor(game.appid, gamesByAppid);
+function buildIncompleteRow(game, gamesByGameId) {
+  const title = nameFor(game.game_id, gamesByGameId);
   let btn = null;
   if (isCompletable(game)) {
-    btn = completionButton(ROW_VERIFY_LABEL, "w72", completeNowAriaLabel(title), () => startCompletion([game.appid], game.appid));
+    btn = completionButton(ROW_VERIFY_LABEL, "w72", completeNowAriaLabel(title), () => startCompletion([game.game_id], game.game_id));
     btn.dataset.role = "complete-now";
-    // Not `data-appid`: patchNames rewrites the text of every such node.
-    btn.dataset.incompleteAppid = String(game.appid);
+    // Not `data-game-id`: patchNames rewrites the text of every such node.
+    btn.dataset.incompleteGameId = String(game.game_id);
   } else if (showsRepair(game, state.jobs)) {
     // Short only of wrong-size chunks: a forced run cannot fix them, a
     // repair can (WP CACHE-REPAIR-UI-1). The note says why it is not Verify.
-    btn = completionButton(REPAIR_LABEL, "w72", repairAriaLabel(title), () => startRowRepair(game.appid, title));
+    btn = completionButton(REPAIR_LABEL, "w72", repairAriaLabel(title), () => startRowRepair(game.game_id, title));
     btn.dataset.role = "repair";
-    btn.dataset.incompleteAppid = String(game.appid);
+    btn.dataset.incompleteGameId = String(game.game_id);
   }
   return createAttentionRow({
-    appid: game.appid,
+    gameId: game.game_id,
     title,
     meta: `${incompletePctText(game)} on disk`,
     button: btn,
     // "" for a completable row; the repair note, or why there is no repair.
     note: repairNoteFor(game),
-    dataKey: "incompleteAppid",
+    dataKey: "incompleteGameId",
   });
 }
 
-/** Which completion button `btn` is: `"all"`, its row's appid, the repair
+/** Which completion button `btn` is: `"all"`, its row's game_id, the repair
  * key of its row, or null. */
 function completionButtonId(btn) {
   if (!btn || !btn.dataset) return null;
   if (btn.dataset.role === "complete-all") return "all";
-  if (btn.dataset.role === "complete-now" && btn.dataset.incompleteAppid) return Number(btn.dataset.incompleteAppid);
-  if (btn.dataset.role === "repair" && btn.dataset.incompleteAppid) return repairButtonKey(Number(btn.dataset.incompleteAppid));
+  if (btn.dataset.role === "complete-now" && btn.dataset.incompleteGameId) return btn.dataset.incompleteGameId;
+  if (btn.dataset.role === "repair" && btn.dataset.incompleteGameId) return repairButtonKey(btn.dataset.incompleteGameId);
   return null;
 }
 
@@ -1005,8 +1005,8 @@ function paintIncompleteBusy() {
  */
 function paintIncomplete() {
   if (!mounted() || !els.incomplete) return;
-  const gamesByAppid = gamesByAppidMap();
-  const titleOf = (g) => nameFor(g.appid, gamesByAppid);
+  const gamesByGameId = gamesByGameIdMap();
+  const titleOf = (g) => nameFor(g.game_id, gamesByGameId);
   const rows = state.gamesKnown ? pendingIncomplete(offerableGames(), state.jobs, titleOf) : [];
   const note = incompleteScheduleNote(state.schedule);
   const key = [
@@ -1029,7 +1029,7 @@ function paintIncomplete() {
   incompleteNote.textContent = note ?? "";
   incompleteActs.replaceChildren();
   incompleteBody.replaceChildren();
-  const completable = rows.filter(isCompletable).map((g) => g.appid);
+  const completable = rows.filter(isCompletable).map((g) => g.game_id);
   if (completable.length) {
     const all = completionButton(VERIFY_ALL_LABEL, "", verifyAllAriaLabel(completable.length), () =>
       startCompletion(completable, "all"),
@@ -1037,7 +1037,7 @@ function paintIncomplete() {
     all.dataset.role = "complete-all";
     incompleteActs.appendChild(all);
   }
-  for (const g of rows) incompleteBody.appendChild(buildIncompleteRow(g, gamesByAppid));
+  for (const g of rows) incompleteBody.appendChild(buildIncompleteRow(g, gamesByGameId));
   paintIncompleteBusy();
   syncAttentionColumn();
 
@@ -1113,14 +1113,14 @@ function paintJobActions(card, job) {
 
 /**
  * @param {object} job JobSummary (status is "running" or "paused" here)
- * @param {Map<number, object>} gamesByAppid
+ * @param {Map<string, object>} gamesByGameId
  */
-function buildJobCard(job, gamesByAppid) {
-  const game = gamesByAppid.get(job.appid);
+function buildJobCard(job, gamesByGameId) {
+  const game = gamesByGameId.get(job.game_id);
   const held = job.status === "paused";
   const card = createJobCard({
     job,
-    title: nameFor(job.appid, gamesByAppid),
+    title: nameFor(job.game_id, gamesByGameId),
     kind: activeJobKind(job, game),
     word: activeJobWord(job, game),
     held,
@@ -1172,8 +1172,8 @@ function paintClientNotes() {
 // Queue row
 // ---------------------------------------------------------------------
 
-function buildQueueRow(job, position, gamesByAppid, total = 1) {
-  const title = nameFor(job.appid, gamesByAppid);
+function buildQueueRow(job, position, gamesByGameId, total = 1) {
+  const title = nameFor(job.game_id, gamesByGameId);
   const gripWrap = document.createElement("span");
   gripWrap.className = "grip";
   gripWrap.dataset.jid = String(job.id);
@@ -1184,9 +1184,9 @@ function buildQueueRow(job, position, gamesByAppid, total = 1) {
   removeBtn.dataset.role = "queue-remove";
   const row = createQueueRow({
     jobId: job.id,
-    appid: job.appid,
+    gameId: job.game_id,
     title,
-    size: formatBytesGB(gamesByAppid.get(job.appid)?.size_bytes) || "",
+    size: formatBytesGB(gamesByGameId.get(job.game_id)?.size_bytes) || "",
     grip: gripWrap,
     removeButton: removeBtn,
   });
@@ -1287,7 +1287,7 @@ function announceQueueMove(jobId, index, total, { undone = false } = {}) {
     els.queueLive.textContent = "";
     return;
   }
-  const title = nameFor(job.appid, gamesByAppidMap());
+  const title = nameFor(job.game_id, gamesByGameIdMap());
   const where = `position ${index + 1} of ${total}`;
   els.queueLive.textContent = undone ? `${title} is back at ${where}.` : `${title} moved to ${where}.`;
 }
@@ -1371,7 +1371,7 @@ function paintExcerptInto(panel, jobId, st) {
     hint: ready && job ? jobFailureHint(job, st.excerpt) : null,
     failed: isFailedPrefill(job),
     retry: job
-      ? { offer: retryOffer(job, state.jobs, gamesByAppidMap().get(job.appid)), make: () => retryButton(job) }
+      ? { offer: retryOffer(job, state.jobs, gamesByGameIdMap().get(job.game_id)), make: () => retryButton(job) }
       : { offer: "newer", make: null },
     rawOpen: st.rawOpen,
     onRawToggle: (open) => {
@@ -1382,9 +1382,9 @@ function paintExcerptInto(panel, jobId, st) {
 
 /** The failure block's Retry button (WP WEB-FIX-4). */
 function retryButton(job) {
-  const retry = actionButton("Retry", "pri", () => onRetry(job.appid));
-  retry.dataset.retryAppid = String(job.appid); // patchNames keeps the label current
-  retry.setAttribute("aria-label", `Retry ${nameFor(job.appid, gamesByAppidMap())}`);
+  const retry = actionButton("Retry", "pri", () => onRetry(job.game_id));
+  retry.dataset.retryGameId = String(job.game_id); // patchNames keeps the label current
+  retry.setAttribute("aria-label", `Retry ${nameFor(job.game_id, gamesByGameIdMap())}`);
   return retry;
 }
 
@@ -1616,11 +1616,11 @@ function applyPendingHighlight() {
   if (toggle) toggle.focus();
 }
 
-function buildHistoryRow(job, gamesByAppid) {
+function buildHistoryRow(job, gamesByGameId) {
   const st = getExcerptState(job.id);
   const item = createHistoryItem({
     job,
-    title: nameFor(job.appid, gamesByAppid),
+    title: nameFor(job.game_id, gamesByGameId),
     kind: jobIconKind(job), // "cached" | "error" | "cancelled" | "notinuse"
     word: jobStatusWord(job),
     meta: `job #${job.id} · ${jobStatusWord(job)} · ${formatTimestamp(job.finished_at)}`,
@@ -1708,7 +1708,7 @@ function setBadge(badge, n) {
 function fullRender() {
   if (!mounted()) return;
   const p = partitionJobs(state.jobs);
-  const gamesByAppid = gamesByAppidMap();
+  const gamesByGameId = gamesByGameIdMap();
 
   els.sub.textContent = subtitleText(p);
   paintBulkBar();
@@ -1720,7 +1720,7 @@ function fullRender() {
   if (!active.length) {
     els.activeBody.appendChild(emptyMessage(emptyJobsText("downloads", "No download running. Start one from the Library.")));
   } else {
-    for (const job of active) els.activeBody.appendChild(buildJobCard(job, gamesByAppid));
+    for (const job of active) els.activeBody.appendChild(buildJobCard(job, gamesByGameId));
   }
 
   setBadge(els.queueCount, p.queued.length);
@@ -1734,7 +1734,7 @@ function fullRender() {
     els.queueHint.hidden = true;
   } else {
     for (const job of p.queued) {
-      els.queueBody.appendChild(buildQueueRow(job, queuePosition(p.queued, job.id), gamesByAppid, p.queued.length));
+      els.queueBody.appendChild(buildQueueRow(job, queuePosition(p.queued, job.id), gamesByGameId, p.queued.length));
     }
     els.queueHint.hidden = false;
     els.queueHint.textContent =
@@ -1749,7 +1749,7 @@ function fullRender() {
 
   maybeLoadOwnedNames();
 
-  renderHistory(gamesByAppid);
+  renderHistory(gamesByGameId);
   paintJobSpeeds();
 }
 
@@ -1785,7 +1785,7 @@ function historyFooter(page) {
   return null;
 }
 
-function renderHistory(gamesByAppid = gamesByAppidMap()) {
+function renderHistory(gamesByGameId = gamesByGameIdMap()) {
   if (!mounted()) return;
   const finished = historyRows();
   els.historyKey = historyKey(finished);
@@ -1805,7 +1805,7 @@ function renderHistory(gamesByAppid = gamesByAppidMap()) {
       note.dataset.role = "history-partial";
       els.historyBody.appendChild(note);
     }
-    for (const job of finished.slice(0, page.visible)) els.historyBody.appendChild(buildHistoryRow(job, gamesByAppid));
+    for (const job of finished.slice(0, page.visible)) els.historyBody.appendChild(buildHistoryRow(job, gamesByGameId));
     const footer = historyFooter(page);
     if (footer) els.historyBody.appendChild(footer);
   }
@@ -2170,27 +2170,27 @@ function patchStopRequests(jobIds) {
   paintQueueHoldNote(); // a queued job's client_override changes the queue note
 }
 
-/** Update just the name text on every visible row for this appid, without
+/** Update just the name text on every visible row for this game_id, without
  * touching any status-icon subtree — used for the `GET /v1/games` poll
  * (15s cadence, independent of the jobs poll), which must never force a
  * Downloads section rebuild of its own. */
 function patchNames() {
   if (!mounted()) return;
-  const gamesByAppid = gamesByAppidMap();
-  for (const nm of els.section.querySelectorAll("[data-appid]")) {
-    const appid = Number(nm.dataset.appid);
-    const fresh = nameFor(appid, gamesByAppid);
+  const gamesByGameId = gamesByGameIdMap();
+  for (const nm of els.section.querySelectorAll("[data-game-id]")) {
+    const gameId = nm.dataset.gameId;
+    const fresh = nameFor(gameId, gamesByGameId);
     if (nm.textContent !== fresh) nm.textContent = fresh;
   }
   // WP DOWNLOADS-2: queue rows show the game's size, which arrives with
   // the games poll (often after the first jobs paint).
-  for (const sz of els.section.querySelectorAll("[data-size-appid]")) {
-    const fresh = formatBytesGB(gamesByAppid.get(Number(sz.dataset.sizeAppid))?.size_bytes) || "";
+  for (const sz of els.section.querySelectorAll("[data-size-game-id]")) {
+    const fresh = formatBytesGB(gamesByGameId.get(sz.dataset.sizeGameId)?.size_bytes) || "";
     if (sz.textContent !== fresh) sz.textContent = fresh;
   }
   // The failure hints' Retry buttons name the game too (aria-label).
-  for (const btn of els.section.querySelectorAll("button[data-retry-appid]")) {
-    const label = `Retry ${nameFor(Number(btn.dataset.retryAppid), gamesByAppid)}`;
+  for (const btn of els.section.querySelectorAll("button[data-retry-game-id]")) {
+    const label = `Retry ${nameFor(btn.dataset.retryGameId, gamesByGameId)}`;
     if (btn.getAttribute("aria-label") !== label) btn.setAttribute("aria-label", label);
   }
 }
@@ -2435,10 +2435,10 @@ store.subscribe("jobs", ({ items, diff, error }) => {
  * changes nothing here stays a name-only patch. */
 function jobCardKindsStale() {
   if (!mounted()) return false;
-  const gamesByAppid = new Map(state.games.map((g) => [g.appid, g]));
+  const gamesByGameId = new Map(state.games.map((g) => [g.game_id, g]));
   for (const card of els.section.querySelectorAll(".job")) {
     const job = state.jobs.find((j) => j.id === Number(card.dataset.jid));
-    if (job && card.dataset.dk !== activeJobKind(job, gamesByAppid.get(job.appid))) return true;
+    if (job && card.dataset.dk !== activeJobKind(job, gamesByGameId.get(job.game_id))) return true;
   }
   return false;
 }

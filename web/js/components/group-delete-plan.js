@@ -23,7 +23,7 @@ function el(tag, className, text) {
 /**
  * Build the block for one plan.
  * @param {object} plan `DeletePlanOut`
- * @param {(appid: number, serverName?: string | null) => string} nameFor
+ * @param {(gameId: string, serverName?: string | null) => string} nameFor
  * @param {{showSubject?: boolean}} [opts] `showSubject`: a heading with the
  *   game's name (bulk dialogs with several groups).
  * @returns {{node: HTMLElement, blocked: boolean, freedBytes: number, subject: string}}
@@ -31,7 +31,7 @@ function el(tag, className, text) {
 export function buildGroupDeletePlan(plan, nameFor, { showSubject = false } = {}) {
   const d = describeGroupPlan(plan, nameFor);
   const wrap = el("div", "cfgroup");
-  wrap.dataset.appid = String(plan.appid);
+  wrap.dataset.gameId = String(plan.game_id);
   if (showSubject) wrap.appendChild(el("p", "cflabel", d.subject));
 
   wrap.appendChild(el("p", "cflabel", `Will be deleted (${1 + d.packages.length})`));
@@ -39,7 +39,7 @@ export function buildGroupDeletePlan(plan, nameFor, { showSubject = false } = {}
   ul.dataset.role = "members";
   for (const m of [d.parent, ...d.packages]) {
     const li = el("li", "free");
-    li.dataset.appid = String(m.appid);
+    li.dataset.gameId = String(m.game_id);
     li.append(el("span", "did", m.name), el("span", "mk", m.role === "parent" ? "game" : "package"));
     ul.appendChild(li);
   }

@@ -23,11 +23,11 @@ import { ApiError, ERROR_KINDS } from "../js/errors.js";
 
 test("partitionCachedPrefillOutcome sorts a mixed response into the four dedupe-shape buckets", () => {
   const refs = [
-    { appid: 1, job_id: 101, status: "queued", deduplicated: false },
-    { appid: 2, job_id: 102, status: "queued", deduplicated: true },
-    { appid: 3, job_id: 103, status: "running", deduplicated: true },
-    { appid: 4, job_id: 104, status: "paused", deduplicated: true },
-    { appid: 5, job_id: 105, status: "queued", deduplicated: false },
+    { appid: 1, game_id: "steam:1", job_id: 101, status: "queued", deduplicated: false },
+    { appid: 2, game_id: "steam:2", job_id: 102, status: "queued", deduplicated: true },
+    { appid: 3, game_id: "steam:3", job_id: 103, status: "running", deduplicated: true },
+    { appid: 4, game_id: "steam:4", job_id: 104, status: "paused", deduplicated: true },
+    { appid: 5, game_id: "steam:5", job_id: 105, status: "queued", deduplicated: false },
   ];
   const p = partitionCachedPrefillOutcome(refs);
   assert.deepEqual(p.queued.map((r) => r.appid), [1, 5]);
@@ -58,7 +58,7 @@ test("partitionCachedPrefillOutcome: non-array input treated as empty (defensive
 // distinct from a genuinely running job.
 test("partitionCachedPrefillOutcome: a deduplicated QUEUED entry lands in alreadyQueued, not alreadyRunning", () => {
   const p = partitionCachedPrefillOutcome([
-    { appid: 9, job_id: 109, status: "queued", deduplicated: true },
+    { appid: 9, game_id: "steam:9", job_id: 109, status: "queued", deduplicated: true },
   ]);
   assert.deepEqual(p.alreadyQueued.map((r) => r.appid), [9]);
   assert.deepEqual(p.alreadyRunning, []);
@@ -72,7 +72,7 @@ test("partitionCachedPrefillOutcome: a deduplicated QUEUED entry lands in alread
 // not oblivion".
 test("partitionCachedPrefillOutcome: a deduplicated non-queued/non-paused status lands in alreadyRunning", () => {
   const p = partitionCachedPrefillOutcome([
-    { appid: 5, job_id: 105, status: "some_future_status", deduplicated: true },
+    { appid: 5, game_id: "steam:5", job_id: 105, status: "some_future_status", deduplicated: true },
   ]);
   assert.deepEqual(p.alreadyRunning.map((r) => r.appid), [5]);
   assert.deepEqual(p.alreadyPaused, []);
@@ -99,7 +99,7 @@ test("summarizeCachedPrefillOutcome: empty selection reads as a normal outcome, 
 // provably did not start. The fix moved the note INSIDE this function,
 // gated on `partition.queued.length > 0`.
 test("BLOCKER REGRESSION: empty response + a stale needs_force game in `games` ⇒ message is EXACTLY 'Nothing cached to check.'", () => {
-  const games = [{ appid: 2010070, size_bytes: 2_400_000_000, needs_force: true }];
+  const games = [{ appid: 2010070, game_id: "steam:2010070", size_bytes: 2_400_000_000, needs_force: true }];
   const summary = summarizeCachedPrefillOutcome([], games);
   assert.equal(summary.message, "Nothing cached to check.");
   assert.equal(summary.warn, false);
@@ -112,8 +112,8 @@ test("BLOCKER REGRESSION: empty response + a stale needs_force game in `games` �
 // that app's force decision was made whenever its existing job was first
 // queued, not by this press.
 test("BLOCKER REGRESSION: all-deduplicated response + a forced game among them ⇒ no forced note", () => {
-  const games = [{ appid: 2010030, size_bytes: 1_100_000_000, needs_force: true }];
-  const refs = [{ appid: 2010030, job_id: 900001, status: "running", deduplicated: true }];
+  const games = [{ appid: 2010030, game_id: "steam:2010030", size_bytes: 1_100_000_000, needs_force: true }];
+  const refs = [{ appid: 2010030, game_id: "steam:2010030", job_id: 900001, status: "running", deduplicated: true }];
   const summary = summarizeCachedPrefillOutcome(refs, games);
   assert.equal(summary.message, "1 already in progress");
   assert.ok(!/forced/i.test(summary.message));
@@ -121,8 +121,8 @@ test("BLOCKER REGRESSION: all-deduplicated response + a forced game among them �
 
 test("summarizeCachedPrefillOutcome: all-new selection uses the check-&-update wording (S2)", () => {
   const summary = summarizeCachedPrefillOutcome([
-    { appid: 1, job_id: 1, status: "queued", deduplicated: false },
-    { appid: 2, job_id: 2, status: "queued", deduplicated: false },
+    { appid: 1, game_id: "steam:1", job_id: 1, status: "queued", deduplicated: false },
+    { appid: 2, game_id: "steam:2", job_id: 2, status: "queued", deduplicated: false },
   ]);
   assert.equal(summary.message, "2 queued for check & update");
   assert.equal(summary.warn, false);
@@ -130,7 +130,7 @@ test("summarizeCachedPrefillOutcome: all-new selection uses the check-&-update w
 
 test("summarizeCachedPrefillOutcome: a QUEUED dedupe is worded 'already queued', distinct from 'already in progress' (S1)", () => {
   const summary = summarizeCachedPrefillOutcome([
-    { appid: 9, job_id: 109, status: "queued", deduplicated: true },
+    { appid: 9, game_id: "steam:9", job_id: 109, status: "queued", deduplicated: true },
   ]);
   assert.equal(summary.message, "1 already queued");
   assert.ok(!/in progress/i.test(summary.message), "a job still waiting in the FIFO queue is not 'in progress'");
@@ -144,7 +144,7 @@ test("summarizeCachedPrefillOutcome: a QUEUED dedupe is worded 'already queued',
 
 test("summarizeCachedPrefillOutcome: a paused dedupe is NEVER worded as queued/started (THE pin)", () => {
   const summary = summarizeCachedPrefillOutcome([
-    { appid: 3, job_id: 103, status: "paused", deduplicated: true },
+    { appid: 3, game_id: "steam:3", job_id: 103, status: "paused", deduplicated: true },
   ]);
   // Must mention it needs action, must NOT claim it was queued/started.
   assert.ok(/paused/i.test(summary.message));
@@ -156,15 +156,15 @@ test("summarizeCachedPrefillOutcome: a paused dedupe is NEVER worded as queued/s
 
 test("summarizeCachedPrefillOutcome: multiple paused entries use plural wording", () => {
   const summary = summarizeCachedPrefillOutcome([
-    { appid: 3, job_id: 3, status: "paused", deduplicated: true },
-    { appid: 4, job_id: 4, status: "paused", deduplicated: true },
+    { appid: 3, game_id: "steam:3", job_id: 3, status: "paused", deduplicated: true },
+    { appid: 4, game_id: "steam:4", job_id: 4, status: "paused", deduplicated: true },
   ]);
   assert.match(summary.message, /2 paused — resume or cancel them first/);
 });
 
 test("summarizeCachedPrefillOutcome: already-running only, no warn", () => {
   const summary = summarizeCachedPrefillOutcome([
-    { appid: 2, job_id: 2, status: "running", deduplicated: true },
+    { appid: 2, game_id: "steam:2", job_id: 2, status: "running", deduplicated: true },
   ]);
   assert.equal(summary.message, "1 already in progress");
   assert.equal(summary.warn, false);
@@ -172,10 +172,10 @@ test("summarizeCachedPrefillOutcome: already-running only, no warn", () => {
 
 test("summarizeCachedPrefillOutcome: mixed outcome reports every bucket distinctly", () => {
   const summary = summarizeCachedPrefillOutcome([
-    { appid: 1, job_id: 1, status: "queued", deduplicated: false },
-    { appid: 2, job_id: 2, status: "queued", deduplicated: true },
-    { appid: 3, job_id: 3, status: "running", deduplicated: true },
-    { appid: 4, job_id: 4, status: "paused", deduplicated: true },
+    { appid: 1, game_id: "steam:1", job_id: 1, status: "queued", deduplicated: false },
+    { appid: 2, game_id: "steam:2", job_id: 2, status: "queued", deduplicated: true },
+    { appid: 3, game_id: "steam:3", job_id: 3, status: "running", deduplicated: true },
+    { appid: 4, game_id: "steam:4", job_id: 4, status: "paused", deduplicated: true },
   ]);
   assert.match(summary.message, /1 queued for check & update/);
   assert.match(summary.message, /1 already queued/);
@@ -185,9 +185,9 @@ test("summarizeCachedPrefillOutcome: mixed outcome reports every bucket distinct
 });
 
 test("summarizeCachedPrefillOutcome: forced note appears when a NEWLY queued app carries needs_force", () => {
-  const games = [{ appid: 1, size_bytes: 100, needs_force: true }];
+  const games = [{ appid: 1, game_id: "steam:1", size_bytes: 100, needs_force: true }];
   const summary = summarizeCachedPrefillOutcome(
-    [{ appid: 1, job_id: 1, status: "queued", deduplicated: false }],
+    [{ appid: 1, game_id: "steam:1", job_id: 1, status: "queued", deduplicated: false }],
     games,
   );
   assert.match(summary.message, /1 queued for check & update \(1 forced/);
@@ -195,7 +195,7 @@ test("summarizeCachedPrefillOutcome: forced note appears when a NEWLY queued app
 
 test("summarizeCachedPrefillOutcome: no `games` argument at all never throws and simply omits the note", () => {
   const summary = summarizeCachedPrefillOutcome([
-    { appid: 1, job_id: 1, status: "queued", deduplicated: false },
+    { appid: 1, game_id: "steam:1", job_id: 1, status: "queued", deduplicated: false },
   ]);
   assert.equal(summary.message, "1 queued for check & update");
 });
@@ -216,10 +216,10 @@ test("summarizeCachedPrefillOutcome: no `games` argument at all never throws and
 // docs/LEARNINGS.md.
 test("summarizeCachedPrefillOutcome: the forced note counts ONLY freshly queued apps, never the whole snapshot", () => {
   const summary = summarizeCachedPrefillOutcome(
-    [{ appid: 1, job_id: 11, status: "queued", deduplicated: false }],
+    [{ appid: 1, game_id: "steam:1", job_id: 11, status: "queued", deduplicated: false }],
     [
-      { appid: 1, size_bytes: 5_000_000, needs_force: false },
-      { appid: 2, size_bytes: 9_000_000, needs_force: true },
+      { appid: 1, game_id: "steam:1", size_bytes: 5_000_000, needs_force: false },
+      { appid: 2, game_id: "steam:2", size_bytes: 9_000_000, needs_force: true },
     ],
   );
   assert.equal(summary.message, "1 queued for check & update");
@@ -228,19 +228,19 @@ test("summarizeCachedPrefillOutcome: the forced note counts ONLY freshly queued 
 
 test("countForcedCachedGames counts only appids present in queuedRefs AND needs_force in games", () => {
   const queuedRefs = [
-    { appid: 1, job_id: 1, status: "queued", deduplicated: false },
-    { appid: 2, job_id: 2, status: "queued", deduplicated: false },
+    { appid: 1, game_id: "steam:1", job_id: 1, status: "queued", deduplicated: false },
+    { appid: 2, game_id: "steam:2", job_id: 2, status: "queued", deduplicated: false },
   ];
   const games = [
-    { appid: 1, size_bytes: 100, needs_force: true },
-    { appid: 2, size_bytes: 100, needs_force: false },
-    { appid: 3, size_bytes: 100, needs_force: true }, // not in queuedRefs — excluded
+    { appid: 1, game_id: "steam:1", size_bytes: 100, needs_force: true },
+    { appid: 2, game_id: "steam:2", size_bytes: 100, needs_force: false },
+    { appid: 3, game_id: "steam:3", size_bytes: 100, needs_force: true }, // not in queuedRefs — excluded
   ];
   assert.equal(countForcedCachedGames(queuedRefs, games), 1);
 });
 
 test("countForcedCachedGames: an appid in queuedRefs with no matching game is not counted", () => {
-  assert.equal(countForcedCachedGames([{ appid: 999, job_id: 1, status: "queued", deduplicated: false }], []), 0);
+  assert.equal(countForcedCachedGames([{ appid: 999, game_id: "steam:999", job_id: 1, status: "queued", deduplicated: false }], []), 0);
 });
 
 test("countForcedCachedGames: empty/missing input is 0", () => {

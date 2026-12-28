@@ -40,7 +40,7 @@ const T = "2026-10-31T08:00:00Z";
 const GB = 1_073_741_824;
 const MB = 1_048_576;
 const game = (appid, name, over = {}) => ({
-  appid,
+  appid, game_id: `steam:${appid}`,
   name,
   status: "done",
   last_prefill_at: T,
@@ -71,7 +71,7 @@ function respond(status, data) {
 }
 function repairReport(appid, execute) {
   return {
-    appid,
+    appid, game_id: `steam:${appid}`,
     mode: execute ? "execute" : "dry-run",
     execute,
     damaged_chunks: 4,
@@ -97,7 +97,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (method === "GET" && p === "/v1/clients") return respond(200, []);
   if (method === "GET" && p === "/v1/cache/summary") return respond(200, {});
   if (method === "GET" && p === "/v1/schedule") return respond(200, { enabled: false, window: null, sweep_include_cached: true });
-  const m = p.match(/^\/v1\/cache\/(\d+)\/repair$/);
+  const m = p.match(/^\/v1\/cache\/steam%3A(\d+)\/repair$/);
   if (method === "POST" && m) {
     const appid = Number(m[1]);
     const body = init.body === undefined ? undefined : JSON.parse(init.body);
@@ -105,7 +105,7 @@ globalThis.fetch = async (url, init = {}) => {
     if (server.repairConflict) return respond(409, { detail: server.repairConflict });
     if (!body || body.execute !== true) return respond(200, repairReport(appid, false));
     const id = server.nextJobId++;
-    server.jobs = [{ id, appid, type: "prefill", status: "queued", stop_request: null, created_at: T }, ...server.jobs];
+    server.jobs = [{ id, appid, game_id: `steam:${appid}`, type: "prefill", status: "queued", stop_request: null, created_at: T }, ...server.jobs];
     server.games = server.games.map((g) => (g.appid === appid ? { ...g, cache_missing_chunks: 4, needs_force: true } : g));
     return respond(202, { ...repairReport(appid, true), removed_chunks: 4, removed_bytes: 6 * MB, job_id: id, job_status: "queued", job_deduplicated: false });
   }
@@ -138,8 +138,8 @@ async function until(pred, label, timeoutMs = 2000) {
 }
 const click = (el) => el.dispatchEvent({ type: "click" });
 const box = (s) => s.querySelector(".dl-incomplete");
-const rowFor = (s, appid) => box(s).querySelector(`.urow[data-incomplete-appid="${appid}"]`);
-const repairBtn = (s, appid) => box(s).querySelector(`.urow[data-incomplete-appid="${appid}"] [data-role="repair"]`);
+const rowFor = (s, appid) => box(s).querySelector(`.urow[data-incomplete-game-id="steam:${appid}"]`);
+const repairBtn = (s, appid) => box(s).querySelector(`.urow[data-incomplete-game-id="steam:${appid}"] [data-role="repair"]`);
 const dlg = () => dom.document.body.querySelector('[data-role="repair-dialog"]');
 const part = (r) => dlg().querySelector(`[data-role="${r}"]`);
 const dialogOpen = () => !!dlg() && dlg().parentNode.classList.contains("on");
@@ -194,7 +194,7 @@ test("MUTATION PIN: dry run -> confirm -> execute -> the job shows in the Queue 
   reset();
   server.games = [partial(40, "Broken Bits", 99, 0)];
   // A second queued job, so the Queue's reorder handles are live.
-  server.jobs = [{ id: 5, appid: 77, type: "prefill", status: "queued", stop_request: null, created_at: T }];
+  server.jobs = [{ id: 5, appid: 77, game_id: "steam:77", type: "prefill", status: "queued", stop_request: null, created_at: T }];
   const proto = Object.getPrototypeOf(dom.document.body);
   const scrolled = [];
   proto.scrollIntoView = function scrollIntoView() {
@@ -206,14 +206,14 @@ test("MUTATION PIN: dry run -> confirm -> execute -> the job shows in the Queue 
     repairBtn(s, 40).focus();
     click(repairBtn(s, 40));
     await until(() => dialogOpen(), "confirm open");
-    assert.deepEqual(server.posts, [{ path: "/v1/cache/40/repair", body: undefined }], "dry run first, no body");
+    assert.deepEqual(server.posts, [{ path: "/v1/cache/steam%3A40/repair", body: undefined }], "dry run first, no body");
     assert.equal(dlg().querySelector("h3").textContent, "Repair Broken Bits?");
     assert.match(part("repair-text").textContent, /^4 files \(6\.0 MB\) in the cache have the wrong size\./);
     await until(() => repairBtn(s, 40).textContent === "Repair", "the row's busy label is gone once the dialog is up");
 
     click(part("repair-ok"));
     await until(() => part("repair-ok").textContent === "Show job", "result");
-    assert.deepEqual(server.posts[1], { path: "/v1/cache/40/repair", body: { execute: true } });
+    assert.deepEqual(server.posts[1], { path: "/v1/cache/steam%3A40/repair", body: { execute: true } });
     assert.equal(part("repair-text").textContent, "Deleted 4 files (6.0 MB). Job #900 fetches fresh copies.");
 
     // The store re-reads: the game leaves Incomplete (it has a job now).
@@ -245,7 +245,7 @@ test("MUTATION PIN: error path — a 409 on the dry run is a toast; no dialog, n
       "A download that uses these files is queued, running or paused. Repair once it has finished — nothing was deleted.",
     );
     assert.equal(dialogOpen(), false);
-    assert.deepEqual(server.posts, [{ path: "/v1/cache/40/repair", body: undefined }]);
+    assert.deepEqual(server.posts, [{ path: "/v1/cache/steam%3A40/repair", body: undefined }]);
     await until(() => repairBtn(s, 40)?.textContent === "Repair", "button idle again");
     assert.equal(repairBtn(s, 40).hasAttribute("aria-disabled"), false);
   } finally {
@@ -256,14 +256,14 @@ test("MUTATION PIN: error path — a 409 on the dry run is a toast; no dialog, n
 test("review fix: 'Show job' before the job is on screen lands on its Queue row once it shows, never later in History", async () => {
   reset();
   server.games = [game(10, "Complete One"), game(77, "Other")];
-  server.jobs = [{ id: 5, appid: 77, type: "prefill", status: "queued", stop_request: null, created_at: T }];
+  server.jobs = [{ id: 5, appid: 77, game_id: "steam:77", type: "prefill", status: "queued", stop_request: null, created_at: T }];
   const proto = Object.getPrototypeOf(dom.document.body);
   proto.scrollIntoView = function scrollIntoView() {};
   try {
     const s = await open();
     highlightJob(950); // the repair's job is not in the jobs poll yet
     assert.equal(s.querySelector('.qrow[data-jid="950"]'), null);
-    server.jobs = [{ id: 950, appid: 10, type: "prefill", status: "queued", stop_request: null, created_at: T }, ...server.jobs];
+    server.jobs = [{ id: 950, appid: 10, game_id: "steam:10", type: "prefill", status: "queued", stop_request: null, created_at: T }, ...server.jobs];
     store.refreshNow();
     await until(() => s.querySelector('.qrow[data-jid="950"]') !== null, "queued job shown");
     await until(() => dom.document.activeElement === s.querySelector('.qrow[data-jid="950"] .grip-live'), "focus on its handle");

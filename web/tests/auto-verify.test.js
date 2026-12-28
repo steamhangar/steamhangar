@@ -37,7 +37,7 @@ beforeEach(() => {
 
 function deltaOnlyRow() {
   return {
-    appid: 730,
+    appid: 730, game_id: "steam:730",
     name: "Delta Game",
     status: "cached",
     size_bytes: 1000,

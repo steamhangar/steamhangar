@@ -107,12 +107,12 @@ export function deleteErrorText(err) {
  * otherwise. Always derive from the server's rows, never from an already
  * marked list, or a finished delete would stay marked.
  * @param {object[]} rows
- * @param {{isDeleting: (appid: number) => boolean, isQueued: (appid: number) => boolean}} deletes
+ * @param {{isDeleting: (gameId: string) => boolean, isQueued: (gameId: string) => boolean}} deletes
  */
 export function markDeleting(rows, deletes) {
   return rows.map((g) => {
-    if (!deletes.isDeleting(g.appid)) return g;
-    return { ...g, deleting: true, ...(deletes.isQueued(g.appid) ? { deleteQueued: true } : {}) };
+    if (!deletes.isDeleting(g.game_id)) return g;
+    return { ...g, deleting: true, ...(deletes.isQueued(g.game_id) ? { deleteQueued: true } : {}) };
   });
 }
 
@@ -131,7 +131,7 @@ const isSuccess = (event) => SUCCESS.includes(event.type);
 
 /** One settled delete as a log event. */
 function outcomeEvent({ item, result, error }) {
-  const base = { key: `delete:${item.appid}`, appid: item.appid, name: item.name };
+  const base = { key: `delete:${item.game_id}`, game_id: item.game_id, appid: item.appid, name: item.name };
   if (error !== undefined) {
     const type = isNoAnswer(error) ? DELETE_EVENT.NO_ANSWER : DELETE_EVENT.FAILED;
     return { ...base, type, text: deleteErrorText(error) };
@@ -232,7 +232,7 @@ export function deleteAnnouncement(events) {
 }
 
 /**
- * @typedef {{appid: number, name: string, members?: number[] | null}} DeleteItem
+ * @typedef {{game_id: string, appid: number, name: string, members?: string[] | null}} DeleteItem
  *   `members`: the confirmed member ids of a grouped delete (parent
  *   included); null or missing for a plain delete.
  *
@@ -244,7 +244,7 @@ export function deleteAnnouncement(events) {
  *   has arrived; with `orError` a failed poll resolves it too.
  */
 export function createCacheDeletes({ send, refreshed }) {
-  /** @type {Map<number, boolean>} appid -> its request still waits */
+  /** @type {Map<string, boolean>} game_id -> its request still waits */
   const active = new Map();
   /** Accepted and not yet sent, in the order confirmed. */
   const queue = [];
@@ -263,9 +263,9 @@ export function createCacheDeletes({ send, refreshed }) {
       }
     }
   };
-  const appidsOf = (item) => [...new Set([item.appid, ...(item.members || [])])];
+  const gameIdsOf = (item) => [...new Set([item.game_id, ...(item.members || [])])];
   const mark = (item, queued) => {
-    for (const id of appidsOf(item)) active.set(id, queued);
+    for (const id of gameIdsOf(item)) active.set(id, queued);
   };
   function reportUnsent() {
     if (queue.length === unsent) return;
@@ -275,9 +275,9 @@ export function createCacheDeletes({ send, refreshed }) {
 
   async function release(item, orError) {
     await refreshed({ orError });
-    const appids = appidsOf(item);
-    for (const id of appids) active.delete(id);
-    emit("change", { appids, deleting: false });
+    const gameIds = gameIdsOf(item);
+    for (const id of gameIds) active.delete(id);
+    emit("change", { gameIds, deleting: false });
   }
 
   /** Send what waits, one request at a time, until nothing is left. */
@@ -286,10 +286,10 @@ export function createCacheDeletes({ send, refreshed }) {
     sending = true;
     while (queue.length) {
       const { item, run } = queue.shift();
-      const wasQueued = active.get(item.appid);
+      const wasQueued = active.get(item.game_id);
       mark(item, false);
       reportUnsent();
-      if (wasQueued) emit("change", { appids: appidsOf(item), deleting: true });
+      if (wasQueued) emit("change", { gameIds: gameIdsOf(item), deleting: true });
       const outcome = { item };
       try {
         outcome.result = await send(item);
@@ -309,9 +309,9 @@ export function createCacheDeletes({ send, refreshed }) {
   }
 
   return {
-    isDeleting: (appid) => active.has(appid),
+    isDeleting: (gameId) => active.has(gameId),
     /** Marked, but its request waits for another delete. */
-    isQueued: (appid) => active.get(appid) === true,
+    isQueued: (gameId) => active.get(gameId) === true,
     /** Any delete running, waiting, or not yet seen in fresh data. */
     hasActive: () => active.size > 0,
 
@@ -324,7 +324,7 @@ export function createCacheDeletes({ send, refreshed }) {
     start(items) {
       const accepted = [];
       for (const item of items) {
-        if (appidsOf(item).some((id) => active.has(id))) continue;
+        if (gameIdsOf(item).some((id) => active.has(id))) continue;
         mark(item, true);
         accepted.push(item);
       }
@@ -333,14 +333,14 @@ export function createCacheDeletes({ send, refreshed }) {
         const run = { left: accepted.length, report: createRunReport(), settle };
         queue.push(...accepted.map((item) => ({ item, run })));
         if (!sending) mark(accepted[0], false); // goes out right below
-        emit("change", { appids: accepted.flatMap(appidsOf), deleting: true });
+        emit("change", { gameIds: accepted.flatMap(gameIdsOf), deleting: true });
         drain();
         reportUnsent();
       });
     },
 
     /**
-     * `"change"`: `{appids, deleting}` when marks are set, change from queued
+     * `"change"`: `{gameIds, deleting}` when marks are set, change from queued
      *   to running, or are removed.
      * `"result"`: events of {@link createRunReport}, a problem at once, the
      *   rest at the end of the run.

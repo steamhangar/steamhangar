@@ -25,14 +25,14 @@
 import { ACTIVE_JOB_STATUSES } from "./job-status.js";
 
 /**
- * The prefill job (if any) queued/running/paused for `appid` right now.
+ * The prefill job (if any) queued/running/paused for `game_id` right now.
  * @param {object[] | null | undefined} jobs `GET /v1/jobs` snapshot.
- * @param {number} appid
+ * @param {string} gameId
  * @returns {object | undefined}
  */
-export function findTrackedJob(jobs, appid) {
+export function findTrackedJob(jobs, gameId) {
   if (!Array.isArray(jobs)) return undefined;
-  return jobs.find((j) => j.appid === appid && j.type === "prefill" && ACTIVE_JOB_STATUSES.has(j.status));
+  return jobs.find((j) => j.game_id === gameId && j.type === "prefill" && ACTIVE_JOB_STATUSES.has(j.status));
 }
 
 export const DETAIL_JOB_ACTION = Object.freeze({

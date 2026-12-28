@@ -48,8 +48,8 @@ const agent = (extra = {}) => ({
   installed_appids: [440, 570],
   installed_app_count: 2,
   stats: { bytes_served: GIB, hit_bytes: 0.75 * GIB, miss_bytes: 0.25 * GIB, requests: 2048, hits: 1536, misses: 512, hit_rate: 0.75 },
-  live_now: { loading: true, bytes_per_second: 30 * MIB, apps: [{ appid: 440, name: "Some Game", bytes_per_second: 30 * MIB }], unattributed_bytes_per_second: 0 },
-  recent_apps: [{ appid: 440, name: "Some Game", bytes_served: GIB, last_seen: "2026-10-13T20:06:00Z" }],
+  live_now: { loading: true, bytes_per_second: 30 * MIB, apps: [{ appid: 440, game_id: "steam:440", name: "Some Game", bytes_per_second: 30 * MIB }], unattributed_bytes_per_second: 0 },
+  recent_apps: [{ appid: 440, game_id: "steam:440", name: "Some Game", bytes_served: GIB, last_seen: "2026-10-13T20:06:00Z" }],
   recent_unattributed_bytes: 0,
   ...extra,
 });
@@ -119,7 +119,7 @@ test("wording: no 'yet' that promises self-healing; the agentless note never tel
 });
 
 test("appLabel: a missing name is the neutral \"Unknown app\"", () => {
-  assert.equal(appLabel({ appid: 7, name: null }), "Unknown app");
+  assert.equal(appLabel({ appid: 7, game_id: "steam:7", name: null }), "Unknown app");
 });
 
 test("last active and the page summary", () => {

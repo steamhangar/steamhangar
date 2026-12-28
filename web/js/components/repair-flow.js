@@ -5,7 +5,7 @@
  * sheet (`components/game-detail-sheet.js`); the decisions and every string
  * live in `lib/cache-repair.js`, this module is the DOM and the requests.
  *
- * `startRepair({appid, title, onShowJob})` sends the DRY RUN (`POST
+ * `startRepair({gameId, title, onShowJob})` sends the DRY RUN (`POST
  * /v1/cache/{appid}/repair`, no body) and resolves once that answer is
  * handled, so the caller can show its button busy meanwhile:
  * - nothing damaged: a toast, the store re-reads (the figure was stale);
@@ -234,13 +234,13 @@ function closeDialog({ restoreFocus = true } = {}) {
 
 async function confirmRepair() {
   if (flow.kind !== REPAIR_STATE.CONFIRM) return;
-  const appid = flow.appid;
+  const gameId = flow.game_id;
   const token = flow.token;
   dispatch({ type: REPAIR_EVENT.CONFIRM });
   if (flow.kind !== REPAIR_STATE.EXECUTING) return;
   let report;
   try {
-    report = await api.repairCache(appid, true);
+    report = await api.repairCache(gameId, true);
   } catch (err) {
     const outcome = describeRepairError(err, { execute: true });
     // A late answer of a closed flow is dropped by the reducer (token).
@@ -268,21 +268,21 @@ function showJob() {
 /**
  * Start a repair: the dry run, then the dialog (module header). A call while
  * a flow is already running is a no-op.
- * @param {{appid: number, title: string, onShowJob?: (jobId: number) => void,
+ * @param {{gameId: string, title: string, onShowJob?: (jobId: number) => void,
  *   focusFallback?: () => (HTMLElement | null)}} opts `focusFallback` names
  *   where focus goes on close when the invoking button is gone
  * @returns {Promise<void>} once the dry-run answer is handled
  */
-export async function startRepair({ appid, title, onShowJob, focusFallback }) {
+export async function startRepair({ gameId, title, onShowJob, focusFallback }) {
   if (flow.kind !== REPAIR_STATE.IDLE) return;
   invokerEl = document.activeElement;
   onShowJobCb = typeof onShowJob === "function" ? onShowJob : null;
   focusFallbackCb = typeof focusFallback === "function" ? focusFallback : null;
   const token = ++serial;
-  dispatch({ type: REPAIR_EVENT.START, appid, title, token });
+  dispatch({ type: REPAIR_EVENT.START, game_id: gameId, title, token });
   let report;
   try {
-    report = await api.repairCache(appid, false);
+    report = await api.repairCache(gameId, false);
   } catch (err) {
     if (flow.token !== token) return; // a closed flow's answer: nothing to say
     dispatch({ type: REPAIR_EVENT.DRY_RUN_FAILED, token });

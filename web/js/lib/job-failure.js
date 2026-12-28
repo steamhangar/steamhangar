@@ -144,12 +144,12 @@ export const HINTS = Object.freeze({
  * Whether `job` is the newest PREFILL job for its app in `jobs` (highest
  * id; ids are SQLite autoincrement, so higher = later). Retry is offered
  * there only. A later GC job for the same app does not count.
- * @param {{id: number, appid: number}} job
- * @param {Array<{id: number, appid: number}>} jobs
+ * @param {{id: number, game_id: string}} job
+ * @param {Array<{id: number, game_id: string}>} jobs
  */
 export function isNewestJobForApp(job, jobs) {
   if (!job || !Array.isArray(jobs)) return false;
-  return !jobs.some((j) => j && j.type === "prefill" && j.appid === job.appid && j.id > job.id);
+  return !jobs.some((j) => j && j.type === "prefill" && j.game_id === job.game_id && j.id > job.id);
 }
 
 /**
@@ -189,8 +189,8 @@ export function isFailedPrefill(job) {
 /**
  * Which Retry line a failed row shows: `"retry"` (button), `"newer"` (a newer
  * job exists), `"tool"` (a Steam tool app: never retried).
- * @param {{id: number, appid: number}} job
- * @param {Array<{id: number, appid: number}>} jobs
+ * @param {{id: number, game_id: string}} job
+ * @param {Array<{id: number, game_id: string}>} jobs
  * @param {object | undefined} game
  * @returns {"retry" | "newer" | "tool"}
  */

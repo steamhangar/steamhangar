@@ -18,7 +18,7 @@ import {
 import { withOwnedLastPlayed } from "../js/lib/owned-library.js";
 
 const row = (appid, over = {}) => ({
-  appid,
+  appid, game_id: `steam:${appid}`,
   name: `Game ${appid}`,
   status: "done",
   last_prefill_at: null,

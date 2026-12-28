@@ -109,7 +109,7 @@ async function withCard(fn) {
 test("G6 MUTATION TARGET: the installed badge's title names EVERY client (the column truncates), and so does the aria-label", () =>
   withCard(({ buildCard }) => {
     const card = buildCard(
-      { appid: 7, name: "Aurora", status: "idle", size_bytes: null, installed_on: clients("Demon", "Frame", "Laptop") },
+      { appid: 7, game_id: "steam:7", name: "Aurora", status: "idle", size_bytes: null, installed_on: clients("Demon", "Frame", "Laptop") },
       ctx,
     );
     const badge = card.querySelector(".instbadge");
@@ -120,7 +120,7 @@ test("G6 MUTATION TARGET: the installed badge's title names EVERY client (the co
 
 test("G6: a patch tick keeps the title in step with the client list", () =>
   withCard(({ buildCard, patchCardVolatile }) => {
-    const g = { appid: 8, name: "Aurora", status: "done", size_bytes: 5e8, installed_on: clients("Demon") };
+    const g = { appid: 8, game_id: "steam:8", name: "Aurora", status: "done", size_bytes: 5e8, installed_on: clients("Demon") };
     const card = buildCard(g, ctx);
     assert.equal(card.querySelector(".instbadge").title, "Installed on Demon");
     patchCardVolatile(card, { ...g, installed_on: clients("Demon", "Frame") }, "cached");
@@ -144,7 +144,7 @@ test("G7: .updbadge and .playbadge (they share the update cell) never co-occur, 
     let upd = 0;
     let play = 0;
     for (const g of rows) {
-      for (const liveJob of [undefined, { status: "running", appid: 9, kind: "prefill" }]) {
+      for (const liveJob of [undefined, { status: "running", appid: 9, game_id: "steam:9", kind: "prefill" }]) {
         const card = buildCard(g, { ...ctx, liveJob });
         const hasUpd = !!card.querySelector(".updbadge");
         const hasPlay = !!card.querySelector(".playbadge");

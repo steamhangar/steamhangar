@@ -21,7 +21,7 @@ const ctx = { picked: false, selecting: false, onOpen: noop, onLongPress: noop, 
 
 function game(over = {}) {
   return {
-    appid: 2010010,
+    appid: 2010010, game_id: "steam:2010010",
     name: "Aurora Cascade",
     status: "done",
     last_prefill_at: "2026-08-01T00:00:00Z",
@@ -119,8 +119,8 @@ test("not cached kinds ignore the figure (a failed game with a partial figure st
 test("MUTATION TARGET -- a group card reads group_cache_complete_pct", () =>
   withFakeDom(async ({ buildCard }) => {
     const { groupGames } = await import("../js/lib/content-groups.js");
-    const parent = game({ appid: 500, name: "Parent", group_cache_complete_pct: 70 });
-    const pkg = game({ appid: 501, name: "Parent - Pack", parent_appid: 500, app_type: "dlc", group_cache_complete_pct: null });
+    const parent = game({ appid: 500, game_id: "steam:500", name: "Parent", group_cache_complete_pct: 70 });
+    const pkg = game({ appid: 501, game_id: "steam:501", name: "Parent - Pack", parent_appid: 500, parent_game_id: "steam:500", app_type: "dlc", group_cache_complete_pct: null });
     const [row] = groupGames([parent, pkg]).rows;
     const card = buildCard(row, { ...ctx, failedPackageCount: 0 });
     assert.equal(stateEl(card).querySelector(".stfull").textContent, "Partially cached 70%");
@@ -133,7 +133,7 @@ test("cardCompletenessKey equals what buildCard paints (the library's rebuild ch
       const g = game(over);
       assert.equal(cardCompletenessKey(g, undefined), buildCard(g, ctx).dataset.ck, JSON.stringify(over));
     }
-    assert.equal(cardCompletenessKey(game({ cache_complete_pct: 42 }), { status: "running", appid: 2010010 }), "updating", "a live job overrides");
+    assert.equal(cardCompletenessKey(game({ cache_complete_pct: 42 }), { status: "running", appid: 2010010, game_id: "steam:2010010" }), "updating", "a live job overrides");
   }));
 
 test("MUTATION TARGET -- the 'Never played' line ('Fully cached, never played') is not shown on a partial card", () =>

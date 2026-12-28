@@ -32,7 +32,7 @@ const STARTED = "2026-11-01T11:50:00Z"; // ten minutes before NOW
 /** A first download as `GET /v1/throughput` reports it with the preview ready. */
 const firstDownload = (extra = {}) => ({
   job_id: 254,
-  appid: 264710,
+  appid: 264710, game_id: "steam:264710",
   started_at: STARTED,
   bytes_per_second: 10 * MIB,
   bytes_since_start: 2 * GIB,
@@ -51,7 +51,7 @@ const firstDownload = (extra = {}) => ({
 });
 
 /** The entry for the same job without a size preview (preview off / failed). */
-const unknownDepots = { job_id: 254, appid: 264710, started_at: STARTED, bytes_per_second: null, bytes_since_start: null, exclusive_depots: 0, mapped_depots: 0 };
+const unknownDepots = { job_id: 254, appid: 264710, game_id: "steam:264710", started_at: STARTED, bytes_per_second: null, bytes_since_start: null, exclusive_depots: 0, mapped_depots: 0 };
 
 test("MUTATION TARGET -- JOB-SIZE-1: preview present: speed, '<so far> of ~<expected download>' and the expected-size mark", () => {
   const text = jobSpeedText(firstDownload({ remaining_bytes: null }), "ok", { nowMs: NOW });
@@ -147,7 +147,7 @@ test("JOB-SIZE-1 wiring: the Downloads view sets the line's tooltip through jobS
 
 test("JOB-SIZE-1: the demo keeps the old (mapped) job entry, so no golden changes", async () => {
   const { demoThroughput } = await import("../js/demo-traffic.js");
-  const t = demoThroughput("24h", [{ id: 1, appid: 440, started_at: STARTED, name: "x" }], NOW);
+  const t = demoThroughput("24h", [{ id: 1, appid: 440, game_id: "steam:440", started_at: STARTED, name: "x" }], NOW);
   const [job] = t.jobs;
   assert.equal(job.expected, false);
   assert.equal(job.remaining_bytes, null);

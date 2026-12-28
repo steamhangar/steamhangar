@@ -61,7 +61,7 @@ test("shape: every game row carries the two UPD-1 GameSummary fields (and the se
 test("seed: exactly one demo game is flagged (Emberreach), so the badge and the 'Updates' chip show", async () => {
   const rows = await games();
   assert.deepEqual(rows.filter((g) => g.update_available).map((g) => g.name), ["Emberreach"]);
-  const updates = chipCounts(rows, { query: "", liveJobsByAppid: new Map() }).find((c) => c.key === "updates");
+  const updates = chipCounts(rows, { query: "", liveJobsByGameId: new Map() }).find((c) => c.key === "updates");
   assert.ok(updates, "the optional 'Updates' chip appears (rows carry the field)");
   assert.equal(updates.count, 1);
 });

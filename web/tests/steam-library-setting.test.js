@@ -44,7 +44,7 @@ const server = {
   patchStatus: 200,
   patchBodies: [],
   ownedStatus: 200,
-  ownedGames: [{ appid: 40, name: "Owned Forty" }],
+  ownedGames: [{ appid: 40, game_id: "steam:40", name: "Owned Forty" }],
 };
 
 function settingsBody() {
@@ -245,7 +245,7 @@ test("Preview: 409 -> the shared no-key text, 422 -> the typed-id validation tex
   server.ownedStatus = 200;
   server.ownedGames = [];
   await click(previewBtn(s), () => s.querySelectorAll("p.hint").some((p) => /probably private/.test(p.textContent)));
-  server.ownedGames = [{ appid: 40, name: "Owned Forty" }];
+  server.ownedGames = [{ appid: 40, game_id: "steam:40", name: "Owned Forty" }];
 });
 
 test("MUTATION PIN: Reset (shown only for a db override) sends null and lands on the env value; blank+Save stays an empty-string override", async () => {

@@ -33,7 +33,7 @@ for (const id of ["toast", "toast-text"]) {
 }
 
 const game = (appid, over = {}) => ({
-  appid,
+  appid, game_id: `steam:${appid}`,
   name: `Game ${appid}`,
   status: "done",
   last_prefill_at: "2026-10-01T00:00:00Z",
@@ -47,8 +47,8 @@ const game = (appid, over = {}) => ({
 // must send the flagged package (and only what is flagged).
 let GAMES = [
   game(500, { name: "Parent" }),
-  game(501, { name: "Parent - Pack", parent_appid: 500, app_type: "dlc", update_available: true }),
-  game(502, { name: "Parent - Soundtrack", parent_appid: 500, app_type: "dlc" }),
+  game(501, { name: "Parent - Pack", parent_appid: 500, parent_game_id: "steam:500", app_type: "dlc", update_available: true }),
+  game(502, { name: "Parent - Soundtrack", parent_appid: 500, parent_game_id: "steam:500", app_type: "dlc" }),
 ];
 const prefills = [];
 
@@ -64,12 +64,12 @@ globalThis.fetch = async (url, init = {}) => {
   if (u.pathname === "/v1/clients") return respond(200, []);
   if (u.pathname === "/v1/cache/summary") return respond(200, {});
   if (u.pathname === "/v1/mapping") return respond(200, []);
-  const m = u.pathname.match(/^\/v1\/games\/(\d+)$/);
+  const m = u.pathname.match(/^\/v1\/games\/steam%3A(\d+)$/);
   if (m) return respond(200, { ...GAMES.find((g) => g.appid === Number(m[1])), depots: [] });
   if (u.pathname === "/v1/prefill" && method === "POST") {
-    const { appids } = JSON.parse(init.body);
-    prefills.push(appids);
-    return respond(202, appids.map((appid, i) => ({ job_id: 100 + i, appid, status: "queued" })));
+    const { game_ids: gameIds } = JSON.parse(init.body);
+    prefills.push(gameIds);
+    return respond(202, gameIds.map((game_id, i) => ({ job_id: 100 + i, appid: Number(game_id.slice(6)), game_id, status: "queued" })));
   }
   return respond(404, { detail: "Not Found" });
 };
@@ -93,14 +93,14 @@ const updateButton = () => dom.document.body.querySelector('[data-role="update-n
 test("MUTATION TARGET -- group sheet: 'Update now' posts the flagged package id, not only the parent", async () => {
   store.refreshNow();
   await until(() => Array.isArray(store.snapshot("games")) && store.snapshot("games").length === 3, "the games rows");
-  openDetail(500, "Parent");
+  openDetail({ game_id: "steam:500", appid: 500 }, "Parent");
   await until(() => updateButton() !== null, "the Update now button");
 
   const btn = updateButton();
-  assert.equal(btn.dataset.appids, "501", "the button carries the flagged package");
+  assert.equal(btn.dataset.gameIds, "steam:501", "the button carries the flagged package");
   btn.dispatchEvent({ type: "click" });
   await until(() => prefills.length === 1, "POST /v1/prefill");
-  assert.deepEqual(prefills[0], [501], "the request body is the package id, the current parent and package stay out");
+  assert.deepEqual(prefills[0], ["steam:501"], "the request body is the package id, the current parent and package stay out");
 });
 
 test("group sheet: with the parent flagged too, both ids go out in member order", async () => {
@@ -108,19 +108,19 @@ test("group sheet: with the parent flagged too, both ids go out in member order"
   prefills.length = 0;
   store.refreshNow();
   await until(() => store.snapshot("games")?.[0]?.update_available === true, "the flagged parent row");
-  openDetail(500, "Parent");
-  await until(() => updateButton()?.dataset.appids === "500,501", "the button with both ids");
+  openDetail({ game_id: "steam:500", appid: 500 }, "Parent");
+  await until(() => updateButton()?.dataset.gameIds === "steam:500,steam:501", "the button with both ids");
   updateButton().dispatchEvent({ type: "click" });
   await until(() => prefills.length === 1, "POST /v1/prefill");
-  assert.deepEqual(prefills[0], [500, 501]);
+  assert.deepEqual(prefills[0], ["steam:500", "steam:501"]);
 });
 
 test("MUTATION TARGET -- a structural re-render keeps keyboard focus on the selected tab (LIBRARY-DETAIL-1 nit)", async () => {
   GAMES = GAMES.map((g) => ({ ...g, update_available: g.appid === 501 }));
   store.refreshNow();
   await until(() => store.snapshot("games")?.[0]?.update_available === false, "the reset rows");
-  openDetail(500, "Parent");
-  await until(() => updateButton()?.dataset.appids === "501", "the loaded sheet");
+  openDetail({ game_id: "steam:500", appid: 500 }, "Parent");
+  await until(() => updateButton()?.dataset.gameIds === "steam:501", "the loaded sheet");
   const tabOf = (id) => dom.document.body.querySelector(`[data-role="tab-${id}"]`);
   tabOf("maintenance").dispatchEvent({ type: "click" });
   tabOf("maintenance").focus();
@@ -129,7 +129,7 @@ test("MUTATION TARGET -- a structural re-render keeps keyboard focus on the sele
   const before = tabOf("maintenance");
   GAMES = GAMES.map((g) => ({ ...g, update_available: g.appid === 502 }));
   store.refreshNow();
-  await until(() => updateButton()?.dataset.appids === "502", "the re-rendered sheet");
+  await until(() => updateButton()?.dataset.gameIds === "steam:502", "the re-rendered sheet");
   const rebuilt = tabOf("maintenance");
   // Booleans only: a failing assert on DOM nodes prints the whole tree.
   assert.equal(rebuilt !== before, true, "the strip was rebuilt");

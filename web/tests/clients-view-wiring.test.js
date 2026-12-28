@@ -53,8 +53,8 @@ const AGENT = {
   agent_presence: "online", cache_active: true, last_active: iso(2 * 60_000), last_seen_in_cache_log: iso(2 * 60_000),
   last_reported_at: iso(5 * 60_000), installed_appids: [440, 570], installed_app_count: 2,
   stats: { bytes_served: GIB, hit_bytes: 0.75 * GIB, miss_bytes: 0.25 * GIB, requests: 4, hits: 3, misses: 1, hit_rate: 0.75 },
-  live_now: { loading: true, bytes_per_second: 30 * MIB, apps: [{ appid: 440, name: "Some Game", bytes_per_second: 30 * MIB }], unattributed_bytes_per_second: 0 },
-  recent_apps: [{ appid: 440, name: "Some Game", bytes_served: GIB, last_seen: iso(2 * 60_000) }],
+  live_now: { loading: true, bytes_per_second: 30 * MIB, apps: [{ appid: 440, game_id: "steam:440", name: "Some Game", bytes_per_second: 30 * MIB }], unattributed_bytes_per_second: 0 },
+  recent_apps: [{ appid: 440, game_id: "steam:440", name: "Some Game", bytes_served: GIB, last_seen: iso(2 * 60_000) }],
   recent_unattributed_bytes: 0,
 };
 const ADDR = {

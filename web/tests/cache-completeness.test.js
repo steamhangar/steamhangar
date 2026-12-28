@@ -38,7 +38,7 @@ import {
   completenessLine,
   groupCompletenessLine,
   showsCompletenessBlock,
-  verifyAppids,
+  verifyGameIds,
   pendingIncomplete,
   incompleteHeadingText,
   completeNowAriaLabel,
@@ -58,7 +58,7 @@ import { ERROR_KINDS } from "../js/errors.js";
 const GB = 1_073_741_824;
 function row(over = {}) {
   return {
-    appid: 10,
+    appid: 10, game_id: "steam:10",
     name: "Aurora",
     status: "done",
     last_prefill_at: "2026-10-01T00:00:00Z",
@@ -153,8 +153,8 @@ test("MUTATION TARGET C5 -- non-cached kinds keep their own status, whatever the
 });
 
 test("MUTATION TARGET C6 -- a group row reads group_cache_complete_pct, a plain row its own figure", () => {
-  const parent = row({ appid: 500, name: "Parent", cache_complete_pct: 100, group_cache_complete_pct: 61 });
-  const pkg = row({ appid: 501, name: "Parent - Pack", parent_appid: 500, cache_complete_pct: 20, group_cache_complete_pct: null });
+  const parent = row({ appid: 500, game_id: "steam:500", name: "Parent", cache_complete_pct: 100, group_cache_complete_pct: 61 });
+  const pkg = row({ appid: 501, game_id: "steam:501", name: "Parent - Pack", parent_appid: 500, parent_game_id: "steam:500", cache_complete_pct: 20, group_cache_complete_pct: null });
   const [group] = groupGames([parent, pkg]).rows;
   assert.equal(completenessPctOf(group), 61);
   assert.equal(cardDisplay(group, KIND.CACHED, STATUS_LABEL).word, "Partially cached 61%");
@@ -188,8 +188,8 @@ test("detail line: own figure with bytes and time; unknown says so; 100 shows 'o
 });
 
 test("detail group line: only for a group row with a known group figure", () => {
-  const parent = row({ appid: 500, group_cache_complete_pct: 75 });
-  const pkg = row({ appid: 501, parent_appid: 500, group_cache_complete_pct: null });
+  const parent = row({ appid: 500, game_id: "steam:500", group_cache_complete_pct: 75 });
+  const pkg = row({ appid: 501, game_id: "steam:501", parent_appid: 500, parent_game_id: "steam:500", group_cache_complete_pct: null });
   const [group] = groupGames([parent, pkg]).rows;
   assert.equal(groupCompletenessLine(group), "With content packages: 75% complete");
   assert.equal(groupCompletenessLine(parent), null, "a plain row");
@@ -202,45 +202,45 @@ test("detail block: shown for a non-tool game with bytes (own or a package's), n
   assert.equal(showsCompletenessBlock(row(), null), true);
   assert.equal(showsCompletenessBlock(row({ size_bytes: null }), null), false);
   assert.equal(showsCompletenessBlock(row({ tool_app: true }), null), false);
-  const parent = row({ appid: 500, size_bytes: null });
-  const pkg = row({ appid: 501, parent_appid: 500 });
+  const parent = row({ appid: 500, game_id: "steam:500", size_bytes: null });
+  const pkg = row({ appid: 501, game_id: "steam:501", parent_appid: 500, parent_game_id: "steam:500" });
   const [group] = groupGames([parent, pkg]).rows;
   assert.equal(showsCompletenessBlock(parent, group), true);
 });
 
 test("MUTATION TARGET C8 -- Verify sends members with bytes, skips tool apps and damaged-only members, appid order", () => {
   const members = [
-    row({ appid: 30 }),
+    row({ appid: 30, game_id: "steam:30" }),
     partial(50, 4),
-    { ...partial(99, 0), appid: 40 },
-    row({ appid: 20, size_bytes: null }),
-    row({ appid: 50, tool_app: true }),
-    unknown({ appid: 5 }),
+    { ...partial(99, 0), appid: 40, game_id: "steam:40" },
+    row({ appid: 20, game_id: "steam:20", size_bytes: null }),
+    row({ appid: 50, game_id: "steam:50", tool_app: true }),
+    unknown({ appid: 5, game_id: "steam:5" }),
   ];
-  assert.deepEqual(verifyAppids(members), [5, 10, 30]);
-  assert.deepEqual(verifyAppids([]), []);
+  assert.deepEqual(verifyGameIds(members), ["steam:5", "steam:10", "steam:30"]);
+  assert.deepEqual(verifyGameIds([]), []);
 });
 
 test("MUTATION TARGET C7 -- Incomplete list: known < 100, no tool app, no active job, no update flag; sorted by name", () => {
   const games = [
-    { ...partial(42), appid: 1, name: "Zeta" },
-    { ...partial(10), appid: 2, name: "alpha" },
-    { ...row(), appid: 3, name: "Complete" },
-    { ...unknown(), appid: 4, name: "Unknown" },
-    { ...partial(30), appid: 5, name: "Tool", tool_app: true },
-    { ...partial(30), appid: 6, name: "Running" },
-    { ...partial(30), appid: 7, name: "Queued" },
-    { ...partial(30), appid: 8, name: "Paused" },
-    { ...partial(30), appid: 9, name: "Flagged", update_available: true },
-    { ...partial(99, 0), appid: 10, name: "Damaged" },
-    { ...partial(30), appid: 11, name: "Old job done" },
+    { ...partial(42), appid: 1, game_id: "steam:1", name: "Zeta" },
+    { ...partial(10), appid: 2, game_id: "steam:2", name: "alpha" },
+    { ...row(), appid: 3, game_id: "steam:3", name: "Complete" },
+    { ...unknown(), appid: 4, game_id: "steam:4", name: "Unknown" },
+    { ...partial(30), appid: 5, game_id: "steam:5", name: "Tool", tool_app: true },
+    { ...partial(30), appid: 6, game_id: "steam:6", name: "Running" },
+    { ...partial(30), appid: 7, game_id: "steam:7", name: "Queued" },
+    { ...partial(30), appid: 8, game_id: "steam:8", name: "Paused" },
+    { ...partial(30), appid: 9, game_id: "steam:9", name: "Flagged", update_available: true },
+    { ...partial(99, 0), appid: 10, game_id: "steam:10", name: "Damaged" },
+    { ...partial(30), appid: 11, game_id: "steam:11", name: "Old job done" },
   ];
   const jobs = [
-    { id: 1, appid: 6, type: "prefill", status: "running" },
-    { id: 2, appid: 7, type: "prefill", status: "queued" },
-    { id: 3, appid: 8, type: "prefill", status: "paused" },
-    { id: 4, appid: 11, type: "prefill", status: "done" },
-    { id: 5, appid: 1, type: "gc", status: "running" },
+    { id: 1, appid: 6, game_id: "steam:6", type: "prefill", status: "running" },
+    { id: 2, appid: 7, game_id: "steam:7", type: "prefill", status: "queued" },
+    { id: 3, appid: 8, game_id: "steam:8", type: "prefill", status: "paused" },
+    { id: 4, appid: 11, game_id: "steam:11", type: "prefill", status: "done" },
+    { id: 5, appid: 1, game_id: "steam:1", type: "gc", status: "running" },
   ];
   assert.deepEqual(
     pendingIncomplete(games, jobs).map((g) => g.appid),
@@ -277,7 +277,7 @@ test("MUTATION TARGET C10 -- schedule note: window -> automatic in it, none -> m
 });
 
 test("MUTATION TARGET C9 -- verify toast per outcome; a RUNNING dedupe 'verifies on the next run'", () => {
-  const ref = (status, deduplicated) => ({ appid: 10, job_id: 1, status, deduplicated });
+  const ref = (status, deduplicated) => ({ appid: 10, game_id: "steam:10", job_id: 1, status, deduplicated });
   assert.deepEqual(summarizeVerifyStart([ref("queued", false)]), { message: "Queued to verify.", warn: false });
   assert.deepEqual(summarizeVerifyStart([ref("queued", false)], "complete"), { message: "Queued to complete.", warn: false });
   assert.deepEqual(summarizeVerifyStart([ref("queued", true)]), { message: "Already queued — it runs as a verify.", warn: false });

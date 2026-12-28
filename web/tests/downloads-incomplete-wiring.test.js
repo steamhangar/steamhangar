@@ -3,7 +3,7 @@
  * `views/downloads.js`: rendered only with an entry (user rule 2026-10-14),
  * placed after "Updates available" and before the Queue, one row per
  * incomplete game with its figure, "Complete now" -> `POST
- * /v1/prefill/verify {appids:[id]}`, "Verify all" -> the same route with
+ * /v1/prefill/verify {game_ids:[id]}`, "Verify all" -> the same route with
  * exactly the listed completable rows (never `/v1/prefill/incomplete`), focus
  * kept across a rebuild, no "Complete now" (a note
  * instead) for a game short only of damaged chunks, no "Verify all" when
@@ -44,7 +44,7 @@ dom.document.getElementById = (id) => shell[id] || origGetById(id);
 const T = "2026-10-14T08:00:00Z";
 const GB = 1_073_741_824;
 const game = (appid, name, over = {}) => ({
-  appid,
+  appid, game_id: `steam:${appid}`,
   name,
   status: "done",
   last_prefill_at: T,
@@ -76,10 +76,10 @@ function respond(status, data) {
   return { ok: status >= 200 && status < 300, status, json: async () => data, text: async () => text };
 }
 function enqueue(appid) {
-  if (server.dedupe.has(appid)) return { appid, job_id: 1, status: server.dedupe.get(appid), deduplicated: true };
+  if (server.dedupe.has(appid)) return { appid, game_id: `steam:${appid}`, job_id: 1, status: server.dedupe.get(appid), deduplicated: true };
   const id = server.nextJobId++;
-  server.jobs = [{ id, appid, type: "prefill", status: "queued", stop_request: null, created_at: T }, ...server.jobs];
-  return { appid, job_id: id, status: "queued", deduplicated: false };
+  server.jobs = [{ id, appid, game_id: `steam:${appid}`, type: "prefill", status: "queued", stop_request: null, created_at: T }, ...server.jobs];
+  return { appid, game_id: `steam:${appid}`, job_id: id, status: "queued", deduplicated: false };
 }
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(String(url));
@@ -93,7 +93,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (method === "POST" && p.startsWith("/v1/prefill")) {
     const body = init.body === undefined ? undefined : JSON.parse(init.body);
     server.posts.push({ path: p, body });
-    return respond(202, (body?.appids || []).map(enqueue));
+    return respond(202, (body?.game_ids || []).map((id) => Number(id.slice(6))).map(enqueue));
   }
   // Statistics: a real, feed-off answer (never a 404, OLD-SERVER-FALLBACK-1).
   const stats = throughputFixture(new URL(String(url)));
@@ -127,8 +127,8 @@ const heading = (s) => `${box(s).querySelector("h2.sec").textContent} (${box(s).
 const note = (s) => box(s).querySelector(".dl-updates-note");
 const rows = (s) => box(s).querySelectorAll(".urow");
 const rowNames = (s) => rows(s).map((r) => r.querySelector(".nm").textContent);
-const rowFor = (s, appid) => box(s).querySelector(`.urow[data-incomplete-appid="${appid}"]`);
-const nowBtn = (s, appid) => box(s).querySelector(`.urow[data-incomplete-appid="${appid}"] [data-role="complete-now"]`);
+const rowFor = (s, appid) => box(s).querySelector(`.urow[data-incomplete-game-id="steam:${appid}"]`);
+const nowBtn = (s, appid) => box(s).querySelector(`.urow[data-incomplete-game-id="steam:${appid}"] [data-role="complete-now"]`);
 const allBtn = (s) => box(s).querySelector('[data-role="complete-all"]');
 const toastText = () => shell["toast-text"].textContent;
 
@@ -209,7 +209,7 @@ test("MUTATION PIN: 'Complete now' sends POST /v1/prefill/verify with exactly th
     await until(() => nowBtn(s, 20) !== null, "row shown");
     click(nowBtn(s, 20));
     await until(() => server.posts.length === 1, "one POST");
-    assert.deepEqual(server.posts[0], { path: "/v1/prefill/verify", body: { appids: [20] } });
+    assert.deepEqual(server.posts[0], { path: "/v1/prefill/verify", body: { game_ids: ["steam:20"] } });
     await until(() => toastText() === "Queued to complete.", "toast");
     await until(() => rowFor(s, 20) === null, "left the list once its job shows");
     assert.equal(heading(s), "Incomplete (1)");
@@ -229,13 +229,13 @@ test("MUTATION PIN: 'Verify all' sends POST /v1/prefill/verify with exactly the 
     partial(60, "Has Update", 10, 9, { update_available: true }),
     partial(70, "Busy One", 50, 5),
   ];
-  server.jobs = [{ id: 9, appid: 70, type: "prefill", status: "paused", stop_request: null, created_at: T, started_at: T }];
+  server.jobs = [{ id: 9, appid: 70, game_id: "steam:70", type: "prefill", status: "paused", stop_request: null, created_at: T, started_at: T }];
   try {
     const s = await open();
     await until(() => allBtn(s) !== null, "button shown");
     click(allBtn(s));
     await until(() => server.posts.length === 1, "one POST");
-    assert.deepEqual(server.posts[0], { path: "/v1/prefill/verify", body: { appids: [20, 30] } });
+    assert.deepEqual(server.posts[0], { path: "/v1/prefill/verify", body: { game_ids: ["steam:20", "steam:30"] } });
     await until(() => toastText() === "2 queued to complete", "toast");
   } finally {
     store.stop();
@@ -278,7 +278,7 @@ test("schedule note: manual only without a window; automatic in the window when 
 test("a game with an active job is not listed (it is in the queue)", async () => {
   reset();
   server.games = [partial(20, "Aurora", 86, 3), partial(30, "Zephyr Run", 42, 7)];
-  server.jobs = [{ id: 9, appid: 30, type: "prefill", status: "running", stop_request: null, created_at: T, started_at: T }];
+  server.jobs = [{ id: 9, appid: 30, game_id: "steam:30", type: "prefill", status: "running", stop_request: null, created_at: T, started_at: T }];
   try {
     const s = await open();
     await until(() => box(s).hidden === false, "section shown");
@@ -299,7 +299,7 @@ test("MUTATION PIN: focus survives a rebuild — the same row's button, then 'Ve
     server.games = [partial(20, "Aurora", 87, 2), partial(30, "Zephyr Run", 42, 7)];
     store.refreshNow();
     await until(() => rowFor(s, 20).querySelector(".meta").textContent === "87% on disk", "rebuilt");
-    assert.equal(document.activeElement?.dataset?.incompleteAppid, "30", "the same row's button");
+    assert.equal(document.activeElement?.dataset?.incompleteGameId, "steam:30", "the same row's button");
     assert.equal(document.activeElement?.dataset?.role, "complete-now");
 
     // Its row leaves: focus moves to "Verify all".

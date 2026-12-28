@@ -87,7 +87,7 @@ test("JOB_FIGURE_PATTERN has no backslash (the Android twin pins the same string
 });
 
 test("fillJobSpeed: bold figures, hidden without text, rebuilt only when the words change", () => {
-  const card = createJobCard({ job: { id: 7, appid: 70, status: "running" }, title: "Seven", kind: "running", word: "Downloading" });
+  const card = createJobCard({ job: { id: 7, appid: 70, game_id: "steam:70", status: "running" }, title: "Seven", kind: "running", word: "Downloading" });
   const line = card.querySelector('[data-role="job-speed"]');
   assert.equal(line.hidden, true);
   fillJobSpeed(line, "31.5 MB/s · 8.8 GB loaded so far");
@@ -112,7 +112,7 @@ test("fillJobSpeed: bold figures, hidden without text, rebuilt only when the wor
 });
 
 test("the card's order: title + pill, figures (or hold note), client note, stop note, actions", () => {
-  const job = { id: 7, appid: 70, status: "running" };
+  const job = { id: 7, appid: 70, game_id: "steam:70", status: "running" };
   const roleOf = (c) => c.getAttribute("data-role") || c.className;
   const running = createJobCard({ job, title: "Seven", kind: "running", word: "Downloading" });
   assert.deepEqual(running.children.map(roleOf), ["t", "job-speed", "client-note", "stop-note", "job-acts"]);
@@ -140,7 +140,7 @@ test("kit.css: the card spacing is on the scale, the name is a card title, figur
 
 test("GC pill: the short label is there but aria-hidden, the full word is the accessible name", () => {
   const pillOf = (word) =>
-    createJobCard({ job: { id: 8, appid: 80, status: "paused" }, title: "Eight", kind: "paused", word, held: true }).querySelector('[data-role="job-pill"]');
+    createJobCard({ job: { id: 8, appid: 80, game_id: "steam:80", status: "paused" }, title: "Eight", kind: "paused", word, held: true }).querySelector('[data-role="job-pill"]');
   for (const [word, short] of [["Garbage collection paused", "GC paused"], ["Collecting garbage", "GC running"]]) {
     const pill = pillOf(word);
     const full = pill.querySelector(".pfull");

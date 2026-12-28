@@ -44,16 +44,16 @@ globalThis.window = {
 const STEAMID = "76561198042117903";
 const T = "2026-10-01T10:00:00Z";
 const job = (id, appid, status = "done") => ({
-  id, appid, type: "prefill", status, stop_request: null, created_at: T, started_at: T, finished_at: T,
+  id, appid, game_id: `steam:${appid}`, type: "prefill", status, stop_request: null, created_at: T, started_at: T, finished_at: T,
 });
 
 const server = {
   gamesFail: true,
   ownedFailures: 1,
   games: [
-    { appid: 10, name: "Vault Ten", status: "done" },
-    { appid: 90, name: null, status: "done" }, // owned-only: apps.name is NULL
-    { appid: 95, name: null, status: "done" }, // nobody knows this one
+    { appid: 10, game_id: "steam:10", name: "Vault Ten", status: "done" },
+    { appid: 90, game_id: "steam:90", name: null, status: "done" }, // owned-only: apps.name is NULL
+    { appid: 95, game_id: "steam:95", name: null, status: "done" }, // nobody knows this one
   ],
   // The store's newest jobs: every app there has a vault name.
   jobs: [job(1, 10)],

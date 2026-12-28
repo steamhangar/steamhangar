@@ -36,12 +36,12 @@ const meta = (over = {}) => ({
   fetched_at: "2026-10-15T00:00:00Z",
   ...over,
 });
-const game = (appid, m, over = {}) => ({ appid, name: `G${appid}`, meta: m, ...over });
+const game = (appid, m, over = {}) => ({ appid, game_id: `steam:${appid}`, name: `G${appid}`, meta: m, ...over });
 const f = (over = {}) => normalizeMetaFilter({ ...DEFAULT_META_FILTER, ...over });
 const ids = (rows) => rows.map((g) => g.appid);
 
 test("metaAvailable: false when every meta is null or absent, true with one", () => {
-  assert.equal(metaAvailable([game(1, null), { appid: 2 }]), false);
+  assert.equal(metaAvailable([game(1, null), { appid: 2, game_id: "steam:2" }]), false);
   assert.equal(metaAvailable([]), false);
   assert.equal(metaAvailable([game(1, null), game(2, meta())]), true);
 });
@@ -159,7 +159,7 @@ test("metaChanged: only a change of `meta` counts, a missing meta equals null", 
   assert.equal(metaChanged(upd(game(1, null), game(1, meta()))), true);
   assert.equal(metaChanged(upd(game(1, meta()), game(1, meta({ genres: [2] })))), true);
   assert.equal(metaChanged(upd(game(1, meta()), { ...game(1, meta()), size_bytes: 5 })), false);
-  assert.equal(metaChanged(upd({ appid: 1 }, game(1, null))), false);
+  assert.equal(metaChanged(upd({ appid: 1, game_id: "steam:1" }, game(1, null))), false);
   assert.equal(metaChanged({ updated: [] }), false);
   assert.equal(metaChanged(undefined), false);
 });

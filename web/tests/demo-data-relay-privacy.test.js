@@ -57,15 +57,15 @@ test("relayExposePlaytime:true adds playtime_forever ONLY where the fixture has 
   resetDemoData({ relayExposePlaytime: true });
   await connectSteam();
   const out = await demoRequest("GET", "/v1/steam/owned-games", { params: { steamid: VALID_STEAMID } });
-  const byAppid = new Map(out.games.map((g) => [g.appid, g]));
+  const byGameId = new Map(out.games.map((g) => [g.appid, g]));
 
-  const withPlaytime = byAppid.get(2010010);
+  const withPlaytime = byGameId.get(2010010);
   assert.equal(withPlaytime.playtime_forever, 4312);
   assert.equal("rtime_last_played" in withPlaytime, false, "relayExposeLastPlayed is independently off — must not leak");
 
   // Explicit real zero (3300300, "Quietbrook") must render as a real 0, not be
   // dropped as if it were absence.
-  const neverPlayed = byAppid.get(3300300);
+  const neverPlayed = byGameId.get(3300300);
   assert.equal(neverPlayed.playtime_forever, 0);
 });
 
@@ -73,13 +73,13 @@ test("relayExposeLastPlayed:true adds rtime_last_played ONLY for the one appid t
   resetDemoData({ relayExposePlaytime: true, relayExposeLastPlayed: true });
   await connectSteam();
   const out = await demoRequest("GET", "/v1/steam/owned-games", { params: { steamid: VALID_STEAMID } });
-  const byAppid = new Map(out.games.map((g) => [g.appid, g]));
+  const byGameId = new Map(out.games.map((g) => [g.appid, g]));
 
-  const both = byAppid.get(2010010);
+  const both = byGameId.get(2010010);
   assert.equal(both.playtime_forever, 4312);
   assert.equal(typeof both.rtime_last_played, "number");
 
-  const playtimeOnlyFixture = byAppid.get(3300100); // DEMO_OWNED_GAMES_PLAYTIME has no rtime_last_played for this appid
+  const playtimeOnlyFixture = byGameId.get(3300100); // DEMO_OWNED_GAMES_PLAYTIME has no rtime_last_played for this appid
   assert.equal(playtimeOnlyFixture.playtime_forever, 972);
   assert.equal(
     "rtime_last_played" in playtimeOnlyFixture,

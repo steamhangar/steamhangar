@@ -8,7 +8,7 @@ import {
   KIND,
   INSTALLED_BADGE,
   findLiveJob,
-  indexLiveJobsByAppid,
+  indexLiveJobsByGameId,
   hasVisibleCacheContent,
   hasProtectedCacheContent,
   dispKind,
@@ -22,7 +22,7 @@ import {
 } from "../js/lib/game-status.js";
 
 const game = (over) => ({
-  appid: 1,
+  appid: 1, game_id: "steam:1",
   name: "Aurora Cascade",
   status: "idle",
   last_prefill_at: null,
@@ -34,42 +34,42 @@ const game = (over) => ({
 
 const job = (over) => ({
   id: 1,
-  appid: 1,
+  appid: 1, game_id: "steam:1",
   type: "prefill",
   status: "running",
   ...over,
 });
 
 // ---------------------------------------------------------------------
-// findLiveJob / indexLiveJobsByAppid
+// findLiveJob / indexLiveJobsByGameId
 // ---------------------------------------------------------------------
 
 test("findLiveJob matches only prefill jobs in running/paused", () => {
   const jobs = [
-    job({ id: 1, appid: 10, status: "running" }),
-    job({ id: 2, appid: 20, status: "paused" }),
-    job({ id: 3, appid: 30, status: "queued" }),
-    job({ id: 4, appid: 40, status: "done" }),
-    job({ id: 5, appid: 50, status: "running", type: "gc" }),
+    job({ id: 1, appid: 10, game_id: "steam:10", status: "running" }),
+    job({ id: 2, appid: 20, game_id: "steam:20", status: "paused" }),
+    job({ id: 3, appid: 30, game_id: "steam:30", status: "queued" }),
+    job({ id: 4, appid: 40, game_id: "steam:40", status: "done" }),
+    job({ id: 5, appid: 50, game_id: "steam:50", status: "running", type: "gc" }),
   ];
-  assert.equal(findLiveJob(jobs, 10).id, 1);
-  assert.equal(findLiveJob(jobs, 20).id, 2);
-  assert.equal(findLiveJob(jobs, 30), undefined, "queued is not live (matches mockup jobFor)");
-  assert.equal(findLiveJob(jobs, 40), undefined);
-  assert.equal(findLiveJob(jobs, 50), undefined, "a GC job must never drive the download pill");
+  assert.equal(findLiveJob(jobs, "steam:10").id, 1);
+  assert.equal(findLiveJob(jobs, "steam:20").id, 2);
+  assert.equal(findLiveJob(jobs, "steam:30"), undefined, "queued is not live (matches mockup jobFor)");
+  assert.equal(findLiveJob(jobs, "steam:40"), undefined);
+  assert.equal(findLiveJob(jobs, "steam:50"), undefined, "a GC job must never drive the download pill");
 });
 
-test("indexLiveJobsByAppid is a Map keyed by appid, same filtering as findLiveJob", () => {
-  const jobs = [job({ id: 1, appid: 10, status: "running" }), job({ id: 2, appid: 20, status: "queued" })];
-  const map = indexLiveJobsByAppid(jobs);
+test("indexLiveJobsByGameId is a Map keyed by game_id, same filtering as findLiveJob", () => {
+  const jobs = [job({ id: 1, appid: 10, game_id: "steam:10", status: "running" }), job({ id: 2, appid: 20, game_id: "steam:20", status: "queued" })];
+  const map = indexLiveJobsByGameId(jobs);
   assert.equal(map.size, 1);
-  assert.equal(map.get(10).id, 1);
-  assert.equal(map.get(20), undefined);
+  assert.equal(map.get("steam:10").id, 1);
+  assert.equal(map.get("steam:20"), undefined);
 });
 
-test("indexLiveJobsByAppid tolerates a null/undefined jobs snapshot", () => {
-  assert.equal(indexLiveJobsByAppid(undefined).size, 0);
-  assert.equal(indexLiveJobsByAppid(null).size, 0);
+test("indexLiveJobsByGameId tolerates a null/undefined jobs snapshot", () => {
+  assert.equal(indexLiveJobsByGameId(undefined).size, 0);
+  assert.equal(indexLiveJobsByGameId(null).size, 0);
 });
 
 // ---------------------------------------------------------------------
