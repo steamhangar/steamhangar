@@ -205,7 +205,7 @@ not listed.
 | `verify-stack.sh:2605-2687`, `api/tests/test_backup_restore_1.py:115,207,236,245-246` | backup and restore blocks in `deploy/README.md` | RN2-9 |
 | `api/tests/test_version_pin.py:98` | image names in `deploy/compose.yaml` | RN2-10a |
 | `verify-stack.sh` image names | the images `deploy/compose.yaml` starts | RN2-10a |
-| `api/tests/test_release_split_1a.py:96,540-541`, `test_release_split_1b.py:333,545,564,656-657,676`, `test_release_split_1c.py:268` | APK name in `publish.yml` and `components.json` | RN2-11 |
+| `api/tests/test_release_split_1a.py:96,540-541`, `test_release_split_1b.py:333,545,564,656-657,676`, `test_release_split_1c.py:268`, `test_dist_1a.py:589,618,623,632,651,659,662` | APK name in `publish.yml` and `components.json`; `:632` is a "not in" check that stays green if forgotten | RN2-11 |
 | `web/tests/demo-data-shape-guard.test.js:234-236` | `APK_ALIAS` in `api:dist.py:61` | RN2-11 |
 
 The stand-in heartbeat answers in `api/tests/test_d15_runner.py:571,731` are
@@ -261,9 +261,10 @@ legacy lists, see RN2-4) and the `applicationId` (see RN2-12).
 app/**                              steamhangar://
 app/app/src/main/AndroidManifest.xml  android:scheme="steamhangar"
 app/app/src/main/java/dev/steamvault/app/net/pairing/PairingLink.kt  "steamhangar"
-app/app/src/test/**                 "steamhangar"
+app/app/src/test/java/dev/steamvault/app/net/pairing/**  "steamhangar"
 app/app/src/test/**                 steamhangar:
 app/app/src/test/java/dev/steamvault/app/ProductNameWebTwinTest.kt  SteamHangar|GameHangar
+web/tests/product-name.test.js      SteamHangar|GameHangar
 app/app/src/test/**                 android:scheme=\"steamhangar\"
 app/README.md                       `steamhangar`
 agent/go/hostsfile/**               steamhangar-agent
