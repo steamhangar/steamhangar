@@ -870,6 +870,10 @@ always were.
 VAULT_CACHE_PATH=/srv/gamehangar-cache
 ```
 
+The path is an example. If your cache folder already exists under another
+name, keep it and use that name in every command here; a new path starts with
+an empty cache.
+
 Prepare the directory **before the first start**: `<path>/cache/depot` and
 `<path>/tmp` must both exist; `<path>`, `cache/` and `tmp/` belong to root
 (mode 0755), and only `cache/depot` belongs to `101:101`. A bind mount, unlike
@@ -915,7 +919,8 @@ instruction (`chown -R 101:101 <path>`) needs nothing from you**: the first
 start migrates it and logs one `(migrated)` line per directory. If vault-core
 cannot (chown not permitted, e.g. a root-squashing NFS export; a mode that
 does not stick; an ACL that still lets uid 101 create files there), it
-refuses to start and prints the two commands to run on the host:
+refuses to start and prints the two commands to run on the host (here with
+the example path; use your own):
 
 ```bash
 sudo chown root:root /srv/gamehangar-cache /srv/gamehangar-cache/cache /srv/gamehangar-cache/tmp /srv/gamehangar-cache/logs

@@ -55,6 +55,9 @@ there if you don't want the whole repo on the NAS. Either way, `deploy/.env`
 itself is still never committed anywhere (`deploy/README.md`, `.gitignore`) --
 it lives only in the stack directory.
 
+The directory name is an example. If your stack already runs from a directory
+with another name, keep it; do not create a second one next to it.
+
 ---
 
 ## 3. Why an HDD pool is fine for this cache
@@ -100,6 +103,10 @@ requires touching `compose.yaml` itself.
 zfs create -o recordsize=1M -o atime=off -o compression=off \
     <pool>/gamehangar-cache
 ```
+
+`gamehangar-cache` is an example name. If your cache dataset already exists
+under another name, keep it, skip this step and use that name in every command
+and path of this guide; a new dataset starts with an empty cache.
 
 Why each property, specifically for this workload:
 
@@ -162,6 +169,9 @@ the mount point, `cache/`, `tmp/` or `logs/`, and refuses to start if an ACL
 lets it.
 
 #### Before the first start of a SEC-FIX-5 image on an existing dataset
+
+The commands below use the example name `gamehangar-cache`. Put the name of
+your existing dataset in its place, in every command.
 
 1. **Check the ACL type** of the dataset:
 

@@ -15,6 +15,11 @@ dataset tuned for ~1 MiB Steam chunks — set one variable in `deploy/.env`:
 VAULT_CACHE_PATH=/srv/gamehangar-cache
 ```
 
+The path is an example. If your cache folder or dataset already exists under
+another name, keep it and use that name in every command here; a new path
+starts with an empty cache. The same goes for the manifest folder in the
+override file further down.
+
 `deploy/compose.yaml` already resolves both services' `/vault` mount from
 this variable (a bind of this path when set, the `vault-cache` named volume
 when unset; vault-api's line drops its named-volume-only `nocopy` option by
@@ -149,6 +154,9 @@ services:
       # /opt/steamprefill/home regardless of what physically backs it.
       - /srv/gamehangar-manifest-cache:/opt/steamprefill/home
 ```
+
+`/srv/gamehangar-manifest-cache` is an example too: if you already use a
+folder with another name, keep that path in both lines.
 
 Create and `chown -R 101:101` the host directory first (this one is a HOME
 for uid 101, not the cache volume, so the whole directory belongs to 101) —
