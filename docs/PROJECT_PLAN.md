@@ -933,6 +933,14 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
         the previous tag from the parent commit. Run `component-versions.py
         write` only after the fix is committed; nothing under a component path
         changes between rc25.1 and the final
+      - [ ] in the merge of FINAL-DOCS-1 (review 2026-12-28), before the final
+        tag: compare the "Changes in rc25.1" section with the merged fix, which
+        also covers a delete that ends after its dialog was closed; replace the
+        limitation "Windows standard user" in the release notes once that check
+        has passed, and "not yet by a real PC" if FINISH-VERIFY-1 has passed;
+        the operator confirms "in use on a real phone" (README three places,
+        release notes one) or it is reworded; "Only the tag changes" becomes
+        "You only change the image tag."
       - [ ] after the final tag run: the operator pastes
         `docs/release-notes/v0.1.0.md` above the `steamhangar:verify` block
     - **v0.1.x:** bug fixes only. The public announcement (WP 5.6,
