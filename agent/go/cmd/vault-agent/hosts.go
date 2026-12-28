@@ -286,14 +286,17 @@ func hostsStatus(args []string, stdout, stderr io.Writer, progName string) int {
 	if st.Detail != "" && st.Exists {
 		fmt.Fprintf(stdout, "detail:     %s\n", st.Detail)
 	}
+	if st.LegacyMarkers {
+		fmt.Fprintln(stdout, "detail:     the block was written by an older agent; `hosts apply` rewrites its markers")
+	}
 	if st.Address != "" {
 		fmt.Fprintf(stdout, "managed IP: %s\n", st.Address)
 	}
 	if st.Present() {
 		lines := make([]string, 0, len(st.BlockLines)+2)
-		lines = append(lines, hostsfile.BeginMarker)
+		lines = append(lines, st.BlockBegin)
 		lines = append(lines, st.BlockLines...)
-		lines = append(lines, hostsfile.EndMarker)
+		lines = append(lines, st.BlockEnd)
 		printBlock(stdout, lines)
 	}
 	printConflicts(stdout, st.Conflicts)

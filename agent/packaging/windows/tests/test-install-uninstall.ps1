@@ -61,7 +61,7 @@ $installScript = Join-Path $packagingDir "install-task.ps1"
 $uninstallScript = Join-Path $packagingDir "uninstall-task.ps1"
 $runnerScript = Join-Path $packagingDir "run-vault-agent.ps1"
 
-$TaskName = "SteamHangar-WP26-Harness-Test"
+$TaskName = "GameHangar-WP26-Harness-Test"
 $ConfigDir = Join-Path $env:TEMP "vault-agent-wp26-harness"
 $ApiKeyValue = "test-secret-api-key-do-not-leak-12345"
 $ApiKeyFilePath = Join-Path $env:TEMP "vault-agent-wp26-harness-apikey.txt"
@@ -299,11 +299,11 @@ try {
     # ---- 5b. re-install WITHOUT a key parameter keeps the key (AGENT-FIX-2)
     # No -ClientId either: it must be carried over from env.txt (review S1).
     $reuseOutput = & $installScript -AgentPath $AgentExe -ServerUrl "http://127.0.0.1:2" `
-        -LibraryRoot "C:\SteamHangarHarnessLibrary" `
+        -LibraryRoot "C:\GameHangarHarnessLibrary" `
         -ConfigDir $ConfigDir -TaskName $TaskName -IntervalMinutes 15 *>&1 | Out-String
     $envContent3 = Get-Content -Raw -LiteralPath $envFilePath
     CheckTrue "key-less re-install kept the API key in env.txt" ($envContent3 -like "*VAULT_AGENT_API_KEY=$ApiKeyValue*")
-    CheckTrue "key-less re-install applied the new library root" ($envContent3 -like "*VAULT_AGENT_LIBRARY_ROOT=C:\SteamHangarHarnessLibrary*")
+    CheckTrue "key-less re-install applied the new library root" ($envContent3 -like "*VAULT_AGENT_LIBRARY_ROOT=C:\GameHangarHarnessLibrary*")
     CheckTrue "key-less re-install says the key was kept" ($reuseOutput -like "*API key*: kept from existing env.txt*")
     CheckTrue "re-install without -ClientId kept the client id (S1)" ($envContent3 -like "*VAULT_AGENT_CLIENT_ID=wp26-harness-v2*")
     CheckTrue "summary shows the kept client id (S1)" ($reuseOutput -like "*wp26-harness-v2 (kept from existing env.txt*")

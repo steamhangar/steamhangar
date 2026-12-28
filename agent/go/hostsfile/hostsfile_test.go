@@ -248,8 +248,8 @@ func TestVerify_MarkerCommentTextMayDrift(t *testing.T) {
 	// A block written by a hypothetical future/older version with a
 	// different parenthetical must still be recognized - otherwise Apply
 	// would append a SECOND block.
-	content := "# BEGIN steamhangar-agent (some other wording)\n" +
-		testIP + " " + Hostname + "\n# END steamhangar-agent v2\n"
+	content := "# BEGIN gamehangar-agent (some other wording)\n" +
+		testIP + " " + Hostname + "\n# END gamehangar-agent v2\n"
 	path := writeFixture(t, content)
 	st, err := Verify(path, testIP)
 	if err != nil {
@@ -262,19 +262,216 @@ func TestVerify_MarkerCommentTextMayDrift(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Legacy markers (WP RN-1, product rename steamvault -> steamhangar).
+// Marker names and legacy markers (ADR-0013, ADR-0033).
 //
-// A block written by an OLDER vault-agent build, before the rename, uses
-// "# BEGIN steamvault-agent" / "# END steamvault-agent". Detection must
-// still find it (or Apply would append a SECOND block above/below the
-// unrecognized one, and Remove would leave it orphaned in the user's real
-// system hosts file forever). steamkeep-agent/steamsilo-agent are the two
-// other product names briefly considered the same day, recognized only
-// defensively - they were never committed to the default branch.
+// A block written by an OLDER vault-agent build carries the product name of
+// its time. Detection must still find it (or Apply would refuse its entry as
+// a foreign one, and Remove would leave it orphaned in the user's real system
+// hosts file forever). steamhangar-agent and steamvault-agent were shipped;
+// steamkeep-agent/steamsilo-agent are recognized only defensively.
 // ---------------------------------------------------------------------------
 
+var legacyNames = []string{"steamhangar-agent", "steamvault-agent", "steamkeep-agent", "steamsilo-agent"}
+
+// namedBlock is block() as an agent with another marker name wrote it.
+// Spelled out literally, so it does not follow the constants under test.
+func namedBlock(name, ip, eol string) string {
+	return "# BEGIN " + name + " (managed block - do not edit inside)" + eol +
+		ip + " lancache.steamcontent.com" + eol +
+		"# END " + name + eol
+}
+
+// The literals are the contract with hosts files in the field. Every other
+// test builds its fixtures from the constants or accepts the legacy names, so
+// a forgotten or reverted rename would stay green everywhere but here.
+func TestMarkerAndBackupNamesAreLiteral(t *testing.T) {
+	if want := "# BEGIN gamehangar-agent (managed block - do not edit inside)"; BeginMarker != want {
+		t.Errorf("BeginMarker = %q, want %q", BeginMarker, want)
+	}
+	if want := "# END gamehangar-agent"; EndMarker != want {
+		t.Errorf("EndMarker = %q, want %q", EndMarker, want)
+	}
+	if want := ".gamehangar.bak"; BackupSuffix != want {
+		t.Errorf("BackupSuffix = %q, want %q", BackupSuffix, want)
+	}
+
+	// ...and they are what lands on disk.
+	path := writeFixture(t, "127.0.0.1 localhost\n")
+	if _, err := Apply(path, testIP); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	want := "127.0.0.1 localhost\n" + namedBlock("gamehangar-agent", testIP, "\n")
+	if got := readFile(t, path); got != want {
+		t.Errorf("applied file = %q, want %q", got, want)
+	}
+	if got := readFile(t, path+".gamehangar.bak"); got != "127.0.0.1 localhost\n" {
+		t.Errorf("backup = %q, want the pre-apply bytes", got)
+	}
+}
+
+// Every older block, in LF and CRLF files, with foreign lines on both sides:
+// Apply rewrites it in place to exactly one current block (same or new
+// address), Remove deletes it, and no foreign byte changes.
+func TestLegacyBlock_HealedAndRemovedInPlace(t *testing.T) {
+	for _, name := range legacyNames {
+		for eolName, eol := range map[string]string{"LF": "\n", "CRLF": "\r\n"} {
+			t.Run(name+"/"+eolName, func(t *testing.T) {
+				head := "127.0.0.1\tlocalhost" + eol + "# BEGIN other-tool" + eol +
+					"10.0.0.5   nas.lan  # Größe" + eol + "# END other-tool" + eol
+				tail := eol + "10.0.0.6 printer.lan  " + eol + "# last line, unterminated"
+
+				for _, oldIP := range []string{testIP, "10.9.9.9"} {
+					content := head + namedBlock(name, oldIP, eol) + tail
+
+					path := writeFixture(t, content)
+					res, err := Apply(path, testIP)
+					if err != nil {
+						t.Fatalf("Apply over a block with address %s: %v", oldIP, err)
+					}
+					if !res.Changed {
+						t.Error("Apply reported Changed = false, want the old markers rewritten")
+					}
+					want := head + namedBlock("gamehangar-agent", testIP, eol) + tail
+					if got := readFile(t, path); got != want {
+						t.Errorf("healed file mismatch.\ngot:  %q\nwant: %q", got, want)
+					}
+					if got := readFile(t, path+BackupSuffix); got != content {
+						t.Errorf("backup = %q, want the bytes before healing", got)
+					}
+					if res, err := Apply(path, testIP); err != nil || res.Changed {
+						t.Errorf("second Apply: Changed = %v, err = %v, want a no-op", res.Changed, err)
+					}
+
+					path = writeFixture(t, content)
+					if res, err := Remove(path); err != nil || !res.Changed {
+						t.Fatalf("Remove: Changed = %v, err = %v, want the old block removed", res.Changed, err)
+					}
+					if got := readFile(t, path); got != head+tail {
+						t.Errorf("after Remove got %q, want %q", got, head+tail)
+					}
+				}
+			})
+		}
+	}
+}
+
+// One BEGIN and one END whose names differ (a half-edited file) still delimit
+// one block, so it heals and removes like any other.
+func TestLegacyBlock_MixedNamesInOnePairAreOneBlock(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"steamhangar-agent", "gamehangar-agent"},
+		{"gamehangar-agent", "steamhangar-agent"},
+		{"steamvault-agent", "steamhangar-agent"},
+	} {
+		t.Run(pair[0]+"+"+pair[1], func(t *testing.T) {
+			content := "127.0.0.1 localhost\n# BEGIN " + pair[0] + "\n" +
+				testIP + " " + Hostname + "\n# END " + pair[1] + "\n"
+
+			path := writeFixture(t, content)
+			if _, err := Apply(path, testIP); err != nil {
+				t.Fatalf("Apply: %v", err)
+			}
+			want := "127.0.0.1 localhost\n" + namedBlock("gamehangar-agent", testIP, "\n")
+			if got := readFile(t, path); got != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+
+			path = writeFixture(t, content)
+			if _, err := Remove(path); err != nil {
+				t.Fatalf("Remove: %v", err)
+			}
+			if got := readFile(t, path); got != "127.0.0.1 localhost\n" {
+				t.Errorf("after Remove got %q", got)
+			}
+		})
+	}
+}
+
+// Damaged old blocks, and an old block next to a current one, are refused
+// like any other marker damage: nothing is written, no backup is made, and
+// the message names the older markers the user has to look for.
+func TestLegacyBlock_DamagedOrDoubledIsRefusedUntouched(t *testing.T) {
+	entry := testIP + " " + Hostname + "\r\n"
+	current := namedBlock("gamehangar-agent", testIP, "\r\n")
+
+	for _, name := range legacyNames {
+		begin := "# BEGIN " + name + " (managed block - do not edit inside)\r\n"
+		end := "# END " + name + "\r\n"
+		old := namedBlock(name, testIP, "\r\n")
+
+		for caseName, body := range map[string]string{
+			"BEGIN without END":            begin + entry,
+			"END without BEGIN":            entry + end,
+			"END before BEGIN":             end + entry + begin,
+			"two old blocks":               old + old,
+			"old block, then current":      old + current,
+			"current block, then old":      current + old,
+			"old BEGIN inside current":     BeginMarker + "\r\n" + begin + entry + EndMarker + "\r\n",
+			"stray old END behind current": current + end,
+		} {
+			t.Run(name+"/"+caseName, func(t *testing.T) {
+				content := "127.0.0.1 localhost\r\n" + body + "10.0.0.5 nas.lan\r\n"
+				path := writeFixture(t, content)
+
+				st, err := Verify(path, testIP)
+				if err != nil {
+					t.Fatalf("Verify: %v", err)
+				}
+				if st.State != StateMarkersCorrupt {
+					t.Errorf("State = %q, want %q", st.State, StateMarkersCorrupt)
+				}
+
+				_, applyErr := Apply(path, testIP)
+				_, removeErr := Remove(path)
+				for op, err := range map[string]error{"Apply": applyErr, "Remove": removeErr} {
+					var ce *CorruptError
+					if !asCorrupt(err, &ce) {
+						t.Errorf("%s error = %v, want *CorruptError", op, err)
+						continue
+					}
+					for _, want := range []string{"gamehangar-agent", "steamhangar-agent", "steamvault-agent"} {
+						if !strings.Contains(err.Error(), want) {
+							t.Errorf("%s error = %q, want it to name %s", op, err, want)
+						}
+					}
+				}
+				assertUnchanged(t, path, content)
+				if _, err := os.Stat(path + BackupSuffix); err == nil {
+					t.Error("a backup was written although nothing was changed")
+				}
+			})
+		}
+	}
+}
+
+// An older agent's backup may be the user's only copy of the original file.
+func TestOlderBackupFilesAreLeftAlone(t *testing.T) {
+	path := writeFixture(t, "127.0.0.1 localhost\n"+namedBlock("steamhangar-agent", testIP, "\n"))
+	var older []string
+	for _, name := range legacyNames {
+		older = append(older, path+"."+strings.TrimSuffix(name, "-agent")+".bak")
+	}
+	for _, p := range older {
+		if err := os.WriteFile(p, []byte("kept: "+filepath.Base(p)), 0o644); err != nil {
+			t.Fatalf("writing %s: %v", p, err)
+		}
+	}
+
+	if _, err := Apply(path, testIP); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if _, err := Remove(path); err != nil {
+		t.Fatalf("Remove: %v", err)
+	}
+	for _, p := range older {
+		if got, want := readFile(t, p), "kept: "+filepath.Base(p); got != want {
+			t.Errorf("%s = %q, want %q", filepath.Base(p), got, want)
+		}
+	}
+}
+
 func TestVerify_LegacyMarkerIsDetected(t *testing.T) {
-	for _, legacyName := range []string{"steamvault-agent", "steamkeep-agent", "steamsilo-agent"} {
+	for _, legacyName := range legacyNames {
 		t.Run(legacyName, func(t *testing.T) {
 			content := "# BEGIN " + legacyName + " (managed block - do not edit inside)\n" +
 				testIP + " " + Hostname + "\n# END " + legacyName + "\n"
@@ -920,7 +1117,7 @@ func TestMutations_WriteABackupOfThePreMutationBytes(t *testing.T) {
 // setupBackupImpossible builds the configuration that separates "the backup
 // failed" from "everything failed": a hosts file that IS writable in place,
 // inside a directory that rejects NEW files. os.CreateTemp and the
-// <path>.steamhangar.bak both need to create a file in that directory and
+// <path>.gamehangar.bak both need to create a file in that directory and
 // cannot; the hosts file itself can still be truncated and rewritten.
 //
 // Without mutate()'s abort-on-backup-failure, this is precisely the shape

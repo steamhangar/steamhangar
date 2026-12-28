@@ -332,6 +332,47 @@ func TestHostsStatus_ExitsZeroWhateverTheState(t *testing.T) {
 	}
 }
 
+// status must show the marker lines that are in the file, not the ones this
+// version would write: the user compares the output with the file.
+func TestHostsStatus_ShowsTheRealMarkersOfAnOlderBlock(t *testing.T) {
+	stubLookup(t, []string{testCacheIP}, nil)
+	const hint = "written by an older agent"
+	// In two parts: the old name is allowed in the hostsfile package only
+	// (allowlist in ADR-0033).
+	const oldName = "steam" + "hangar-agent"
+	begin := "# BEGIN " + oldName + " (managed block - do not edit inside)"
+	end := "# END " + oldName
+	entry := testCacheIP + " " + hostsfile.Hostname
+
+	path := tempHosts(t, "127.0.0.1 localhost\r\n"+begin+"\r\n"+entry+"\r\n"+end+"\r\n")
+	code, stdout, stderr := runHostsCmd(t, "status", "--cache-ip", testCacheIP, "--hosts-path", path)
+	if code != 0 {
+		t.Fatalf("exit code = %d, want 0. stderr=%s", code, stderr)
+	}
+	for _, want := range []string{string(hostsfile.StatePresentCorrect), begin, entry, end, hint, "hosts apply"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("stdout = %q, want it to contain %q", stdout, want)
+		}
+	}
+	for _, unwanted := range []string{hostsfile.BeginMarker, hostsfile.EndMarker} {
+		if strings.Contains(stdout, unwanted) {
+			t.Errorf("stdout = %q, must not show %q, which is not in the file", stdout, unwanted)
+		}
+	}
+
+	// After apply the current markers are shown and the hint is gone.
+	if code, _, stderr := runHostsCmd(t, "apply", "--cache-ip", testCacheIP, "--hosts-path", path); code != 0 {
+		t.Fatalf("apply exit code = %d. stderr=%s", code, stderr)
+	}
+	_, stdout, _ = runHostsCmd(t, "status", "--hosts-path", path)
+	if !strings.Contains(stdout, hostsfile.BeginMarker) || !strings.Contains(stdout, hostsfile.EndMarker) {
+		t.Errorf("stdout = %q, want the current markers after apply", stdout)
+	}
+	if strings.Contains(stdout, hint) || strings.Contains(stdout, oldName) {
+		t.Errorf("stdout = %q, want no trace of the older agent after apply", stdout)
+	}
+}
+
 func TestHostsStatus_ReportsDifferentIP(t *testing.T) {
 	stubLookup(t, []string{"10.0.0.7"}, nil)
 	path := tempHosts(t, hostsfile.BeginMarker+"\n10.0.0.7 "+hostsfile.Hostname+"\n"+hostsfile.EndMarker+"\n")

@@ -5,7 +5,7 @@
 #
 # Why a container and not this machine: `vault-agent hosts` edits the system
 # hosts file. The dev machine's own hosts file is off limits (it holds a live
-# SteamHangar entry added by hand during Phase 0), and so is WSL's. A container
+# GameHangar entry added by hand during Phase 0), and so is WSL's. A container
 # gives us a genuine, kernel-visible /etc/hosts that the resolver really reads,
 # and throws it away afterwards.
 #
