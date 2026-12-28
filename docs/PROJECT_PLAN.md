@@ -924,6 +924,17 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
         affected (shown and deleted game change together there)
       - [ ] FINAL-DOCS-1 (docs only): README status and roadmap, SECURITY.md
         and the release notes say what is true for the final release
+      - [ ] Tag order (review of FINAL-DOCS-1, 2026-12-28), each on a commit of
+        its own: `v0.1.0-rc25.1` (DELETE-DIALOG-1, rolled out), then
+        `v0.1.0-rc25.2` (no component changes; first real run of retagging
+        unchanged vault-core/dns/proxy images, a dispatch from a branch cannot
+        rehearse it; no rollout needed), then FINAL-DOCS-1 merged and `v0.1.0`.
+        The final must not sit on the commit of an rc: the workflow looks for
+        the previous tag from the parent commit. Run `component-versions.py
+        write` only after the fix is committed; nothing under a component path
+        changes between rc25.1 and the final
+      - [ ] after the final tag run: the operator pastes
+        `docs/release-notes/v0.1.0.md` above the `steamhangar:verify` block
     - **v0.1.x:** bug fixes only. The public announcement (WP 5.6,
       r/selfhosted) is NOT made at 0.1.0; it waits for 0.8.0 (ADR-0029
       amendment 2026-12-27).

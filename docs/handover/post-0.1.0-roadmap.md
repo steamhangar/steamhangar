@@ -435,6 +435,14 @@ schedules) is replaced.
 - Sunday cold-game test per ADR-0027 (feeds rc20.x / rc21); plan and
   decisions in `docs/handover/cold-game-test-plan.md`.
 
+## Nits for 0.1.x from the FINAL-DOCS-1 review (2026-12-28)
+
+- **REUSE-REHEARSAL-1 (ci):** a publish dispatch from a branch exits 1 in
+  "Reuse the recorded image" ("no version tag to put on") when the server is
+  unchanged; ADR-0031 says it prints "rehearsal: would run ...".
+- **AGENT-README-TAG-1 (docs):** `agent/README.md` (around lines 200 and 234)
+  still says no tag has been pushed.
+
 ## Open decisions (waiting for the user)
 
 
