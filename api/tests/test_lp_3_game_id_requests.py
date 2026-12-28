@@ -250,10 +250,10 @@ def test_an_unknown_field_is_still_refused(library) -> None:
 
 
 def test_the_old_field_keeps_its_type(library) -> None:
-    """Numeric strings and no upper limit, as before (ADR-0034 §3)."""
+    """Numeric strings, as before (ADR-0034 §3)."""
     client, _root, _db = library
-    refs = client.post("/v1/prefill", json={"appids": ["570", MAX_ID + 1]}, headers=AUTH).json()
-    assert [ref["appid"] for ref in refs] == [570, MAX_ID + 1]
+    refs = client.post("/v1/prefill", json={"appids": ["570", MAX_ID]}, headers=AUTH).json()
+    assert [ref["appid"] for ref in refs] == [570, MAX_ID]
     response = client.post("/v1/prefill", json={"appids": ["steam:570"]}, headers=AUTH)
     assert _types(response) == ["int_parsing"]
 

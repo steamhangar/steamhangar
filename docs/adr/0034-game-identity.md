@@ -145,10 +145,12 @@ types from pydantic's `model_fields`, not from the raw annotations.
   neither: 422. An empty list: 422, as today.
 - `game_ids` holds JSON strings in the full form. `"570"` and `570` in it are
   refused.
-- `appids` keeps its type `AppId` (`api:validation.py`) unchanged, including
-  numeric strings and no upper limit. An id above 4294967295 sent there can
-  therefore still get a row whose `game_id` the paths refuse. Accepted: no
-  real Steam id is affected.
+- `appids` keeps accepting numeric strings, but gets the upper limit of
+  `game_ids`: an entry above 4294967295 is 422 (`less_than_equal`). Changed on
+  2026-12-28 (API-APPID-MAX-1): without a limit a number beyond 64 bits was a
+  500, and one above 32 bits got a row whose `game_id` the paths refuse. Only
+  these two bodies have it (`PrefillAppId` in `api:validation.py`); `AppId`,
+  which the Steam functions of section 6 use, is unchanged.
 - One bad entry refuses the whole request; nothing is queued. Order,
   duplicates, dedupe and the tool-app refusal are the same for both forms, so
   equal ids give equal answers.
@@ -211,7 +213,7 @@ Clients decide by the status code; the type is for logs and tests. Existing
 Some odd inputs change, none sent by our clients:
 
 - `GET /v1/games/0` (and negative numbers) answered 404 and is now 422.
-- Numbers above 4294967295 in paths and `members` are now 422.
+- Numbers above 4294967295 in paths, `members` and `appids` are now 422.
 - Spellings that only Python's `int()` accepts (`0570`, `+570`) are now 422 in
   paths, and leading zeros also in `members`.
 

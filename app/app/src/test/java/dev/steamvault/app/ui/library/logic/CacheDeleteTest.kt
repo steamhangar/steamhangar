@@ -243,4 +243,11 @@ class CacheDeleteTest {
             assertTrue("$key: ${type.word}", Regex("""$key: Object\.freeze\(\{[^}]*word: "${type.word}"""").containsMatchIn(log))
         }
     }
+
+    @Test
+    fun `a long or broken reason becomes one short line`() {
+        assertEquals("disk error on data", deleteErrorText(deleteError(500, "disk error\r\n\n  on\tdata\n")))
+        assertEquals("x".repeat(300), deleteErrorText(deleteError(500, "x".repeat(300))))
+        assertEquals("x".repeat(299) + "…", deleteErrorText(deleteError(500, "x".repeat(5000))))
+    }
 }

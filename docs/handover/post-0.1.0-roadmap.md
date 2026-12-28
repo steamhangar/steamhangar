@@ -283,10 +283,29 @@ schedules) is replaced.
   entry `NaN` or a lone surrogate (`"\ud800"`) answers 500 instead of 422, for
   `appids` too. Cause confirmed in review: the default 422 answer echoes the
   input and cannot encode it. Only with a valid key, nothing is queued, so no
-  security relevance. Fix: one app-wide validation error handler.
+  security relevance. Fix: one app-wide validation error handler. State: built
+  with LP-4 (`api/vault_api/validation_errors.py`), all other 422 answers
+  unchanged.
 - **API-APPID-MAX-1 (api, S, older bug):** an `appids` entry beyond 64 bits
   answers 500 (overflow at the insert). Give the body type the 32-bit limit of
   `game_ids`, or answer 422; correct the README sentence "no upper limit".
+  State: built with LP-4, 32-bit limit for the two prefill bodies (ADR-0034
+  section 3 adjusted).
+- **API-500-INPUT-1 (api, S, older bugs, found by LP-4; 0.2.0 or later):** odd
+  input that still answers 500 instead of 422, only with a valid key:
+  `PUT /v1/mapping/{depotid}` with a depot or app id beyond 64 bits;
+  `GET /v1/jobs/{job_id}` with such a number; a lone surrogate in `app_name` of
+  the mapping; an entry nested 5000 levels deep in a refused body (900 levels
+  give the 422). Measured by status code only; likely causes: overflow and
+  encoding at the database, recursion while the answer is built.
+  One case lasts longer (review of LP-4, from reading): `POST
+  /v1/agent/installed` stores an id beyond 64 bits, and the nightly sweep then
+  stops at it (`scheduler.py`, `enqueue_prefill`, no try around the loop), so
+  every target after it is skipped as long as the report counts. The own agent
+  cannot send such a number. Fix: skip bad ids in the sweep, or limit them on
+  receipt (changes the contract). For the record: two api processes upgrading
+  the same file at once is unsupported; the loser exits with "duplicate column
+  name", a restart repairs it, no data risk (forced 60 times).
 - **API-OPENAPI-ID-1 (api, S, nit from LP-3):** the schema types game ids in
   paths and `game_ids` as `integer`; add the string schema and descriptions.
   Not served today (`openapi_url=None`).
@@ -316,6 +335,18 @@ schedules) is replaced.
   an answer holds back every later delete until a reload; the preview for a
   co-owner of a game still being deleted is out of date (the result is right);
   `web/tests/README.md` says five delete types, there are eight.
+- **API-DELETE-RUNNING-1 (api, S, v0.2.0 or later; review of DELETE-BG-1b,
+  from reading the code):** the server has no lock for a running cache delete,
+  its 409 looks at jobs only. After a timeout or a lost answer the client's mark
+  ends while the server may still delete. A second delete is harmless; a prefill
+  then can lose fresh chunks. `needs_force` mostly repairs that, except when it
+  was already set at the prefill's start and the prefill ends after the delete:
+  the game can then show as current with chunks missing until the completeness
+  check. Fix: answer 409 to a delete or prefill of an app whose delete is
+  running. Older than the background delete, also in 0.1.0.
+  App nits: say how many games were left out when only some are being deleted; a
+  second result for the same game updates its notification silently; after the
+  last retry without a server the sheet can show the old size.
 - **APP-DELETE-STALE-1 (app, S, v0.2.0, with DELETE-BG-1b):** a delete plan that
   arrives after the dialog was closed opens it again, or replaces the dialog of
   another game. Shown and deleted game always match, so nothing wrong is

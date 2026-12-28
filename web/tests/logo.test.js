@@ -40,6 +40,6 @@ test("the onboarding mark is an existing file with an empty alt", () => {
 test("the logo files hold no script and no outside reference", () => {
   for (const name of ["icon.svg", "icon-dark.svg"]) {
     const svg = read("img", name).replace('xmlns="http://www.w3.org/2000/svg"', "");
-    assert.doesNotMatch(svg, /<script|href|url\(|https?:/i, name);
+    assert.doesNotMatch(svg, /<script|\son\w+\s*=|@import|href|url\(|https?:/i, name);
   }
 });

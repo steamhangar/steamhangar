@@ -436,6 +436,7 @@ class DetailController(
 
     private fun startDelete(item: DeleteItem) {
         resetGc() // a plan shown now is about bytes that are going away
+        repair.reset() // so is a dry run still on its way: no dialog for it
         toast = deletes.startText(deletes.start(listOf(item)))
     }
 

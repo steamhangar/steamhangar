@@ -82,7 +82,8 @@ class DownloadsController(
     /** WP CAP503-NITS-1: the clock behind [clientPriorityReadAt] (tests). */
     private val now: () -> Instant = { Instant.now() },
     /** WP DELETE-BG-1b: whether an app is being deleted from the cache
-     * (`CacheDeletes.isDeleting`): no Retry for it then. */
+     * (`CacheDeletes.isDeleting`): no Retry, update, completion or repair
+     * for it then. The rows offer none; a tap can still race the mark. */
     private val isDeleting: (Int) -> Boolean = { false },
 ) {
     /** WP ANDROID-DL-2: the Repair flow of the "Incomplete" rows
@@ -397,6 +398,13 @@ class DownloadsController(
         }
     }
 
+    /** [appids] without the ones being deleted; says so when none is left. */
+    private fun notDeleting(appids: List<Int>): List<Int> {
+        val free = appids.filterNot(isDeleting)
+        if (free.isEmpty()) showToast(BEING_DELETED_TEXT)
+        return free
+    }
+
     /**
      * "Update now" ([which] = the appid) or "Update all" ([which] =
      * [UPDATES_ALL]): `POST /v1/prefill` with exactly [appids] -- the
@@ -405,11 +413,13 @@ class DownloadsController(
      */
     fun startUpdates(scope: CoroutineScope, appids: List<Int>, which: Int) {
         if (updatesInFlight != null || appids.isEmpty()) return
+        val free = notDeleting(appids)
+        if (free.isEmpty()) return
         updatesInFlight = which
         scope.launch {
             try {
                 val outcome = try {
-                    summarizeUpdateStart(jobsRepository.prefill(appids), games)
+                    summarizeUpdateStart(jobsRepository.prefill(free), games)
                 } catch (e: VaultApiError) {
                     describeUpdateStartError(e)
                 }
@@ -438,11 +448,13 @@ class DownloadsController(
      */
     fun startCompletion(scope: CoroutineScope, appids: List<Int>, which: Int) {
         if (incompleteInFlight != null || appids.isEmpty()) return
+        val free = notDeleting(appids)
+        if (free.isEmpty()) return
         incompleteInFlight = which
         scope.launch {
             try {
                 val outcome = try {
-                    summarizeVerifyStart(jobsRepository.prefillVerify(appids), VerifyMode.COMPLETE)
+                    summarizeVerifyStart(jobsRepository.prefillVerify(free), VerifyMode.COMPLETE)
                 } catch (e: VaultApiError) {
                     describeVerifyStartError(e)
                 }
@@ -462,7 +474,7 @@ class DownloadsController(
      */
     fun startRepair(scope: CoroutineScope, appid: Int, title: String) {
         val flow = repair ?: return
-        if (incompleteInFlight != null) return
+        if (incompleteInFlight != null || notDeleting(listOf(appid)).isEmpty()) return
         incompleteInFlight = appid
         scope.launch {
             try {

@@ -156,8 +156,13 @@ class CacheDeletes(
     }
 
     /** End the mark once a games list requested from here on has arrived.
-     * After a [failed] delete a failed read ends it too: nothing changed. */
+     * After a [failed] delete a failed read ends it too: nothing changed.
+     * With the server gone it tries again [READ_RETRIES] times, each wait
+     * twice as long as the one before, then ends the mark as well: the open
+     * screen's own next refresh brings the new list. */
     private suspend fun release(item: DeleteItem, failed: Boolean) {
+        var retries = if (failed) 0 else READ_RETRIES
+        var wait = PollingIntervals.GAMES_MS
         while (true) {
             val number = ++asked
             val rows = try {
@@ -176,8 +181,9 @@ class CacheDeletes(
                 }
                 break
             }
-            if (failed) break
-            delay(PollingIntervals.GAMES_MS)
+            if (retries-- == 0) break
+            delay(wait)
+            wait *= 2
         }
         marks = marks - item.appids
     }
@@ -201,6 +207,11 @@ class CacheDeletes(
         marks = emptyMap()
         notices = emptyList()
     }
+
+    private companion object {
+        /** 15 s to 4 min apart, just under 8 minutes together. */
+        const val READ_RETRIES = 5
+    }
 }
 
 /**
@@ -215,19 +226,30 @@ class CacheDeletesHolder(
         private set
     private var server: String? = null
 
-    fun connect(serverAddress: String, source: CacheDeleteSource, onResult: (DeleteEvent) -> Unit) {
+    /** The last real server, also while the demo runs; none after Disconnect. */
+    private var lastServer: String? = null
+
+    /** @return `true` when this replaced another server: its results may
+     * still be in the tray. */
+    fun connect(serverAddress: String, source: CacheDeleteSource, onResult: (DeleteEvent) -> Unit): Boolean {
+        val otherServer = lastServer != null && lastServer != serverAddress
+        lastServer = serverAddress
         val kept = current
         if (kept != null && server == serverAddress) {
             kept.source = source
         } else {
             replace(serverAddress, CacheDeletes(source, newScope(), onResult))
         }
+        return otherServer
     }
 
     /** Demo mode: nothing leaves the app, no system notification either. */
     fun connectDemo(source: CacheDeleteSource) = replace(null, CacheDeletes(source, newScope()))
 
-    fun disconnect() = replace(null, null)
+    fun disconnect() {
+        lastServer = null
+        replace(null, null)
+    }
 
     private fun replace(serverAddress: String?, next: CacheDeletes?) {
         current?.shutdown()

@@ -13,6 +13,8 @@ import dev.steamvault.app.net.model.JobSummary
 import dev.steamvault.app.net.model.MappingEntry
 import dev.steamvault.app.net.model.PlanMemberOut
 import dev.steamvault.app.net.model.PrefillJobRef
+import dev.steamvault.app.net.model.RepairDepotOut
+import dev.steamvault.app.net.model.RepairOut
 import dev.steamvault.app.repo.CacheRepository
 import dev.steamvault.app.repo.GamesRepository
 import dev.steamvault.app.repo.JobsRepository
@@ -21,6 +23,7 @@ import dev.steamvault.app.repo.OffCardInfoRepository
 import dev.steamvault.app.ui.library.CacheDeletes
 import dev.steamvault.app.ui.library.cacheDeleteSource
 import dev.steamvault.app.ui.library.deletedOut
+import dev.steamvault.app.ui.library.logic.RepairFlowState
 import dev.steamvault.app.ui.library.processScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
@@ -60,6 +63,8 @@ class DetailControllerDeleteTest {
             return deletedOut(appid, 1)
         }
         override suspend fun gc(appid: Int, execute: Boolean): GcJobRef = notUsed()
+        val dryRun = CompletableDeferred<RepairOut>()
+        override suspend fun repair(appid: Int, execute: Boolean): RepairOut = dryRun.await()
         override suspend fun deletePlan(appid: Int): DeletePlanOut = plans[appid]?.await() ?: plan(appid)
         override suspend fun deleteWithPackages(appid: Int, members: List<Int>): CacheDeletionOut {
             log += "delete $appid with $members"
@@ -222,4 +227,21 @@ class DetailControllerDeleteTest {
 
     private fun TestScope.launchReload(c: DetailController, row: GameSummary) =
         launch { c.reloadAfterDelete(row) }.also { testScheduler.runCurrent() }
+
+    @Test
+    fun `MUTATION PIN -- a repair check still running when the delete is confirmed opens no dialog`() = runTest {
+        val c = opened()
+        c.startRepair(this, 1, "Game 1") { error("nothing to re-read") }
+        advanceUntilIdle()
+        assertTrue(c.repair.state is RepairFlowState.Checking)
+        c.openDeleteConfirm()
+        c.confirmDelete()
+        cache.dryRun.complete(
+            RepairOut(appid = 1, damaged_chunks = 3, damaged_bytes = 9L, depots = listOf(RepairDepotOut(2, "1", 3, 9L))),
+        )
+        advanceUntilIdle()
+        assertTrue(c.repair.state is RepairFlowState.Idle)
+        assertEquals("Deleting Game 1…", c.toast)
+        assertFalse(c.repairInFlight)
+    }
 }

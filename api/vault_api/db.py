@@ -349,7 +349,15 @@ import time
 #: v36 (WP FINISH-API-1c, ADR-0032): ``agent_reports`` gained ``app_states``
 #: (the apps a PC reports as not plainly installed), through the same
 #: unconditional per-column step as v24. No data step; existing rows keep NULL.
-SCHEMA_VERSION = 36
+#: v37 (WP LP-4, ADR-0034 §8): ``apps`` and ``jobs`` gained ``launcher``
+#: (``TEXT NOT NULL DEFAULT 'steam'``). Nothing reads or writes it yet, and no
+#: code may store another value: the tables still identify a game by its Steam
+#: app id alone. ``jobs`` gets it through the unconditional per-column step of
+#: v34; the ``apps`` step runs on every existing database too since v37. No
+#: data step: the default fills the existing rows. A v37 file is refused by
+#: older code (the downgrade guard), so a rollback to a v36 build needs the
+#: database backup taken before the upgrade.
+SCHEMA_VERSION = 37
 
 _DDL = """
 CREATE TABLE IF NOT EXISTS schema_version (
@@ -368,7 +376,10 @@ CREATE TABLE IF NOT EXISTS apps (
     -- app row has never been filled -- see worker.py/deletion.py for who
     -- flips it and README.md's "needs_force lifecycle" table for the full
     -- state machine.
-    needs_force         INTEGER NOT NULL DEFAULT 1
+    needs_force         INTEGER NOT NULL DEFAULT 1,
+    -- v37 (WP LP-4, ADR-0034 §8): always 'steam'. Not read or written by any
+    -- code yet. No CHECK, because widening one means rebuilding the table.
+    launcher            TEXT NOT NULL DEFAULT 'steam'
 );
 
 CREATE TABLE IF NOT EXISTS depot_app_map (
@@ -483,7 +494,9 @@ CREATE TABLE IF NOT EXISTS jobs (
     -- job while the runner was held for a client; it runs alongside the
     -- device and is never client-paused. Cleared at every terminal
     -- transition and on a manual pause. NULL = no override.
-    client_override   INTEGER
+    client_override   INTEGER,
+    -- v37 (WP LP-4): as in apps, always 'steam' and not used yet.
+    launcher          TEXT NOT NULL DEFAULT 'steam'
 );
 
 -- The job worker polls "give me the oldest queued job" on every tick and the
@@ -1311,7 +1324,9 @@ def init_db(db_path: str) -> None:
         # v5 (WP 3.4): same situation as the v4 step above -- an existing
         # pre-v5 `apps` table already exists, so `CREATE TABLE IF NOT EXISTS`
         # below is a no-op for it and needs_force needs an explicit ALTER.
-        if row is not None and row["version"] < 5:
+        # v37 (WP LP-4) adds ``launcher`` and runs the step on EVERY existing
+        # database, like the jobs step above.
+        if row is not None:
             _add_missing_app_columns(conn)
 
         # v9 (WP 3.11): same situation once more, for `agent_reports`. An
@@ -1402,17 +1417,22 @@ _POST_V1_JOB_COLUMNS = (
     # v34 (WP CAP-503-FIX-1a)
     ("pause_reason", "TEXT"),
     ("client_override", "INTEGER"),
+    # v37 (WP LP-4)
+    ("launcher", "TEXT NOT NULL DEFAULT 'steam'"),
 )
 
 
 def _add_missing_job_columns(conn: sqlite3.Connection) -> None:
-    """v1->v15 migration step: add every ``jobs`` column added after v1.
+    """v1->v37 migration step: add every ``jobs`` column added after v1.
 
     ``updated``/``up_to_date``/``summary_parse_ok`` came with v4 (WP 3.3),
     ``gc_execute`` with v7 (WP 3.8), ``paused_at``/``stop_request`` with v8
-    (WP 3.12), the seven ``run_*`` columns with v15 (WP S-1). All are nullable
-    with no default, so one guarded loop covers them — see
-    ``_POST_V1_JOB_COLUMNS`` for why the loop carries types.
+    (WP 3.12), the seven ``run_*`` columns with v15 (WP S-1), ``order_key``
+    with v31, ``pause_reason``/``client_override`` with v34. Those are nullable
+    with no default. ``launcher`` (v37, WP LP-4) is ``NOT NULL`` with a
+    constant default, which ``ADD COLUMN`` allows and applies to the existing
+    rows. One guarded loop covers them all — see ``_POST_V1_JOB_COLUMNS`` for
+    why the loop carries types.
 
     Guarded per-column via ``PRAGMA table_info`` (not just per-version) so
     calling ``init_db`` twice against the same older file — or against a file
@@ -1420,8 +1440,8 @@ def _add_missing_job_columns(conn: sqlite3.Connection) -> None:
     ``duplicate column name`` instead of silently doing nothing on the second
     call, matching the idempotency the rest of ``init_db`` already promises.
     That per-column guard is also what lets ONE step serve every version from
-    v1 to v14: a v14 database simply gains the seven v15 columns and nothing
-    else, while a v1 database gains all thirteen post-v1 columns.
+    v1 on: a v36 database simply gains ``launcher`` and nothing else, while a
+    v1 database gains every post-v1 column.
     """
     existing = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)")}
     for column, column_type in _POST_V1_JOB_COLUMNS:
@@ -1603,12 +1623,15 @@ def _reset_cover_checks_for_classification(conn: sqlite3.Connection) -> None:
 
 
 def _add_missing_app_columns(conn: sqlite3.Connection) -> None:
-    """v1->v5 migration step: add ``apps.needs_force`` (ADR-0006 decision 2).
+    """Add the ``apps`` columns that came after v1: ``needs_force`` (v5,
+    ADR-0006 decision 2) and ``launcher`` (v37, ADR-0034 §8).
 
-    Same reasoning as ``_add_missing_job_columns``: guarded via ``PRAGMA
-    table_info`` rather than only the version check, so calling ``init_db``
-    twice against the same pre-v5 file never raises ``duplicate column
-    name``. ``DEFAULT 1`` on the ``ALTER TABLE`` is deliberate and matches
+    Same reasoning as ``_add_missing_job_columns``: guarded per column via
+    ``PRAGMA table_info`` and run on every existing database, so a repeated
+    start never raises ``duplicate column name`` and an interrupted upgrade
+    continues where it stopped.
+
+    ``needs_force``: ``DEFAULT 1`` on the ``ALTER TABLE`` is deliberate and matches
     ``_DDL``'s own column default exactly: every pre-existing app row already
     represents "has been prefilled before" from vault-api's point of view,
     but this migration has no way to know whether that prior prefill ran with
@@ -1625,6 +1648,10 @@ def _add_missing_app_columns(conn: sqlite3.Connection) -> None:
     if "needs_force" not in existing:
         conn.execute(
             "ALTER TABLE apps ADD COLUMN needs_force INTEGER NOT NULL DEFAULT 1"
+        )
+    if "launcher" not in existing:
+        conn.execute(
+            "ALTER TABLE apps ADD COLUMN launcher TEXT NOT NULL DEFAULT 'steam'"
         )
 
 

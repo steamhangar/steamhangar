@@ -421,10 +421,15 @@ class LibraryController(
 
     fun startBulkDownload(scope: CoroutineScope, appids: List<Int>) {
         if (appids.isEmpty()) return
+        val free = appids.filterNot { deletes.isDeleting(it) } // a tap can race the mark
+        if (free.isEmpty()) {
+            toast = LibraryToast(BEING_DELETED_TEXT)
+            return
+        }
         scope.launch {
             try {
-                jobsRepository.prefill(appids)
-                toast = LibraryToast(strings.jobsQueued(appids.size))
+                jobsRepository.prefill(free)
+                toast = LibraryToast(strings.jobsQueued(free.size))
                 exitSelect()
                 refreshNow(scope)
             } catch (e: VaultApiError) {

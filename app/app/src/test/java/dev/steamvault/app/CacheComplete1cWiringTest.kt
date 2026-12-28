@@ -76,7 +76,7 @@ class CacheComplete1cWiringTest {
         val controller = stripComments(read("$base/ui/downloads/DownloadsController.kt"))
         assertTrue(
             "completion must use POST /v1/prefill/verify",
-            controller.contains("summarizeVerifyStart(jobsRepository.prefillVerify(appids), VerifyMode.COMPLETE)"),
+            controller.contains("summarizeVerifyStart(jobsRepository.prefillVerify(free), VerifyMode.COMPLETE)"),
         )
     }
 
