@@ -7231,7 +7231,8 @@ without the key nobody can build one. Consequences, stated plainly:
   `tests/test_security.py` lists the route as the one signature-authenticated
   exception.
 
-This is now factually the *only* unauthenticated surface: FastAPI's
+Inside `/v1`, `/v1/health` is the *only* route without any credential (what
+is public outside `/v1` is listed above). FastAPI's
 auto-generated docs (`/docs`, `/redoc`) and schema (`/openapi.json`) are
 disabled (`FastAPI(..., openapi_url=None)` in `main.py`) rather than left
 open, since they would otherwise expose the full route/schema map without
@@ -7239,15 +7240,21 @@ a key — and Swagger UI's assets load from a CDN anyway, so they wouldn't
 render on an offline homelab install regardless.
 
 **Secure-by-default pattern.** Auth is attached at the `APIRouter` level,
-not per-route: `routers/health.py` is the one router with no
-`require_api_key` dependency; every other router (`routers/games.py`,
+not per-route. Four routers have no `require_api_key` dependency, each on
+purpose: `routers/health.py` (fixed body, no data), `routers/covers.py` (the
+signature in the path is derived from the key and checked by the route),
+`routers/app_return.py` (outside `/v1`, hands a checked query on to a fixed
+app link and reads no data) and `files_router` in `routers/dist.py` (outside
+`/v1`, only the public release files; its `index_router` has the
+dependency). Every other router (`routers/games.py`,
 `routers/mapping.py`, `routers/jobs.py`, `routers/cache.py`,
 `routers/agent.py`, `routers/clients.py`, and future ones) is constructed as
 `APIRouter(dependencies=[Depends(require_api_key)])`, so a route added to it is
 authenticated automatically and can't be forgotten.
 `tests/test_security.py` enforces this by walking `app.routes` and
-asserting the dependency is present everywhere except `/v1/health` — it picked
-up WP 1.4's three new routes, WP 1.6's `DELETE /v1/cache/{appid}` and WP 2.4's
+asserting the dependency is present everywhere except on the paths it lists
+as public or signature-authenticated — it picked up WP 1.4's three new routes,
+WP 1.6's `DELETE /v1/cache/{appid}` and WP 2.4's
 `POST /v1/agent/installed` + `GET /v1/clients` with no test change, verified by
 rerunning it each time (a route that deletes user data, or one that accepts
 writes from a machine on the tailnet, is exactly the one you do not want to add

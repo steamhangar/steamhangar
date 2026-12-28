@@ -54,6 +54,26 @@ password IS typed once on the server, into SteamPrefill's own prompt, with
 Steam Guard confirmed by app approval or code (ADR-0004 addendum 4,
 2026-10-03). It never passes through GameHangar code.
 
+**The rename to GameHangar (0.2.0).** Three things to know, with the
+details in the threat model:
+
+- *Two public sign-in pages.* `GET /auth/steam/app-return` (for the 0.1.x
+  app) and `GET /auth/steam/app-return/gamehangar` (for the app since 0.2.0)
+  need no key, by design. Each hands Steam's answer to one fixed app link and
+  reads no key and no data (§7). A way to change that link, or to get
+  anything else out of these pages, is a finding.
+- *Two pairing links on one phone.* The app since 0.2.0 reads
+  `gamehangar://pair` and, until 1.0.0, `steamhangar://pair`. The link
+  contains your API key, and Android lets any installed app claim such a
+  link. A code from a 0.2.0 server should open without a question which app
+  to use. If Android asks, cancel and type the address and key instead; if a
+  code reached the wrong app, change `VAULT_API_KEY` (§3).
+- *The old organisation name.* `steamhangar` on GitHub is no longer this
+  project after the rename. The maintainer keeps the name as an empty
+  organisation. Do not trust an image, a repository or a download that
+  appears there, and please report it (§8). Links that GitHub forwards to the
+  new address are fine.
+
 Please include:
 
 - A description of the issue and its potential impact.

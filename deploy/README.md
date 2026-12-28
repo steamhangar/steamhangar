@@ -2025,11 +2025,13 @@ What this deployment assumes, stated plainly so it can be checked:
   (`docs/PROJECT_PLAN.md` §10).
 - **vault-api is API-key authenticated on every route except `/v1/health`**,
   which returns a fixed body and exists so external monitoring can poll it.
-  Outside `/v1` two things are public as well: the web UI's static files and
-  the two Steam sign-in hand-off pages for the Android app (ADR-0004
+  Outside `/v1` three things are public as well: the web UI's static files,
+  the release files under `/dist/<name>` (the same files as on the GitHub
+  release; their names show the exact version) and the two Steam sign-in
+  hand-off pages for the Android app (ADR-0004
   addendum 5, ADR-0033): `GET /auth/steam/app-return/gamehangar` for the
-  current app and `GET /auth/steam/app-return` for the 0.1.x app. They read
-  no key, no database and no network; each only forwards Steam's answer to
+  current app and `GET /auth/steam/app-return` for the 0.1.x app. The two pages
+  read no key, no database and no network; each only forwards Steam's answer to
   its own fixed app link, `gamehangar://auth/openid-return` and
   `steamvault://auth/openid-return`.
   For access from outside the LAN use Tailscale, Twingate, or your own TLS

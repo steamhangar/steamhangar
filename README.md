@@ -348,7 +348,7 @@ shared secret, set once in `.env`, never committed and never present in
 - the health check, `GET /v1/health`, a fixed `{"status": "ok"}` with no
   data;
 - the web UI's own static files (its `index.html`, its JavaScript, its
-  CSS): the UI shell itself isn't API data, and every API call that
+  CSS, its logo): the UI shell itself isn't API data, and every API call that
   JavaScript then goes on to make still needs the key, exactly like a call
   you'd make yourself;
 - `GET /auth/steam/app-return/gamehangar` and, for the 0.1.x app,
