@@ -554,7 +554,8 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       - [ ] FINISH-MIXED-2 (open decision, does not block)
       - [x] merged to `main` 2026-12-27 with the component versions of rc25
       - [x] tag v0.1.0-rc25 (2026-12-28, after the rc24.1 rollout)
-      - [ ] rollout, then FINISH-VERIFY-1 on a real PC
+      - [x] rollout (2026-12-28, schema 36, database dump tested before)
+      - [ ] FINISH-VERIFY-1 on a real PC
     - versions after `v0.1.0` (order decided 2026-12-27, ADR-0029
       amendment; package lists in `docs/planning/`): v0.2.0 rename and
       launcher-neutral identity, v0.3.0 privacy, v0.4.0 devices, v0.5.0
@@ -908,9 +909,11 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       succeeds in production, three days without a new fault, the agent
       installs for a normal Windows user, the database is in the backup job.
       This replaces "every open B box" above; the others go to a 0.1.x list.
-      Status 2026-12-28: the prefill check passed (2026-12-27); the operator's
-      host documentation lists the database in the daily dump, one real dump
-      still has to be looked at; the other two follow the rc25 rollout.
+      Status 2026-12-28: prefill passed (2026-12-27); database in the backup
+      job passed (nightly dump present, a dump restored into a scratch database
+      without errors). Open: three days without a new fault, counted from the
+      rc25 rollout on 2026-12-28 evening, so until 2026-12-31 evening; the agent
+      install as a normal Windows user.
     - **v0.1.x:** bug fixes only. The public announcement (WP 5.6,
       r/selfhosted) is NOT made at 0.1.0; it waits for 0.8.0 (ADR-0029
       amendment 2026-12-27).
