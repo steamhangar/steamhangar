@@ -7356,11 +7356,11 @@ a build with `VAULT_WEB_DIR` pointed at a directory that does not exist.
 exact routes and the `/css`/`/js`/`/img` prefixes has no matching route at all,
 so no filesystem lookup happens for it (`/../api/vault_api/config.py`,
 `/.git/config`, ...). A traversal attempt that DOES fall under `/css`,
-`/js` or `/img` (`/css/../../vault_api/config.py`, its `%2e%2e`-encoded form, ...)
+`/js` or `/img` (`/css/../../api/vault_api/config.py`, its `%2e%2e`-encoded form, ...)
 is caught by Starlette's own `StaticFiles.lookup_path`, which resolves the
 joined path and refuses anything whose realpath escapes the mounted
-directory (`os.path.commonpath` check) — battle-tested library code, nine
-variants pinned in `tests/test_webui.py::test_path_traversal_attempts_return_404`.
+directory (`os.path.commonpath` check) — battle-tested library code, the
+variants are pinned in `tests/test_webui.py::test_path_traversal_attempts_return_404`.
 
 ### Cache-Control
 

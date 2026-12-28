@@ -78,6 +78,20 @@ def test_one_colour_drawables_draw_the_mono_icon_in_white(name: str) -> None:
     assert _vector_paths(DRAWABLE / name) == expected
 
 
+def test_launcher_group_uses_the_documented_scale_and_translate() -> None:
+    text = (LOGO / "README.md").read_text(encoding="utf-8")
+    match = re.search(
+        r"`scaleX` and\s+`scaleY`\s+([\d.]+),\s+`translateX`\s+([\d.]+),\s+`translateY`\s+([\d.]+)\.\s",
+        text,
+    )
+    assert match, "the logo README no longer documents the launcher group"
+    scale, x, y = (float(value) for value in match.groups())
+    expected = {"scaleX": scale, "scaleY": scale, "translateX": x, "translateY": y}
+    for name in ("ic_launcher_foreground.xml", "ic_launcher_monochrome.xml"):
+        group = ET.parse(DRAWABLE / name).getroot().find("group")
+        assert {k.removeprefix(ANDROID): float(v) for k, v in group.attrib.items()} == expected, name
+
+
 def test_adaptive_icon_layers_and_notification_icon_exist() -> None:
     icon = ET.parse(MANIFEST).getroot().find("application").get(f"{ANDROID}icon")
     assert icon == "@mipmap/ic_launcher"
