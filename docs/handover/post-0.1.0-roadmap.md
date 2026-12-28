@@ -316,6 +316,18 @@ schedules) is replaced.
   an answer holds back every later delete until a reload; the preview for a
   co-owner of a game still being deleted is out of date (the result is right);
   `web/tests/README.md` says five delete types, there are eight.
+- **API-DELETE-RUNNING-1 (api, S, v0.2.0 or later; review of DELETE-BG-1b,
+  from reading the code):** the server has no lock for a running cache delete,
+  its 409 looks at jobs only. After a timeout or a lost answer the client's mark
+  ends while the server may still delete. A second delete is harmless; a prefill
+  then can lose fresh chunks. `needs_force` mostly repairs that, except when it
+  was already set at the prefill's start and the prefill ends after the delete:
+  the game can then show as current with chunks missing until the completeness
+  check. Fix: answer 409 to a delete or prefill of an app whose delete is
+  running. Older than the background delete, also in 0.1.0.
+  App nits: say how many games were left out when only some are being deleted; a
+  second result for the same game updates its notification silently; after the
+  last retry without a server the sheet can show the old size.
 - **APP-DELETE-STALE-1 (app, S, v0.2.0, with DELETE-BG-1b):** a delete plan that
   arrives after the dialog was closed opens it again, or replaces the dialog of
   another game. Shown and deleted game always match, so nothing wrong is
