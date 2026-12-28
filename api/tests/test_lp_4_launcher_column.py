@@ -351,7 +351,7 @@ def test_an_older_version_refuses_the_upgraded_file(old, monkeypatch) -> None:
     with pytest.raises(RuntimeError, match="only understands up to 36"):
         init_db(old)
     assert _content(old) == after
-    assert _version(old) == [37]
+    assert _version(old) == [SCHEMA_VERSION]  # imported: not the patched number
 
 
 # --------------------------------------------------------------------------
