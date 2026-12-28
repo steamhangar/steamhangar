@@ -529,7 +529,8 @@ once decided (the decision then lives in the item it belongs to).
     2026-12-31 evening, if rc25.1 is in production by 2026-12-30 and nothing
     new shows up. The change is a few lines in the web interface.
   - Weg B: yes, three days from the rc25.1 rollout.
-  Default if open: Weg B.
+  **Decided 2026-12-28: Weg A.** If rc25.1 is not in production by 2026-12-30
+  or a new fault shows up, ask again.
 - **D17 cache path** (after 1.0.0): Weg A extend vault-core, Weg B a lancache
   sidecar behind vault-core, or a mix; the 2026-10-15 assessment favours
   Weg B or the mix. See D17.

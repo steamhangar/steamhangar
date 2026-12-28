@@ -919,7 +919,8 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
         Library delete dialog of game A while its plan still loads and opens
         the one of game B, A's late answer fills B's dialog; confirming then
         deletes B from the cache. Fix goes out as `v0.1.0-rc25.1` before the
-        final; open decision FINAL-CLOCK-1 in the roadmap. The app is not
+        final. The three days keep running from the rc25 rollout if rc25.1 is
+        in production by 2026-12-30 (FINAL-CLOCK-1, Weg A). The app is not
         affected (shown and deleted game change together there)
       - [ ] FINAL-DOCS-1 (docs only): README status and roadmap, SECURITY.md
         and the release notes say what is true for the final release
