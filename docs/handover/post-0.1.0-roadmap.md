@@ -522,6 +522,19 @@ once decided (the decision then lives in the item it belongs to).
     recommendation: a stolen update key means foreign programs on every PC.
   Default if open: stop before AU-3, build the rest, no rc1. Design:
   `docs/planning/v0.4.0-v0.5.0.md`, 3.8.
+- **PIN-GUARD-1, upgrade without the project pin** (found 2026-12-28 in
+  RN2-9 by reading the code, not measured; does not block RN2-9): a server
+  upgraded to `v0.2.0` without `COMPOSE_PROJECT_NAME=steamhangar` in `.env`
+  starts with an empty database next to the existing cache. That start deletes
+  nothing. After a new Steam sign-in there, the automatic cleanup after a
+  prefill runs with default settings and knows only the newest builds, so older
+  builds the real server would have kept can be deleted.
+  - Weg A: text only. The guide makes the project name check a mandatory step
+    and says not to sign in on an empty server (done in RN2-9).
+  - Weg B (recommended): in addition no automatic cleanup while the database is
+    new and the cache folder already holds games, until the operator confirms
+    it. Own api package, not designed yet; before `v0.2.0` final.
+  Default if open: Weg A.
 - **D17 cache path** (after 1.0.0): Weg A extend vault-core, Weg B a lancache
   sidecar behind vault-core, or a mix; the 2026-10-15 assessment favours
   Weg B or the mix. See D17.
