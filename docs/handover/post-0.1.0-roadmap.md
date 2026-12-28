@@ -488,6 +488,15 @@ schedules) is replaced.
 - **REUSE-REHEARSAL-1 (ci):** a publish dispatch from a branch exits 1 in
   "Reuse the recorded image" ("no version tag to put on") when the server is
   unchanged; ADR-0031 says it prints "rehearsal: would run ...".
+- **DELETE-REASK-1 (web, S, from the DELETE-DIALOG-1 review; superseded in 0.2.0
+  by DELETE-BG-1a, so only for a 0.1.x if one is made):** a delete answered with
+  409 after its dialog was closed can still open its re-ask over or behind the
+  dialog of another game when Library and detail sheet are mixed; behind it,
+  keyboard focus is in the hidden dialog. The labels are right and the wrong
+  game is never deleted. Fix: re-ask only while the dialog that sent the delete
+  is open. Same review: a pick made after Escape is cleared when the earlier
+  delete ends; the toast of a late 409 shows the raw text without the game; late
+  group success, late group error and the Library's late 409 have no test.
 - **AGENT-README-TAG-1 (docs):** `agent/README.md` (around lines 200 and 234)
   still says no tag has been pushed.
 
@@ -600,6 +609,22 @@ once decided (the decision then lives in the item it belongs to).
   - Weg B: yes, three days from the rc25.1 rollout.
   **Decided 2026-12-28: Weg A.** If rc25.1 is not in production by 2026-12-30
   or a new fault shows up, ask again.
+- **APP-BODY-READ-1, the app can crash on a large or late server answer** (found
+  2026-12-28 in the DELETE-BG-1b review by reading the code, not reproduced; in
+  every app since rc1): `VaultApiClient.execute` waits for the headers on an IO
+  thread but reads the body on the caller's thread, for screens the main
+  thread. If the body is not there yet, Android throws
+  `NetworkOnMainThreadException`, which no caller catches. Over plain
+  `http://` any answer above about 8 KiB hits it and smaller ones can too, so
+  with a real library it is close to certain there; over HTTPS with HTTP/2 the
+  screen can stall, and a connection lost in the middle of an answer crashes
+  the app. Left for 0.2.0 (nit): large lists are still decoded on the main
+  thread. Fixed on `wp/delete-bg-1b` for 0.2.0. For 0.1.0:
+  - Weg A (recommended): take the small fix (two files) into rc25.1. The app is
+    rebuilt, server and app then both carry rc25.1.
+  - Weg B: 0.1.1 after the final.
+  **Decided 2026-12-28: Weg A**, and the three days keep running from the rc25
+  rollout (FINAL-CLOCK-1), because the fault is old and not in the server.
 - **D17 cache path** (after 1.0.0): Weg A extend vault-core, Weg B a lancache
   sidecar behind vault-core, or a mix; the 2026-10-15 assessment favours
   Weg B or the mix. See D17.

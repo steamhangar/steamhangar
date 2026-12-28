@@ -915,7 +915,7 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       without errors). Open: three days without a new fault, counted from the
       rc25 rollout on 2026-12-28 evening, so until 2026-12-31 evening; the agent
       install as a normal Windows user.
-      - [ ] DELETE-DIALOG-1 (web, found 2026-12-28 in the DELETE-BG-1a review;
+      - [x] DELETE-DIALOG-1 (web, found 2026-12-28 in the DELETE-BG-1a review;
         in every release since rc16, rc25 included): when the user closes the
         Library delete dialog of game A while its plan still loads and opens
         the one of game B, A's late answer fills B's dialog; confirming then
@@ -923,10 +923,14 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
         final. The three days keep running from the rc25 rollout if rc25.1 is
         in production by 2026-12-30 (FINAL-CLOCK-1, Weg A). The app is not
         affected (shown and deleted game change together there)
+      - [x] APP-BODY-READ-1 (app, found 2026-12-28, in every app since rc1): a
+        large or late server answer is read on the main thread and can crash the
+        app; goes into rc25.1 (operator, 2026-12-28), so the app is rebuilt
       - [ ] FINAL-DOCS-1 (docs only): README status and roadmap, SECURITY.md
         and the release notes say what is true for the final release
       - [ ] Tag order (review of FINAL-DOCS-1, 2026-12-28), each on a commit of
-        its own: `v0.1.0-rc25.1` (DELETE-DIALOG-1, rolled out), then
+        its own: `v0.1.0-rc25.1` (DELETE-DIALOG-1 and
+        APP-BODY-READ-1, rolled out), then
         `v0.1.0-rc25.2` (no component changes; first real run of retagging
         unchanged vault-core/dns/proxy images, a dispatch from a branch cannot
         rehearse it; no rollout needed), then FINAL-DOCS-1 merged and `v0.1.0`.
@@ -934,6 +938,14 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
         the previous tag from the parent commit. Run `component-versions.py
         write` only after the fix is committed; nothing under a component path
         changes between rc25.1 and the final
+      - [ ] in the merge of FINAL-DOCS-1 (review 2026-12-28), before the final
+        tag: compare the "Changes in rc25.1" section with the merged fix, which
+        also covers a delete that ends after its dialog was closed; replace the
+        limitation "Windows standard user" in the release notes once that check
+        has passed, and "not yet by a real PC" if FINISH-VERIFY-1 has passed;
+        the operator confirms "in use on a real phone" (README three places,
+        release notes one) or it is reworded; "Only the tag changes" becomes
+        "You only change the image tag."
       - [ ] after the final tag run: the operator pastes
         `docs/release-notes/v0.1.0.md` above the `steamhangar:verify` block
     - **v0.1.x:** bug fixes only. The public announcement (WP 5.6,
