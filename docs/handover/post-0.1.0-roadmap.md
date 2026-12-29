@@ -444,7 +444,7 @@ schedules) is replaced.
   or 0.2.0, api is frozen until `v0.1.0`):** game cards opened since about
   2026-11-01 show no Steam rating. The store now answers
   `/appreviews/<id>?json=1` with 302 to its start page for every app; we follow
-  no redirects and keep the rest of the card. In production 9 of the 9 cards
+  no redirects and keep the rest of the card. In production all 10 cards
   stored since then have no rating, all older ones have one. Measured: the
   store's own `/ajaxappreviews/<id>?json=1` answers 200 with the same
   `query_summary` (score text, positive, negative), but ignores
