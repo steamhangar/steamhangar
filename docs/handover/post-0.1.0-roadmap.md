@@ -440,6 +440,18 @@ schedules) is replaced.
 - **REUSE-REHEARSAL-1 (ci):** a publish dispatch from a branch exits 1 in
   "Reuse the recorded image" ("no version tag to put on") when the server is
   unchanged; ADR-0031 says it prints "rehearsal: would run ...".
+- **STORE-REVIEWS-302-1 (api, S, found 2026-12-29 in the production check; 0.1.x
+  or 0.2.0, api is frozen until `v0.1.0`):** game cards opened since about
+  2026-11-01 show no Steam rating. The store now answers
+  `/appreviews/<id>?json=1` with 302 to its start page for every app; we follow
+  no redirects and keep the rest of the card. In production 9 of the 9 cards
+  stored since then have no rating, all older ones have one. Measured: the
+  store's own `/ajaxappreviews/<id>?json=1` answers 200 with the same
+  `query_summary` (score text, positive, negative), but ignores
+  `num_per_page=0` and sends about 25 KB, so check the size limit. Fix: change
+  the path in `store_details.py`, name it in `api/README.md` and the privacy
+  review (same host, same single app id), and fetch missing ratings again.
+  Not caused by rc25, so it does not restart the three days.
 - **DELETE-REASK-1 (web, S, from the DELETE-DIALOG-1 review; superseded in 0.2.0
   by DELETE-BG-1a, so only for a 0.1.x if one is made):** a delete answered with
   409 after its dialog was closed can still open its re-ask over or behind the

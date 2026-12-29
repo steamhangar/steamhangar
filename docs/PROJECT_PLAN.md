@@ -913,7 +913,10 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       job passed (nightly dump present, a dump restored into a scratch database
       without errors). Open: three days without a new fault, counted from the
       rc25 rollout on 2026-12-28 evening, so until 2026-12-31 evening; the agent
-      install as a normal Windows user.
+      install as a normal Windows user. First night (2026-12-29) clean: both
+      sweeps ran inside the window, 54 prefills and 29 GC jobs done, 2 games
+      not owned, no error and no Steam timeout. Found: STORE-REVIEWS-302-1
+      (rating missing on game cards since November, roadmap, after `v0.1.0`).
       - [x] DELETE-DIALOG-1 (web, found 2026-12-28 in the DELETE-BG-1a review;
         in every release since rc16, rc25 included): when the user closes the
         Library delete dialog of game A while its plan still loads and opens
