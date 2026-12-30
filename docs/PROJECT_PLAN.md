@@ -924,6 +924,9 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       elevation on a real PC, the agent reports. The operator confirms the app
       in use on a real phone. FINISH-VERIFY-1 is still open and does not hold
       the tag.
+      `v0.1.0-rc25.2` published 2026-12-30 (4cb7f44) as the rehearsal: core, dns
+      and proxy keep the digests of rc25.1, agent files and APK are reused,
+      vault-api is built again as designed (it bakes in the release's files).
       - [x] DELETE-DIALOG-1 (web, found 2026-12-28 in the DELETE-BG-1a review;
         in every release since rc1, rc25 included): when the user closes the
         Library delete dialog of game A while its plan still loads and opens
