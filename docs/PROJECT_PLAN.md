@@ -920,8 +920,12 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       rc25.1 is in production since 2026-12-30 with the app and the agent rc25
       (second night clean too, 52 prefills, no error), so FINAL-CLOCK-1 holds
       and the three days end on 2026-12-31 at 17:51.
+      Agent install passed (2026-12-30): from a normal PowerShell without
+      elevation on a real PC, the agent reports. The operator confirms the app
+      in use on a real phone. FINISH-VERIFY-1 is still open and does not hold
+      the tag.
       - [x] DELETE-DIALOG-1 (web, found 2026-12-28 in the DELETE-BG-1a review;
-        in every release since rc16, rc25 included): when the user closes the
+        in every release since rc1, rc25 included): when the user closes the
         Library delete dialog of game A while its plan still loads and opens
         the one of game B, A's late answer fills B's dialog; confirming then
         deletes B from the cache. Fix goes out as `v0.1.0-rc25.1` before the

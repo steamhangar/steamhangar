@@ -452,6 +452,15 @@ schedules) is replaced.
   the path in `store_details.py`, name it in `api/README.md` and the privacy
   review (same host, same single app id), and fetch missing ratings again.
   Not caused by rc25, so it does not restart the three days.
+- **APP-OWN-VERSION-1 (app, S, found 2026-12-30 in the FINAL-DOCS-1 review;
+  0.1.x or 0.2.0):** About in the app shows the version list of the server, never
+  the version of the installed app, so an outdated app looks current. Fix: show
+  the installed version beside it, with a hint when the server offers a newer one.
+- **CI-ROBO-JAR-1 (ci, S, found 2026-12-30):** run 52704652111 failed with 58
+  Robolectric tests, all "Failed to fetch maven artifact
+  android-all-instrumented" (connection to Maven Central refused), no code
+  fault. Fix: fetch the jar in a step of its own with retries before the tests,
+  or cache it so that a restored cache needs no network.
 - **DELETE-REASK-1 (web, S, from the DELETE-DIALOG-1 review; superseded in 0.2.0
   by DELETE-BG-1a, so only for a 0.1.x if one is made):** a delete answered with
   409 after its dialog was closed can still open its re-ask over or behind the
