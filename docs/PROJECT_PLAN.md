@@ -917,6 +917,9 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       sweeps ran inside the window, 54 prefills and 29 GC jobs done, 2 games
       not owned, no error and no Steam timeout. Found: STORE-REVIEWS-302-1
       (rating missing on game cards since November, roadmap, after `v0.1.0`).
+      rc25.1 is in production since 2026-12-30 with the app and the agent rc25
+      (second night clean too, 52 prefills, no error), so FINAL-CLOCK-1 holds
+      and the three days end on 2026-12-31 at 17:51.
       - [x] DELETE-DIALOG-1 (web, found 2026-12-28 in the DELETE-BG-1a review;
         in every release since rc16, rc25 included): when the user closes the
         Library delete dialog of game A while its plan still loads and opens
