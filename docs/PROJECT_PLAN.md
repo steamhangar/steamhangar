@@ -555,7 +555,7 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       - [x] merged to `main` 2026-12-27 with the component versions of rc25
       - [x] tag v0.1.0-rc25 (2026-12-28, after the rc24.1 rollout)
       - [x] rollout (2026-12-28, schema 36, database dump tested before)
-      - [ ] FINISH-VERIFY-1 on a real PC
+      - [x] FINISH-VERIFY-1 on a real PC (2026-12-31, new game)
     - versions after `v0.1.0` (order decided 2026-12-27, ADR-0029
       amendment; package lists in `docs/planning/`): v0.2.0 rename and
       launcher-neutral identity, v0.3.0 privacy, v0.4.0 devices, v0.5.0
@@ -922,8 +922,11 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       and the three days end on 2026-12-31 at 17:51.
       Agent install passed (2026-12-30): from a normal PowerShell without
       elevation on a real PC, the agent reports. The operator confirms the app
-      in use on a real phone. FINISH-VERIFY-1 is still open and does not hold
-      the tag.
+      in use on a real phone. FINISH-VERIFY-1 passed (2026-12-31): a PC
+      was switched off during a new 10 GB download; the server listed the game
+      within a minute of the agent report, queued it when the window opened at
+      03:00 and completed it in 7 minutes on the first attempt; the 06:00 sweep
+      found it up to date. Third night clean: 50 prefills, 1 GC job, no error.
       `v0.1.0-rc25.2` published 2026-12-30 (4cb7f44) as the rehearsal: core, dns
       and proxy keep the digests of rc25.1, agent files and APK are reused,
       vault-api is built again as designed (it bakes in the release's files).
