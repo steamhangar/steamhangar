@@ -927,6 +927,13 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       within a minute of the agent report, queued it when the window opened at
       03:00 and completed it in 7 minutes on the first attempt; the 06:00 sweep
       found it up to date. Third night clean: 50 prefills, 1 GC job, no error.
+      The three days ended 2026-12-31 17:51 without a new fault. Seen after
+      that: on 2027-01-01 Steam dropped the connection during login for a few
+      minutes in both sweeps (7 of 51 prefills failed; every game was done
+      again by the next night), and since then vault-core logs single DNS
+      timeouts for one Steam host (17 in 24 h; the same name resolves when asked
+      by hand), and one sweep needed 10 minutes to queue its jobs. This points
+      to the internet line or to Steam, not to rc25.1; no code change.
       `v0.1.0-rc25.2` published 2026-12-30 (4cb7f44) as the rehearsal: core, dns
       and proxy keep the digests of rc25.1, agent files and APK are reused,
       vault-api is built again as designed (it bakes in the release's files).
@@ -941,7 +948,7 @@ their open boxes (items 2, 7 and 11) are in section 12. Item 13 stays here.
       - [x] APP-BODY-READ-1 (app, found 2026-12-28, in every app since rc1): a
         large or late server answer is read on the main thread and can crash the
         app; goes into rc25.1 (operator, 2026-12-28), so the app is rebuilt
-      - [ ] FINAL-DOCS-1 (docs only): README status and roadmap, SECURITY.md
+      - [x] FINAL-DOCS-1 (docs only): README status and roadmap, SECURITY.md
         and the release notes say what is true for the final release
       - [ ] Tag order (review of FINAL-DOCS-1, 2026-12-28), each on a commit of
         its own: `v0.1.0-rc25.1` (DELETE-DIALOG-1 and
