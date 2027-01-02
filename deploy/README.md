@@ -132,8 +132,7 @@ services:
 
 or compare what a tag pull gave you against the list with
 `docker inspect --format '{{index .RepoDigests 0}}' <image>`. The
-published ghcr.io packages must be public: until the maintainer flips their
-visibility, an unauthenticated pull fails -- build locally instead (below).
+published ghcr.io packages are public; pulling needs no login.
 
 **Building locally instead** is the other supported path -- for a checkout
 ahead of the latest release, a fork, or an offline host:
@@ -1472,7 +1471,11 @@ docker compose up -d              # recreates only the containers whose image ch
 
 `git pull` moves the `image:` lines' baked-in default tag to the new
 release; an explicit `VAULT_IMAGE_TAG=` in your `.env` overrides that and
-must be bumped by hand. Building locally instead:
+must be bumped by hand. `git pull` follows `main`, which can be ahead of the
+latest release, and it does not work in a checkout of a release tag
+(`git clone --branch v0.1.0`). To move to one exact release, use
+`git fetch --tags && git checkout <tag>` in its place. Building locally
+instead:
 
 ```bash
 cd deploy
